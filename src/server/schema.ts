@@ -1,5 +1,6 @@
 // The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
+import type { BillCategory, BillChange, Repeat } from "../lib/bills";
 import type { FoodPeriod } from "../lib/budget";
 import type { ItemDiet, Level, Rating, Slot } from "../lib/food";
 import type { Line } from "../lib/recipes";
@@ -56,10 +57,34 @@ export const weekBudgets = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.week] })],
 );
 
+/** Regular costs. What each column means is on `Bill` in lib/bills.ts. */
 export const bills = sqliteTable(
   "bills",
-  { id: integer().primaryKey(), userId: owner(), name: text().notNull(), amount: integer().notNull() },
+  {
+    id: integer().primaryKey(),
+    userId: owner(),
+    name: text().notNull(),
+    amount: integer().notNull(),
+    category: text().$type<BillCategory>().notNull().default("Other"),
+    repeats: text().$type<Repeat>().notNull().default("month"),
+    due: text(),
+    starts: text(),
+    ends: text(),
+  },
   (t) => [index("bills_user").on(t.userId)],
+);
+
+/** New prices for a regular cost, and single payments with their own amount (`BillChange` in lib/bills.ts). */
+export const billChanges = sqliteTable(
+  "bill_changes",
+  {
+    billId: integer("bill_id").notNull().references(() => bills.id, { onDelete: "cascade" }),
+    userId: owner(),
+    kind: text().$type<BillChange["kind"]>().notNull(),
+    date: text().notNull(),
+    amount: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.billId, t.kind, t.date] }), index("bill_changes_user").on(t.userId)],
 );
 
 export const expenses = sqliteTable(

@@ -2,6 +2,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, desc, eq, gte, lte, sql, sum } from "drizzle-orm";
 import { leftovers, shopByMonth } from "../lib/advice";
+import { BILL_CATEGORIES, byWeek, REPEATS, type Bill, type BillChange, type Repeat } from "../lib/bills";
 import type { FoodPeriod, WeekBudgets } from "../lib/budget";
 import { budgetFor } from "../lib/budget";
 import { CURRENCIES, isIngredient, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
@@ -12,7 +13,7 @@ import { authed } from "./auth";
 import { getBasePrices } from "./basePrices";
 import { orm } from "./db.server";
 import { getItems } from "./items";
-import { bills, expenses, foodNeeds, marks, meals, prices, ratings, recipes, savings, settings, stock, todos, weekBudgets } from "./schema";
+import { billChanges, bills, expenses, foodNeeds, marks, meals, prices, ratings, recipes, savings, settings, stock, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
 export type Settings = {
@@ -86,6 +87,15 @@ const readStock = async (userId: number, wk: string) =>
 const readPrices = async (userId: number) =>
   Object.fromEntries((await orm.select().from(prices).where(eq(prices.userId, userId))).map((p) => [p.item, p.price]));
 
+const readBills = async (userId: number): Promise<Bill[]> => {
+  const [rows, changes] = await Promise.all([
+    orm.select().from(bills).where(eq(bills.userId, userId)).orderBy(desc(bills.amount)),
+    orm.select().from(billChanges).where(eq(billChanges.userId, userId)),
+  ]);
+  return rows.map(({ userId: _, ...b }) => ({
+    ...b, changes: changes.filter((c) => c.billId === b.id).map(({ kind, date, amount }) => ({ kind, date, amount })),
+  }));
+};
 const readRatings = async (userId: number): Promise<Ratings> =>
   Object.fromEntries((await orm.select().from(ratings).where(eq(ratings.userId, userId))).map((r) => [r.recipeId, r.rating]));
 
@@ -109,7 +119,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       readNeeds(me),
       readOwn(me),
       readBudgets(me, start),
-      orm.select({ id: bills.id, name: bills.name, amount: bills.amount }).from(bills).where(eq(bills.userId, me)).orderBy(desc(bills.amount)),
+      readBills(me),
       spent(`${data.month}-01`, `${data.month}-31`),
       spent(week, addDays(week, 6)),
       orm.select({ id: savings.id, date: savings.date, amount: savings.amount, week: savings.week }).from(savings)
@@ -283,16 +293,65 @@ export const saveSettings = createServerFn({ method: "POST" })
     await orm.insert(settings).values({ ...data, userId: context.user.id }).onConflictDoUpdate({ target: settings.userId, set: data });
   });
 
-export const addBill = createServerFn({ method: "POST" })
+const optionalDate = (v: unknown) => (v == null ? null : date(v));
+/** Adds a regular cost, or saves changes to one when it has an id. */
+export const saveBill = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator((d: unknown) => ({ name: text(rec(d).name, "bill name", 60), amount: int(rec(d).amount, "amount", 1) }))
-  .handler(async ({ data, context }) => {
-    await orm.insert(bills).values({ ...data, userId: context.user.id });
+  .validator((d: unknown) => {
+    const x = rec(d);
+    const repeats = oneOf(x.repeats, Object.keys(REPEATS) as Repeat[], "how often it repeats");
+    const due = optionalDate(x.due);
+    if (!due && repeats !== "month") throw new Error("Choose when it's due");
+    const starts = optionalDate(x.starts);
+    const ends = optionalDate(x.ends);
+    if (starts && ends && ends < starts) throw new Error("The last day should be after the first day");
+    return {
+      id: x.id == null ? null : rowId(d).id,
+      bill: { name: text(x.name, "name", 60), amount: int(x.amount, "amount", 1), category: oneOf(x.category, BILL_CATEGORIES, "category"), repeats, due, starts, ends },
+    };
+  })
+  .handler(async ({ data: { id, bill }, context }) => {
+    const me = context.user.id;
+    if (id === null) {
+      await orm.insert(bills).values({ ...bill, userId: me });
+      return;
+    }
+    const old = await readBill(me, id);
+    const update = orm.update(bills).set(bill).where(eq(bills.id, id));
+    // single payments are kept by week or by month, so they mean nothing after a switch between the two
+    if (byWeek(old.repeats) === byWeek(bill.repeats)) await update;
+    else await orm.batch([update, orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, "once")))]);
   });
+const readBill = async (userId: number, id: number) => {
+  const row = await orm.select({ repeats: bills.repeats }).from(bills).where(and(eq(bills.id, id), eq(bills.userId, userId))).get();
+  if (!row) throw new Error("That cost isn't there any more");
+  return row;
+};
+/** Saves a change to a cost the user owns, or takes it away when the amount is null. */
+const setChange = async (userId: number, kind: BillChange["kind"], { id, date, amount }: { id: number; date: string; amount: number | null }) => {
+  await readBill(userId, id);
+  if (amount === null) await orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, kind), eq(billChanges.date, date)));
+  else {
+    await orm.insert(billChanges).values({ billId: id, userId, kind, date, amount })
+      .onConflictDoUpdate({ target: [billChanges.billId, billChanges.kind, billChanges.date], set: { amount } });
+  }
+};
+const readChange = (d: unknown, min: number) => ({ ...rowId(d), date: date(rec(d).date), amount: rec(d).amount === null ? null : int(rec(d).amount, "amount", min) });
+/** A new price from a date on. */
+export const setBillPrice = createServerFn({ method: "POST" })
+  .middleware([authed]).validator((d: unknown) => readChange(d, 1))
+  .handler(({ data, context }) => setChange(context.user.id, "from", data));
+/** One payment's own amount; 0 skips it. `date` is the payment's `key` (lib/bills.ts). */
+export const setBillPayment = createServerFn({ method: "POST" })
+  .middleware([authed]).validator((d: unknown) => readChange(d, 0))
+  .handler(({ data, context }) => setChange(context.user.id, "once", data));
 export const deleteBill = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)
   .handler(async ({ data, context }) => {
-    await orm.delete(bills).where(and(eq(bills.id, data.id), eq(bills.userId, context.user.id)));
+    await orm.batch([
+      orm.delete(billChanges).where(and(eq(billChanges.billId, data.id), eq(billChanges.userId, context.user.id))),
+      orm.delete(bills).where(and(eq(bills.id, data.id), eq(bills.userId, context.user.id))),
+    ]);
   });
 
 export const addExpense = createServerFn({ method: "POST" })

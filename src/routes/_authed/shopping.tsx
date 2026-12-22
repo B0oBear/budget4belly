@@ -7,7 +7,6 @@ import { AISLES, amount, money, shoppingList, shopTotal, type ShopItem } from ".
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
-import { weekOf } from "../../lib/plan";
 import { addExpense, addSaving, markItem, setPrice } from "../../server/planner";
 import { addTodo, deleteTodo, toggleTodo } from "../../server/todos";
 
@@ -38,7 +37,7 @@ function Shopping() {
     e.preventDefault();
     const value = new FormData(e.currentTarget).get("amount");
     // a shop for another week still belongs to that week's budget
-    const date = weekOf(d.today) === week ? d.today : week;
+    const date = d.thisWeek === week ? d.today : week;
     await run(() => addExpense({ data: { date, category: "Groceries", note: "Weekly shop", amount: toMinor(value) } }));
   }
   async function onExtra(e: FormEvent<HTMLFormElement>) {
@@ -80,7 +79,7 @@ function Shopping() {
     <main className="page medium">
       <div className="split">
         <h1>Shopping</h1>
-        <WeekNav week={week} today={d.today} to="/shopping" />
+        <WeekNav week={week} thisWeek={d.thisWeek} to="/shopping" />
       </div>
       <ErrorLine error={error} />
       {items.length === 0 ? (

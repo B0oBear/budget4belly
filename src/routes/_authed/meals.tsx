@@ -42,7 +42,7 @@ function Meals() {
     <main className="page">
       <div className="split">
         <h1>Meals</h1>
-        <WeekNav week={week} today={d.today} to="/meals" />
+        <WeekNav week={week} thisWeek={d.thisWeek} to="/meals" />
       </div>
       <section className="card">
         <div className="split">

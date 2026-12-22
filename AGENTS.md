@@ -21,7 +21,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `items.ts` — items the owner adds on `/prices` for people's own recipes (checks in `src/lib/items.ts`), with diet and
     allergens. Built-in recipes can't use them: they're only in the database.
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
-  it's safe for everyone. A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
+  it's safe for everyone. Recipes are in `RECIPES` (`lib/food.ts`), which ends with the 126 from a 52-week 1,500 kcal plan (`lib/planRecipes.ts`). A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
 - Snacks are a meal slot people fill themselves: plans only fill `PLANNED_SLOTS` (`lib/food.ts`), and keep the snacks already there.
 - Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the Meals list on `/recipes`. `menuFor` puts them on the menu when
   it's given them, and `planPool` leaves out thumbs down ("no"), so pick anything automatic from `planPool`. People can still add those themselves.

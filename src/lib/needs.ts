@@ -12,10 +12,10 @@ type Option = { id: string; label: string; hint?: string; blocks: string[] };
 export const DIETS: (Option & { id: Diet })[] = [
   { id: "any", label: "No particular diet", blocks: [] },
   { id: "pescatarian", label: "Pescatarian", hint: "Fish, eggs and dairy, no meat", blocks: ["meat"] },
-  { id: "vegetarian", label: "Vegetarian", hint: "Eggs and dairy, no meat or fish", blocks: ["meat", "fish"] },
-  { id: "lacto", label: "Lacto-vegetarian", hint: "Dairy, no eggs, meat or fish", blocks: ["meat", "fish", "eggs"] },
-  { id: "ovo", label: "Ovo-vegetarian", hint: "Eggs, no dairy, meat or fish", blocks: ["meat", "fish", "milk"] },
-  { id: "vegan", label: "Vegan", hint: "Nothing from animals", blocks: ["meat", "fish", "eggs", "milk"] },
+  { id: "vegetarian", label: "Vegetarian", hint: "Eggs and dairy, no meat or fish", blocks: ["meat", "fish", "crustaceans"] },
+  { id: "lacto", label: "Lacto-vegetarian", hint: "Dairy, no eggs, meat or fish", blocks: ["meat", "fish", "crustaceans", "eggs"] },
+  { id: "ovo", label: "Ovo-vegetarian", hint: "Eggs, no dairy, meat or fish", blocks: ["meat", "fish", "crustaceans", "milk"] },
+  { id: "vegan", label: "Vegan", hint: "Nothing from animals", blocks: ["meat", "fish", "crustaceans", "eggs", "milk", "honey"] },
 ];
 
 export const ALLERGIES: Option[] = [
@@ -44,8 +44,8 @@ export const INTOLERANCES: Option[] = [
   { id: "msg", label: "Monosodium glutamate (MSG)", hint: "Leaves out stock cubes, soy sauce, tomatoes and cheese", blocks: ["msg"] },
   { id: "sulphites", label: "Sulphites", blocks: ["sulphites"] },
   { id: "benzoates", label: "Benzoates", hint: "A preservative in some sauces, soft drinks and jams", blocks: ["benzoates"] },
-  { id: "caffeine", label: "Caffeine", hint: "None of our recipes use it", blocks: ["caffeine"] },
-  { id: "alcohol", label: "Alcohol", hint: "None of our recipes use it", blocks: ["alcohol"] },
+  { id: "caffeine", label: "Caffeine", hint: "Leaves out cocoa and chocolate", blocks: ["caffeine"] },
+  { id: "alcohol", label: "Alcohol", hint: "Leaves out Dijon mustard and wine vinegar, which can have traces", blocks: ["alcohol"] },
 ];
 
 /** What each ingredient contains. Untagged ones (plain veg, rice, pulses) contain nothing listed above. */
@@ -60,18 +60,60 @@ const CONTAINS: Record<string, string> = {
   curry: "mustard salicylates", cumin: "salicylates", paprika: "salicylates", herbs: "salicylates",
   tomatoes: "histamine salicylates msg", beans: "histamine salicylates msg", spinach: "histamine salicylates",
   berries: "salicylates", peppers: "salicylates", broccoli: "salicylates", sweetpotato: "salicylates",
+  freshpeppers: "salicylates", cherrytomatoes: "histamine salicylates msg", cucumber: "salicylates", rocket: "salicylates",
+  freshspinach: "histamine salicylates", celery: "celery", courgette: "salicylates", aubergine: "histamine salicylates",
+  mushrooms: "salicylates msg", tenderstem: "salicylates", radish: "salicylates", avocado: "histamine salicylates", freshherbs: "salicylates",
+  ginger: "salicylates", lemon: "histamine salicylates", lime: "histamine salicylates", orange: "histamine salicylates",
+  satsuma: "histamine salicylates", strawberries: "histamine salicylates", blueberries: "salicylates", raspberries: "histamine salicylates",
+  grapes: "salicylates", kiwi: "histamine salicylates", plum: "histamine salicylates", melon: "salicylates", peach: "salicylates",
+  rye: "gluten", pitta: "gluten", bagelthins: "gluten", granola: "gluten oats nuts", wheatbiscuits: "gluten", oatcakes: "gluten oats",
+  bulgur: "gluten", couscous: "gluten", barley: "gluten",
+  greekyogurt: "milk lactose histamine", skyr: "milk lactose histamine", feta: "milk lactose histamine msg", mozzarella: "milk lactose",
+  cottagecheese: "milk lactose", ricotta: "milk lactose", softcheese: "milk lactose", halloumi: "milk lactose histamine msg",
+  hardcheese: "milk lactose histamine msg", hummus: "sesame", tempeh: "soya histamine", edamame: "soya",
+  chickenbreast: "meat", turkeysteak: "meat", beefmince: "meat", beefsteak: "meat", pork: "meat",
+  salmon: "fish", trout: "fish", cod: "fish", smokedsalmon: "fish histamine", mackerel: "fish histamine", haddock: "fish histamine",
+  prawns: "crustaceans histamine",
+  passata: "histamine salicylates msg", tomatopuree: "histamine salicylates msg", olives: "histamine salicylates", capers: "histamine salicylates",
+  apricots: "sulphites salicylates", raisins: "salicylates", dates: "salicylates",
+  almonds: "nuts salicylates", walnuts: "nuts histamine", cashews: "nuts histamine", peanuts: "peanuts histamine", almondbutter: "nuts salicylates",
+  sesameseeds: "sesame", tahini: "sesame", sesameoil: "sesame", miso: "soya histamine msg", honey: "honey salicylates",
+  dijon: "mustard sulphites histamine salicylates", vinegar: "sulphites histamine salicylates", harissa: "histamine salicylates",
+  gochujang: "soya gluten histamine salicylates msg", sriracha: "histamine salicylates", thaipaste: "salicylates",
+  pesto: "milk lactose nuts histamine salicylates msg", dfpesto: "salicylates",
+  cocoa: "caffeine histamine salicylates", darkchocolate: "soya caffeine histamine salicylates",
+  chilli: "salicylates", cinnamon: "salicylates", coriander: "salicylates", turmeric: "salicylates",
 };
 /** What common brands often add or warn about. Counts for allergies and intolerances, not for diets. */
 const MAYBE: Record<string, string> = {
   bread: "soya sesame", wraps: "soya", pasta: "soya mustard", noodles: "eggs soya", pb: "nuts sesame",
   gfbread: "soya lupin milk", gfveganbread: "lupin", stock: "gluten milk eggs soya mustard sulphites", curry: "celery gluten",
   coconut: "sulphites", fish: "crustaceans molluscs", dfcheese: "nuts", soyayogurt: "nuts", coconutyogurt: "nuts",
+  rye: "soya sesame", pitta: "soya sesame", gfpitta: "eggs milk soya lupin", bagelthins: "eggs milk soya sesame",
+  granola: "milk soya sesame peanuts sulphites", wheatbiscuits: "nuts", oatcakes: "milk nuts sesame", ricecakes: "milk soya sesame",
+  bulgur: "soya mustard", couscous: "soya mustard", dfsoftcheese: "nuts soya",
+  salmon: "crustaceans molluscs", trout: "crustaceans molluscs", cod: "crustaceans molluscs", haddock: "crustaceans molluscs",
+  smokedsalmon: "crustaceans molluscs", mackerel: "crustaceans molluscs mustard", prawns: "fish molluscs sulphites",
+  puylentils: "gluten celery mustard", olives: "sulphites benzoates", capers: "sulphites benzoates", raisins: "sulphites nuts", dates: "sulphites nuts",
+  almonds: "peanuts sesame", walnuts: "peanuts sesame", cashews: "peanuts sesame", peanuts: "nuts sesame", almondbutter: "peanuts sesame",
+  pumpkinseeds: "nuts peanuts sesame", chia: "gluten nuts peanuts sesame soya", sesameseeds: "nuts peanuts", tahini: "nuts peanuts", hummus: "sulphites",
+  miso: "gluten fish", dijon: "gluten alcohol", vinegar: "alcohol", harissa: "sulphites celery mustard nuts", gochujang: "sesame alcohol",
+  sriracha: "sulphites benzoates", thaipaste: "celery soya mustard", pesto: "peanuts eggs", dfpesto: "nuts soya",
+  cocoa: "milk nuts soya gluten", darkchocolate: "milk lactose nuts peanuts gluten", chilli: "mustard celery gluten",
 };
 /** What to use instead, best first. "" means the recipe works without it. */
 const SWAPS: Record<string, string[]> = {
   bread: ["gfbread", "gfveganbread"], wraps: ["corntortillas"], pasta: ["gfpasta"], noodles: ["ricenoodles"],
   oats: ["gfoats"], oatdrink: ["soyadrink", "ricedrink"], milk: ["lfmilk", "oatdrink", "soyadrink", "ricedrink"],
   yogurt: ["lfyogurt", "soyayogurt", "coconutyogurt"], cheese: ["lfcheese", "dfcheese"],
+  rye: ["gfbread", "gfveganbread"], pitta: ["gfpitta"], bagelthins: ["gfbread", "gfveganbread"], bulgur: ["quinoa"], couscous: ["quinoa"],
+  barley: ["brownrice"], granola: ["oats", "gfoats"], oatcakes: ["ricecakes"],
+  greekyogurt: ["lfyogurt", "soyayogurt", "coconutyogurt"], skyr: ["lfyogurt", "soyayogurt", "coconutyogurt"], feta: ["lfcheese", "dfcheese"],
+  mozzarella: ["lfcheese", "dfcheese"], hardcheese: ["lfcheese", "dfcheese"], cottagecheese: ["dfsoftcheese"], ricotta: ["dfsoftcheese"],
+  softcheese: ["dfsoftcheese"], honey: ["maple"], pesto: ["dfpesto"], gochujang: ["sriracha"], sesameoil: ["oil"], sesameseeds: [""],
+  almonds: ["pumpkinseeds"], walnuts: ["pumpkinseeds"], cashews: ["pumpkinseeds"], peanuts: [""], pumpkinseeds: [""], chia: [""],
+  dijon: [""], vinegar: [""], celery: [""], olives: [""], capers: [""], apricots: [""], raisins: [""], chilli: [""], cinnamon: [""],
+  coriander: [""], turmeric: [""], freshherbs: [""], springonion: [""], redonion: [""],
   soy: ["tamari", ""], curry: ["cumin"], stock: [""], paprika: [""], herbs: [""], garlic: [""], onion: [""],
 };
 const tags = (list: Record<string, string>, id: string) => (list[id] ? list[id].split(" ") : []);

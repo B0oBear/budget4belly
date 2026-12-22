@@ -118,6 +118,15 @@ const SYNONYMS: Record<string, string> = {
   lentils: "red lentils, lentils", chickpeas: "chickpeas, canned chickpeas", kidney: "kidney beans, canned kidney beans",
   tomatoes: "chopped tomatoes, tinned tomatoes, canned tomatoes, canned chopped tomatoes", coconut: "coconut milk", tuna: "tuna, canned tuna",
   sardines: "tinned sardines", stock: "stock cube, stock cubes, vegetable stock cube", soy: "soya sauce", oil: "sunflower oil, cooking oil, oil",
+  redonion: "red onion", springonion: "spring onion, salad onions", newpotato: "new potato, baby potatoes", freshpeppers: "red pepper, red peppers, yellow pepper, green pepper",
+  cherrytomatoes: "cherry tomato", salad: "salad leaves, mixed salad", freshspinach: "spinach leaves, baby spinach", courgette: "courgette", aubergine: "aubergines",
+  mushrooms: "mushroom", squash: "squash", leek: "leek", parsnip: "parsnip", avocado: "avocado", lemon: "lemon", lime: "lime", pear: "pear", orange: "orange",
+  satsuma: "satsuma", kiwi: "kiwi, kiwi fruit", plum: "plum", mango: "mangoes, mangos", peach: "peach, peaches, nectarine, nectarines", pitta: "wholemeal pitta, wholemeal pitta bread, wholemeal pitta breads",
+  chickenbreast: "chicken breast, chicken breast fillets, chicken breast fillet", salmon: "salmon, salmon fillet", cod: "cod, cod fillet", trout: "trout, trout fillet",
+  haddock: "smoked haddock", prawns: "king prawns, cooked prawns", pork: "pork fillet", greekyogurt: "fat free greek yogurt, fat free greek yoghurt", feta: "feta cheese",
+  brownrice: "wholegrain rice", basmati: "basmati", blackbeans: "black beans", whitebeans: "cannellini beans, butter beans", greenlentils: "tinned green lentils",
+  tomatopuree: "tomato puree, tomato paste", honey: "clear honey, runny honey", dijon: "dijon", sesameoil: "sesame oil", vinegar: "balsamic vinegar, red wine vinegar, white wine vinegar",
+  cinnamon: "cinnamon", turmeric: "turmeric", chilli: "chilli powder, chilli flakes, dried chilli flakes", sesameseeds: "sesame seed", tenderstem: "tenderstem",
   paprika: "paprika", herbs: "mixed herbs", cumin: "cumin", soyadrink: "soya milk, soy milk", ricedrink: "rice milk", oatdrink: "oat milk",
 };
 const key = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, "").replace(/-/g, " ").replace(/\b(large|medium|small)\b/g, "").replace(/\s+/g, " ").trim();
@@ -133,11 +142,19 @@ export const knownId = (name: string, items: Items) => KNOWN.get(key(name)) ?? O
 const EACH: Record<string, number> = {
   onion: 150, garlic: 4, carrot: 80, potato: 180, sweetpotato: 200, banana: 120, apple: 150, bread: 40, wraps: 60, eggs: 55, chicken: 100, fish: 130,
   broccoli: 350, stock: 10, gfbread: 35, gfveganbread: 35, corntortillas: 40,
+  redonion: 120, springonion: 15, newpotato: 50, freshpeppers: 150, cherrytomatoes: 12, courgette: 200, mushrooms: 18, leek: 170, parsnip: 120, avocado: 140,
+  lemon: 30, lime: 30, pear: 150, orange: 150, satsuma: 80, kiwi: 70, plum: 60, peach: 130, celery: 40, radish: 12, rye: 50, pitta: 60, gfpitta: 60,
+  bagelthins: 45, wheatbiscuits: 19, oatcakes: 10, ricecakes: 7.5, chickenbreast: 150, turkeysteak: 100, beefsteak: 150, salmon: 120, trout: 120, cod: 140,
+  haddock: 140, prawns: 8, dates: 8, apricots: 8,
 };
 /** Grams in one ml, for spoons and cups. Solids not listed are about 0.6. */
 const DENSITY: Record<string, number> = {
   oats: 0.4, gfoats: 0.4, rice: 0.8, lentils: 0.8, pb: 1.05, yogurt: 1, lfyogurt: 1, soyayogurt: 1, coconutyogurt: 1, tomatoes: 1, beans: 1,
   cheese: 0.45, lfcheese: 0.45, dfcheese: 0.45, curry: 0.45, paprika: 0.45, cumin: 0.45, herbs: 0.2, garlic: 1,
+  greekyogurt: 1, skyr: 1, softcheese: 1, dfsoftcheese: 1, cottagecheese: 1, ricotta: 1, hummus: 1, tomatopuree: 1, passata: 1, harissa: 1, gochujang: 1.2,
+  sriracha: 1.1, thaipaste: 1, pesto: 1, dfpesto: 1, miso: 1.2, honey: 1.4, maple: 1.3, dijon: 1, almondbutter: 1.05, tahini: 1.05, brownrice: 0.8, basmati: 0.8,
+  quinoa: 0.75, barley: 0.8, bulgur: 0.75, couscous: 0.75, popcorn: 0.8, chilli: 0.45, cinnamon: 0.45, coriander: 0.4, turmeric: 0.5, cocoa: 0.45, freshherbs: 0.2,
+  ginger: 1, salad: 0.1, rocket: 0.1, freshspinach: 0.12, kale: 0.15,
 };
 
 /** What a line uses of one of our ingredients (in that one's unit), or of a custom one. */

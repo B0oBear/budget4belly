@@ -58,9 +58,14 @@ export const cupboardChecks = (w: PlannedWeek): ShopItem[] =>
     .sort((a, b) => b.cost - a.cost || a.ing.name.localeCompare(b.ing.name)).slice(0, 8);
 
 export type Keep = "keeps" | "freeze" | "soon";
-const FREEZE = new Set(["bread", "wraps", "gfbread", "gfveganbread", "corntortillas", "chicken", "mince", "tofu", "chickpeas", "kidney", "beans", "tomatoes", "coconut"]);
-const SOON = new Set(["banana", "oatdrink", "soyadrink", "ricedrink", "tuna", "sardines"]);
-const KEEPS_CHILLED = new Set(["cheese", "lfcheese", "dfcheese", "eggs"]);
+const FREEZE = new Set(["bread", "wraps", "gfbread", "gfveganbread", "corntortillas", "chicken", "mince", "tofu", "chickpeas", "kidney", "beans", "tomatoes", "coconut",
+  "rye", "pitta", "gfpitta", "bagelthins", "chickenbreast", "turkeysteak", "beefmince", "beefsteak", "pork", "salmon", "trout", "cod", "haddock", "tempeh",
+  "blackbeans", "whitebeans", "greenlentils", "puylentils", "passata", "freshherbs"]);
+const SOON = new Set(["banana", "oatdrink", "soyadrink", "ricedrink", "tuna", "sardines",
+  "springonion", "freshpeppers", "cherrytomatoes", "cucumber", "salad", "rocket", "freshspinach", "kale", "courgette", "aubergine", "mushrooms", "tenderstem",
+  "cauliflower", "greenbeans", "asparagus", "beetroot", "pakchoi", "beansprouts", "sugarsnaps", "fennel", "radish", "avocado", "pear", "strawberries",
+  "blueberries", "raspberries", "grapes", "mango", "plum", "melon", "peach", "olives", "pesto", "dfpesto"]);
+const KEEPS_CHILLED = new Set(["cheese", "lfcheese", "dfcheese", "hardcheese", "eggs"]);
 /**
  * Whether what's left of an opened pack lasts until next week: as it is, only if it's frozen, or not at all. New tins and drinks
  * need adding to the lists above, because anything else from the cupboard counts as keeping.
@@ -144,7 +149,8 @@ export function dailyFood(w: PlannedWeek): DayFood[] {
 }
 
 export const mealKey = (m: { date: string; slot: Slot }) => `${m.date} ${m.slot}`;
-const hasRice = (x: Recipe) => Object.keys(x.uses).some((id) => id === "rice" || (!Object.hasOwn(INGREDIENTS, id) && /\brice\b/i.test(id)))
+const RICE = new Set(["rice", "brownrice", "basmati"]);
+const hasRice = (x: Recipe) => Object.keys(x.uses).some((id) => RICE.has(id) || (!Object.hasOwn(INGREDIENTS, id) && /\brice\b/i.test(id)))
   || !!x.lines?.some((l) => /\brice\b/i.test(l.name));
 /** Days cooked food keeps in the fridge: rice only until the next day. */
 export const keepsDays = (x: Recipe) => (hasRice(x) ? 1 : 2);
@@ -168,7 +174,12 @@ export function batches(meals: Meal[], menu: Menu): Map<string, Batch> {
 
 /** Built-in meals that keep and reheat well. People's own count when they take a while to cook. */
 const REHEATS = new Set(["lentil-soup", "bean-rice-bowl", "minestrone", "carrot-rice-soup", "dal", "chickpea-curry", "bean-chilli", "lentil-bolognese",
-  "peanut-stew", "roots-traybake", "frittata", "broccoli-pasta", "chicken-traybake", "chicken-rice", "cottage-pie", "tuna-pasta"]);
+  "peanut-stew", "roots-traybake", "frittata", "broccoli-pasta", "chicken-traybake", "chicken-rice", "cottage-pie", "tuna-pasta",
+  "lentil-carrot-cumin-soup", "minestrone-beans-pasta", "curried-parsnip-butter-bean", "moroccan-chickpea-couscous", "pea-mint-feta-soup",
+  "turkey-chilli-soup", "broccoli-cheddar-soup-toast", "chicken-lentil-spinach-curry", "turkey-bolognese-wholewheat-pasta", "three-bean-chilli-brown",
+  "mushroom-leek-barley-risotto", "red-lentil-squash-dhal", "stuffed-peppers-quinoa-black", "beef-bean-cottage-pie", "chickpea-spinach-sweet-potato",
+  "tuscan-bean-kale-stew", "aubergine-chickpea-tagine-couscous", "chicken-vegetable-stew-butter", "turkey-meatballs-tomato-sauce",
+  "cauliflower-pea-chickpea-curry", "fish-pie-leek-potato", "ratatouille-white-beans-mozzarella", "lemon-chicken-orzo-style"]);
 const reheats = (x: Recipe) => (x.own ? (x.mins ?? 0) >= 20 : REHEATS.has(x.id));
 
 export type Double = { recipe: Recipe; slot: Slot; cook: string; eat: string; /** what it takes the place of, when it isn't there already */ instead?: Recipe; mins: number; save: number };

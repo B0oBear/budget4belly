@@ -1,0 +1,241 @@
+// Ingredients, recipes and the sums on them. Shared by server functions and pages, so no server imports here.
+// Prices are rough UK supermarket own-brand estimates in pence; users overwrite them on the shopping list.
+
+export type Slot = "breakfast" | "lunch" | "dinner";
+export const SLOTS: Slot[] = ["breakfast", "lunch", "dinner"];
+export type Currency = "GBP" | "EUR" | "USD" | "CAD" | "AUD";
+
+/** `rate` turns the UK price estimates into a rough local one. It is not an exchange rate. */
+export const CURRENCIES: Record<Currency, { label: string; locale: string; rate: number }> = {
+  GBP: { label: "£ Pound", locale: "en-GB", rate: 1 },
+  EUR: { label: "€ Euro", locale: "en-IE", rate: 1.2 },
+  USD: { label: "$ US dollar", locale: "en-US", rate: 1.6 },
+  CAD: { label: "$ Canadian dollar", locale: "en-CA", rate: 2 },
+  AUD: { label: "$ Australian dollar", locale: "en-AU", rate: 2.1 },
+};
+
+export type Ingredient = {
+  id: string;
+  name: string;
+  pack: number;
+  /** "g" and "ml" have nutrition per 100; anything else is counted, with nutrition per item. */
+  unit: string;
+  price: number;
+  aisle: string;
+  kcal: number;
+  protein: number;
+  /** v: fruit or veg. p: beans and pulses, which count as one portion a day at most. */
+  veg: "v" | "p" | "";
+};
+
+// id|name|pack|unit|price|aisle|kcal|protein|veg. What each one contains is in lib/needs.ts: add new rows there too.
+const ROWS = `
+onion|Onions|1000|g|100|Fruit and veg|40|1.1|v
+garlic|Garlic|10|cloves|25|Fruit and veg|4|0.2|
+carrot|Carrots|1000|g|70|Fruit and veg|41|0.9|v
+potato|Potatoes|2000|g|160|Fruit and veg|77|2|
+sweetpotato|Sweet potatoes|1000|g|120|Fruit and veg|86|1.6|v
+cabbage|Cabbage|800|g|80|Fruit and veg|25|1.3|v
+banana|Bananas|5|bananas|90|Fruit and veg|95|1.1|v
+apple|Apples|6|apples|130|Fruit and veg|70|0.4|v
+bread|Wholemeal bread|20|slices|90|Bakery|90|4|
+wraps|Wholemeal wraps|8|wraps|130|Bakery|180|5|
+milk|Semi-skimmed milk|2272|ml|165|Fridge|47|3.5|
+yogurt|Natural yogurt|500|g|90|Fridge|65|5|
+cheese|Mature cheddar|350|g|260|Fridge|410|25|
+eggs|Eggs|12|eggs|260|Fridge|75|7|
+tofu|Firm tofu|300|g|160|Fridge|125|13|
+chicken|Boneless chicken thighs|600|g|420|Fridge|150|19|
+mince|Turkey mince|500|g|330|Fridge|125|22|
+peas|Frozen peas|900|g|160|Freezer|80|6|v
+spinach|Frozen spinach|900|g|180|Freezer|25|3|v
+corn|Frozen sweetcorn|900|g|170|Freezer|85|3|v
+broccoli|Frozen broccoli|900|g|150|Freezer|33|3|v
+peppers|Frozen sliced peppers|500|g|130|Freezer|27|1|v
+berries|Frozen mixed berries|500|g|230|Freezer|45|1|v
+fish|Frozen white fish fillets|520|g|330|Freezer|78|17|
+oats|Porridge oats|1000|g|125|Cupboard|370|11|
+oatdrink|Oat drink|1000|ml|99|Cupboard|45|1|
+rice|Long-grain rice|1000|g|130|Cupboard|355|7|
+pasta|Wholewheat pasta|500|g|85|Cupboard|340|12|
+noodles|Wholewheat noodles|250|g|100|Cupboard|340|12|
+lentils|Dried red lentils|500|g|130|Cupboard|350|24|p
+chickpeas|Tinned chickpeas (drained)|240|g|55|Cupboard|120|7|p
+kidney|Tinned kidney beans (drained)|240|g|55|Cupboard|105|8|p
+beans|Baked beans|400|g|50|Cupboard|80|4.7|p
+tomatoes|Tinned chopped tomatoes|400|g|50|Cupboard|22|1.2|v
+coconut|Light coconut milk|400|ml|90|Cupboard|75|0.8|
+tuna|Tinned tuna (drained)|110|g|85|Cupboard|110|25|
+sardines|Sardines in tomato sauce|120|g|65|Cupboard|160|17|
+pb|Peanut butter|340|g|150|Cupboard|600|25|
+stock|Vegetable stock cubes|10|stock cubes|70|Cupboard|25|1|
+soy|Soy sauce|150|ml|70|Cupboard|60|8|
+oil|Vegetable oil|1000|ml|199|Cupboard|828|0|
+curry|Curry powder|80|g|100|Cupboard|325|13|
+paprika|Smoked paprika|50|g|100|Cupboard|290|14|
+herbs|Dried mixed herbs|18|g|80|Cupboard|270|9|
+cumin|Ground cumin|40|g|90|Cupboard|375|18|
+gfbread|Gluten-free bread|12|slices|220|Bakery|100|2|
+gfveganbread|Gluten-free vegan bread|12|slices|270|Bakery|95|2|
+corntortillas|Corn tortillas|8|tortillas|180|Bakery|130|3|
+gfpasta|Gluten-free pasta|500|g|130|Cupboard|350|7|
+ricenoodles|Rice noodles|250|g|130|Cupboard|350|7|
+gfoats|Gluten-free oats|450|g|170|Cupboard|370|11|
+tamari|Gluten-free tamari soy sauce|150|ml|220|Cupboard|60|10|
+lfmilk|Lactose-free milk|1000|ml|130|Fridge|45|3.5|
+lfcheese|Lactose-free cheddar|200|g|230|Fridge|410|25|
+lfyogurt|Lactose-free yogurt|450|g|150|Fridge|60|5|
+dfcheese|Dairy-free cheese|200|g|230|Fridge|290|0.5|
+soyayogurt|Plain soya yogurt|500|g|140|Fridge|50|4|
+coconutyogurt|Coconut yogurt|350|g|220|Fridge|110|1|
+soyadrink|Soya drink|1000|ml|110|Cupboard|33|3.3|
+ricedrink|Rice drink|1000|ml|150|Cupboard|47|0.3|`;
+
+export const INGREDIENTS: Record<string, Ingredient> = Object.fromEntries(
+  ROWS.trim().split("\n").map((row) => {
+    const [id, name, pack, unit, price, aisle, kcal, protein, veg] = row.split("|");
+    return [id, {
+      id, name, pack: +pack, unit, price: +price, aisle, kcal: +kcal, protein: +protein, veg: veg as Ingredient["veg"],
+    }];
+  }),
+);
+export const AISLES = ["Fruit and veg", "Bakery", "Fridge", "Freezer", "Cupboard"];
+
+export type Recipe = { id: string; name: string; slot: Slot; mins: number; uses: Record<string, number>; steps: string[]; changes?: string[] };
+/** The recipes one household can eat, by id, with ingredients already swapped (menuFor in lib/needs.ts). */
+export type Menu = Map<string, Recipe>;
+
+/** Amounts are for one person. */
+const r = (slot: Slot, id: string, name: string, mins: number, uses: Record<string, number>, ...steps: string[]): Recipe =>
+  ({ id, name, slot, mins, uses, steps });
+
+export const RECIPES: Recipe[] = [
+  r("breakfast", "banana-porridge", "Peanut banana porridge", 8, { oats: 60, oatdrink: 200, banana: 1, pb: 15 },
+    "Simmer the oats, oat drink and a splash of water for 5 minutes, stirring.", "Top with sliced banana and the peanut butter."),
+  r("breakfast", "overnight-oats", "Berry overnight oats", 5, { oats: 60, milk: 100, yogurt: 100, berries: 80 },
+    "Stir everything together in a jar, berries still frozen.", "Leave in the fridge overnight and eat cold."),
+  r("breakfast", "apple-porridge", "Grated apple porridge", 10, { oats: 60, milk: 250, apple: 1 },
+    "Grate the apple and keep a little back.", "Simmer the rest with the oats and milk for 6 minutes, then top with the raw apple."),
+  r("breakfast", "eggs-spinach", "Eggs and spinach on toast", 10, { eggs: 2, bread: 2, spinach: 80, oil: 3 },
+    "Cook the spinach in a pan until the water has gone.", "Push it aside, fry or scramble the eggs, and pile both on toast."),
+  r("breakfast", "beans-toast", "Beans on toast", 6, { beans: 200, bread: 2 },
+    "Heat the beans gently.", "Toast the bread and spoon them over."),
+  r("breakfast", "pb-toast", "Peanut butter and banana toast", 4, { bread: 2, pb: 25, banana: 1 },
+    "Toast the bread and spread with peanut butter.", "Lay sliced banana on top."),
+  r("breakfast", "berry-smoothie", "Berry oat smoothie", 4, { oats: 45, oatdrink: 250, berries: 80, banana: 1 },
+    "Blend everything until smooth.", "Leave for 2 minutes to thicken, then drink."),
+  r("breakfast", "yogurt-oats", "Yogurt with apple and toasted oats", 7, { yogurt: 200, oats: 45, apple: 1 },
+    "Toast the oats in a dry pan until they smell nutty.", "Chop the apple and layer it with the yogurt and oats."),
+  // the next two, and the last two lunches, suit nearly every allergy
+  r("breakfast", "apple-rice", "Creamy apple rice", 25, { rice: 60, milk: 250, apple: 1 },
+    "Simmer the rice in the milk with a splash of water for 20 minutes, stirring often.", "Grate in the apple and serve warm."),
+  r("breakfast", "potato-hash", "Potato, pea and cabbage hash", 20, { potato: 250, onion: 60, cabbage: 80, peas: 60, oil: 8 },
+    "Microwave the diced potato for 5 minutes.", "Fry the potato and onion in the oil until golden, then add the cabbage and peas for 5 minutes."),
+
+  r("lunch", "lentil-soup", "Carrot and lentil soup with toast", 30, { lentils: 60, carrot: 150, onion: 80, stock: 0.5, curry: 2, bread: 2, oil: 5 },
+    "Soften the chopped onion and carrot in the oil.", "Add the curry powder, lentils, stock cube and 400ml water per person. Simmer for 20 minutes.", "Mash or blend, and serve with toast."),
+  r("lunch", "chickpea-wrap", "Chickpea slaw wraps", 10, { wraps: 2, chickpeas: 120, cabbage: 60, carrot: 60, yogurt: 40, curry: 1 },
+    "Shred the cabbage and grate the carrot.", "Roughly mash the chickpeas with the yogurt and curry powder.", "Mix it all and roll up in the wraps."),
+  r("lunch", "tuna-jacket", "Tuna and sweetcorn jacket potato", 15, { potato: 300, tuna: 55, corn: 80, yogurt: 30, cabbage: 50 },
+    "Prick the potato and microwave for 8 to 10 minutes until soft.", "Mix the tuna, cooked sweetcorn and yogurt.", "Fill the potato and serve with shredded cabbage."),
+  r("lunch", "bean-rice-bowl", "Smoky bean and corn rice bowl", 20, { rice: 75, kidney: 120, corn: 80, peppers: 80, paprika: 2, oil: 5 },
+    "Cook the rice.", "Fry the peppers and corn in the oil for 6 minutes, then add the beans and paprika.", "Spoon over the rice."),
+  r("lunch", "bean-jacket", "Cheesy bean jacket potato", 15, { potato: 300, beans: 200, cheese: 25, cabbage: 50 },
+    "Prick the potato and microwave for 8 to 10 minutes until soft.", "Heat the beans, fill the potato and top with cheese.", "Serve with shredded cabbage."),
+  r("lunch", "egg-rice", "Egg fried rice", 20, { rice: 75, eggs: 2, peas: 80, carrot: 50, soy: 10, oil: 5 },
+    "Cook the rice and drain it well.", "Fry the diced carrot and peas in the oil, then scramble in the eggs.", "Add the rice and soy sauce and fry until hot through."),
+  r("lunch", "sardine-toast", "Sardines and spinach on toast", 8, { sardines: 120, bread: 2, spinach: 80 },
+    "Cook the spinach until the water has gone.", "Mash in the sardines and heat through, then pile on toast."),
+  r("lunch", "minestrone", "Cupboard minestrone", 25, { pasta: 50, kidney: 80, tomatoes: 200, carrot: 80, onion: 50, cabbage: 60, stock: 0.5, herbs: 1, bread: 1, oil: 5 },
+    "Soften the onion and carrot in the oil.", "Add the tomatoes, stock cube, herbs and 250ml water per person, then the pasta and beans.", "Simmer for 12 minutes, adding the cabbage for the last 4. Serve with bread."),
+  r("lunch", "peanut-noodles", "Peanut noodle salad", 12, { noodles: 65, pb: 25, soy: 10, cabbage: 80, carrot: 80 },
+    "Cook the noodles and rinse them cold.", "Loosen the peanut butter with the soy sauce and a little hot water.", "Toss with the noodles, shredded cabbage and grated carrot."),
+  r("lunch", "potato-salad", "Warm chickpea and potato salad", 20, { potato: 250, chickpeas: 120, peas: 60, carrot: 60, oil: 8 },
+    "Boil the diced potato for 10 minutes, adding the peas for the last 3, and drain.", "Toss with the chickpeas, grated carrot and oil."),
+  r("lunch", "carrot-rice-soup", "Carrot, lentil and rice soup", 30, { carrot: 200, onion: 80, lentils: 40, rice: 50, stock: 0.5, oil: 5 },
+    "Soften the chopped onion and carrot in the oil.", "Add the lentils, rice, stock cube and 500ml water per person. Simmer for 20 minutes, until everything is soft."),
+
+  r("dinner", "dal", "Red lentil and spinach dal", 30, { lentils: 80, rice: 75, onion: 80, spinach: 80, tomatoes: 130, curry: 4, garlic: 1, oil: 7 },
+    "Fry the onion until golden, then add the garlic and curry powder.", "Add the lentils, tomatoes and 300ml water per person. Simmer for 20 minutes.", "Stir in the spinach and serve with rice."),
+  r("dinner", "chickpea-curry", "Coconut chickpea curry", 25, { chickpeas: 120, coconut: 130, tomatoes: 130, spinach: 80, onion: 80, rice: 75, curry: 4, garlic: 1, oil: 5 },
+    "Soften the onion in the oil, then add the garlic and curry powder.", "Add the tomatoes, coconut milk and chickpeas. Simmer for 15 minutes.", "Stir in the spinach and serve with rice."),
+  r("dinner", "bean-chilli", "Smoky bean chilli", 30, { kidney: 120, tomatoes: 200, peppers: 80, onion: 80, rice: 75, paprika: 3, garlic: 1, oil: 5 },
+    "Fry the onion and peppers in the oil until soft.", "Add the garlic, paprika, tomatoes and beans. Simmer for 20 minutes.", "Serve with rice."),
+  r("dinner", "lentil-bolognese", "Lentil bolognese", 35, { pasta: 90, lentils: 60, tomatoes: 200, carrot: 80, onion: 80, garlic: 1, herbs: 1, oil: 5 },
+    "Soften the finely chopped onion and carrot in the oil.", "Add the garlic, herbs, lentils, tomatoes and 150ml water per person. Simmer for 25 minutes.", "Toss with the cooked pasta."),
+  r("dinner", "tofu-stirfry", "Tofu and broccoli stir-fry", 20, { tofu: 150, noodles: 65, broccoli: 100, peppers: 80, soy: 15, garlic: 1, oil: 7 },
+    "Press and cube the tofu, then fry in the oil until crisp.", "Add the vegetables and garlic and stir-fry for 6 minutes.", "Toss in the cooked noodles and soy sauce."),
+  r("dinner", "peanut-stew", "Sweet potato and peanut stew", 35, { sweetpotato: 200, pb: 30, tomatoes: 200, chickpeas: 120, spinach: 80, onion: 80, stock: 0.5 },
+    "Simmer the chopped onion, cubed sweet potato, tomatoes, stock cube and 150ml water per person for 20 minutes.", "Stir in the peanut butter, chickpeas and spinach.", "Cook for 5 more minutes."),
+  r("dinner", "roots-traybake", "Roast root and chickpea traybake", 45, { potato: 200, sweetpotato: 150, carrot: 100, chickpeas: 120, onion: 80, paprika: 3, oil: 10 },
+    "Heat the oven to 200°C (180°C fan). Chop the vegetables into small chunks.", "Toss with the oil and paprika and roast for 25 minutes.", "Add the chickpeas and roast for 12 more."),
+  r("dinner", "frittata", "Potato and pea frittata", 30, { eggs: 3, potato: 200, peas: 80, onion: 80, cheese: 20, oil: 5 },
+    "Boil the diced potato for 8 minutes and drain.", "Fry the onion in the oil, then add the potato and peas.", "Pour in the beaten eggs, top with cheese, cook until nearly set and finish under the grill."),
+  r("dinner", "broccoli-pasta", "Broccoli cheese pasta", 20, { pasta: 90, broccoli: 120, cheese: 40, milk: 60, peas: 60 },
+    "Boil the pasta, adding the broccoli and peas for the last 5 minutes.", "Drain, then stir in the milk and grated cheese over a low heat until it coats the pasta."),
+  r("dinner", "chicken-traybake", "Chicken, cabbage and potato traybake", 50, { chicken: 150, potato: 250, carrot: 100, cabbage: 100, onion: 60, paprika: 3, oil: 7 },
+    "Heat the oven to 200°C (180°C fan). Toss everything but the cabbage in the oil and paprika.", "Roast for 25 minutes, then tuck in cabbage wedges.", "Roast for 15 more, until the chicken has no pink and its juices run clear."),
+  r("dinner", "chicken-rice", "One-pot paprika chicken and rice", 40, { chicken: 150, rice: 75, peppers: 100, tomatoes: 130, onion: 80, paprika: 3, garlic: 1, stock: 0.5, oil: 5 },
+    "Brown the chopped chicken in the oil with the onion and peppers.", "Add the garlic, paprika, rice, tomatoes, stock cube and 200ml water per person.", "Cover and simmer for 18 minutes, until the rice is soft and the chicken has no pink."),
+  r("dinner", "cottage-pie", "Turkey cottage pie", 50, { mince: 125, potato: 250, carrot: 80, onion: 80, peas: 80, tomatoes: 100, stock: 0.5, oil: 5 },
+    "Boil the potatoes and mash them.", "Brown the mince with the onion and carrot, add the tomatoes, stock cube and a splash of water, and simmer for 15 minutes.", "Stir in the peas, top with mash and bake at 200°C for 20 minutes."),
+  r("dinner", "turkey-wraps", "Turkey and bean wraps", 20, { mince: 100, kidney: 80, wraps: 2, peppers: 80, tomatoes: 100, cabbage: 50, paprika: 3, oil: 5 },
+    "Brown the mince in the oil until no pink is left.", "Add the peppers, paprika, tomatoes and beans. Simmer for 10 minutes.", "Fill the wraps and add shredded cabbage."),
+  r("dinner", "fish-wedges", "Fish, wedges and peas", 40, { fish: 130, potato: 300, peas: 120, paprika: 2, oil: 8 },
+    "Toss potato wedges in most of the oil and the paprika. Roast at 200°C (180°C fan) for 15 minutes.", "Add the frozen fish with the last of the oil and roast for 20 more, until it flakes.", "Serve with the peas."),
+  r("dinner", "tuna-pasta", "Tuna and tomato pasta", 20, { pasta: 90, tuna: 55, tomatoes: 200, corn: 60, onion: 60, garlic: 1, herbs: 1, oil: 5 },
+    "Soften the onion in the oil, then add the garlic, herbs and tomatoes. Simmer for 10 minutes.", "Stir in the tuna and sweetcorn and heat through.", "Toss with the cooked pasta."),
+];
+export const recipesFor = (slot: Slot, menu: Menu) => [...menu.values()].filter((x) => x.slot === slot);
+
+export type Pricing = { currency: Currency; prices: Record<string, number> };
+export const packPrice = (id: string, p: Pricing) =>
+  p.prices[id] ?? Math.round(INGREDIENTS[id].price * CURRENCIES[p.currency].rate);
+
+/** One person's share of the packs: what the food they eat is worth, not what the shop costs. */
+export const costPerPerson = (x: Recipe, p: Pricing) =>
+  Math.round(Object.entries(x.uses).reduce((sum, [i, q]) => sum + (q / INGREDIENTS[i].pack) * packPrice(i, p), 0));
+
+export function nutrition(recipes: Recipe[]) {
+  let kcal = 0, protein = 0, veg = 0, pulses = 0;
+  for (const x of recipes) {
+    for (const [i, q] of Object.entries(x.uses)) {
+      const ing = INGREDIENTS[i];
+      const weighed = ing.unit === "g" || ing.unit === "ml";
+      const n = weighed ? q / 100 : q;
+      kcal += n * ing.kcal;
+      protein += n * ing.protein;
+      if (ing.veg === "v") veg += weighed ? q / 80 : q;
+      // dried pulses roughly double in weight once cooked
+      if (ing.veg === "p") pulses += (i === "lentils" ? q * 2 : q) / 80;
+    }
+  }
+  return { kcal: Math.round(kcal / 10) * 10, protein: Math.round(protein), portions: Math.floor(veg + Math.min(1, pulses) + 0.05) };
+}
+
+export type ShopItem = { ing: Ingredient; need: number; packs: number; each: number; cost: number };
+/** Everything the recipes need, rounded up to whole packs, because that's what the till charges for. */
+export function shoppingList(menu: Menu, recipeIds: string[], people: number, p: Pricing): ShopItem[] {
+  const need: Record<string, number> = {};
+  for (const id of recipeIds) {
+    for (const [i, q] of Object.entries(menu.get(id)?.uses ?? {})) need[i] = (need[i] ?? 0) + q * people;
+  }
+  return Object.values(INGREDIENTS).filter((ing) => need[ing.id]).map((ing) => {
+    const packs = Math.ceil(need[ing.id] / ing.pack - 1e-6);
+    const each = packPrice(ing.id, p);
+    return { ing, need: need[ing.id], packs, each, cost: packs * each };
+  });
+}
+export const shopTotal = (items: ShopItem[], have: Set<string>) =>
+  items.reduce((sum, i) => sum + (have.has(i.ing.id) ? 0 : i.cost), 0);
+
+export function money(minor: number, currency: Currency) {
+  return new Intl.NumberFormat(CURRENCIES[currency].locale, { style: "currency", currency }).format(minor / 100);
+}
+export function amount(q: number, unit: string) {
+  if (unit === "g" || unit === "ml") {
+    return q >= 1000 ? `${+(q / 1000).toFixed(1)}${unit === "g" ? "kg" : " litres"}` : `${Math.round(q)}${unit}`;
+  }
+  const n = +q.toFixed(1);
+  return `${n} ${n <= 1 ? unit.replace(/s$/, "") : unit}`;
+}

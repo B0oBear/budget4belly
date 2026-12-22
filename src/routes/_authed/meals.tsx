@@ -1,0 +1,113 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { BudgetDialog } from "../../components/BudgetFields";
+import { MealDialog } from "../../components/MealDialog";
+import { ErrorLine, Meter, useRun } from "../../components/ui";
+import { WeekNav, weekSearch } from "../../components/WeekNav";
+import { costPerPerson, money, nutrition, recipesFor, shoppingList, shopTotal, SLOTS, type Slot } from "../../lib/food";
+import { budgetFor, showRange } from "../../lib/budget";
+import { loadPlanner } from "../../lib/load";
+import { menuFor } from "../../lib/needs";
+import { dayName, shortDate, weekDays } from "../../lib/plan";
+import { planWeek, setMeal } from "../../server/planner";
+
+export const Route = createFileRoute("/_authed/meals")({
+  validateSearch: weekSearch,
+  loaderDeps: ({ search }) => ({ week: search.week }),
+  loader: ({ deps }) => loadPlanner(deps),
+  head: () => ({ meta: [{ title: "Meals | Budget for Your Belly" }] }),
+  component: Meals,
+});
+
+function Meals() {
+  const d = Route.useLoaderData();
+  const { settings: s, week } = d;
+  const { run, busy, error } = useRun();
+  const [open, setOpen] = useState<{ date: string; slot: Slot } | null>(null);
+  const [budgeting, setBudgeting] = useState(false);
+  const menu = useMemo(() => menuFor(d.needs), [d.needs]);
+  const budget = budgetFor(d, week);
+  const pricing = { currency: s.currency, prices: d.prices };
+  const fmt = (n: number) => money(n, s.currency);
+  const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
+  const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
+  const total = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, pricing), have);
+  const left = budget.max - total;
+  const none = SLOTS.filter((slot) => recipesFor(slot, menu).length === 0);
+  // slots a plan could still fill
+  const empty = (3 - none.length) * 7 - d.meals.length;
+  const plan = (replace: boolean) => run(() => planWeek({ data: { week, replace } }));
+
+  return (
+    <main className="page">
+      <div className="split">
+        <h1>Meals</h1>
+        <WeekNav week={week} today={d.today} to="/meals" />
+      </div>
+      <section className="card">
+        <div className="split">
+          <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget <button className="link" onClick={() => setBudgeting(true)}>Set budget</button></p>
+          <div className="row">
+            {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{busy ? "Planning…" : d.meals.length ? "Fill the gaps" : "Plan my week"}</button>}
+            {d.meals.length > 0 && (
+              <button className="secondary" disabled={busy} onClick={() => confirm("Replace every meal this week with a new plan?") && plan(true)}>
+                Start a new plan
+              </button>
+            )}
+          </div>
+        </div>
+        <Meter value={total} max={budget.max} from={budget.min} label="Planned shop against food budget" />
+        <p className={left < 0 ? "error" : "muted"}>
+          {d.meals.length === 0
+            ? "Nothing planned yet. The plan picks meals whose whole shop fits your budget."
+            : left < 0
+              ? `${fmt(-left)} over. Swap a meal for a cheaper one, or mark food you already have on the shopping list.`
+              : total < budget.min
+                ? "Below your range, so there's room for pricier meals if you fancy them."
+                : `${fmt(left)} left. This counts whole packs, so some food will carry over to next week.`}{" "}
+          {d.meals.length > 0 && <Link to="/shopping" search={{ week }}>See the shopping list</Link>}
+        </p>
+        {none.length > 0 && <p className="error">None of our {none.join(" or ")} recipes fit your <Link to="/food">food needs</Link>, so those stay empty.</p>}
+        <ErrorLine error={error} />
+      </section>
+
+      <div className="week">
+        {weekDays(week).map((date) => {
+          const n = nutrition(SLOTS.flatMap((slot) => menu.get(at(date, slot) ?? "") ?? []));
+          return (
+            <section key={date} className={date === d.today ? "day today" : "day"}>
+              <header>
+                <h2>{dayName(date)}</h2>
+                <p className="muted">{date === d.today ? "Today" : shortDate(date)}</p>
+                {n.kcal > 0 && <p className="muted small">{n.portions} fruit and veg<br />{n.protein}g protein<br />{n.kcal} kcal</p>}
+              </header>
+              {SLOTS.map((slot) => {
+                const recipe = menu.get(at(date, slot) ?? "");
+                return (
+                  <button key={slot} className={recipe ? "meal" : "meal empty"} onClick={() => setOpen({ date, slot })}>
+                    <small>{slot}</small>
+                    <span>{recipe?.name ?? "Add a meal"}</span>
+                    {recipe && <small>{fmt(costPerPerson(recipe, pricing))} each, {recipe.mins} min</small>}
+                  </button>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+      <p className="muted small">Nutrition is a rough estimate per person for these three meals. Fruit and veg is in portions: aim for at least 5. Most adults need around 2,000 to 2,500 kcal a day, so have bigger portions, snacks and drinks on top.</p>
+
+      {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} onClose={() => setBudgeting(false)} />}
+      {open && (
+        <MealDialog
+          key={`${open.date} ${open.slot}`} {...open} recipeId={at(open.date, open.slot)} people={s.people} menu={menu} needs={d.needs} pricing={pricing} busy={busy}
+          onClose={() => setOpen(null)}
+          onPick={async (recipeId) => {
+            await run(() => setMeal({ data: { ...open, recipeId } }));
+            setOpen(null);
+          }}
+        />
+      )}
+    </main>
+  );
+}

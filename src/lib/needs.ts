@@ -1,0 +1,114 @@
+// What a household can't or won't eat, and the recipes that leaves.
+// Allergies: the 14 regulated allergens listed by Allergy UK. Intolerances: the foods the NHS page names, plus coeliac
+// disease. The tags are about typical UK own-brand products, and lean towards leaving food out. Labels still decide.
+import { INGREDIENTS, RECIPES, type Menu, type Recipe } from "./food";
+
+export type Diet = "any" | "pescatarian" | "vegetarian" | "lacto" | "ovo" | "vegan";
+export type FoodNeeds = { diet: Diet; allergies: string[]; intolerances: string[]; avoid: string[] };
+
+type Option = { id: string; label: string; hint?: string; blocks: string[] };
+
+export const DIETS: (Option & { id: Diet })[] = [
+  { id: "any", label: "No particular diet", blocks: [] },
+  { id: "pescatarian", label: "Pescatarian", hint: "Fish, eggs and dairy, no meat", blocks: ["meat"] },
+  { id: "vegetarian", label: "Vegetarian", hint: "Eggs and dairy, no meat or fish", blocks: ["meat", "fish"] },
+  { id: "lacto", label: "Lacto-vegetarian", hint: "Dairy, no eggs, meat or fish", blocks: ["meat", "fish", "eggs"] },
+  { id: "ovo", label: "Ovo-vegetarian", hint: "Eggs, no dairy, meat or fish", blocks: ["meat", "fish", "milk"] },
+  { id: "vegan", label: "Vegan", hint: "Nothing from animals", blocks: ["meat", "fish", "eggs", "milk"] },
+];
+
+export const ALLERGIES: Option[] = [
+  { id: "celery", label: "Celery", hint: "Including celeriac and many stock cubes", blocks: ["celery"] },
+  { id: "gluten", label: "Cereals containing gluten", hint: "Wheat, rye, barley and oats", blocks: ["gluten", "oats"] },
+  { id: "crustaceans", label: "Crustaceans", hint: "Prawns, crab, lobster", blocks: ["crustaceans"] },
+  { id: "eggs", label: "Eggs", blocks: ["eggs"] },
+  { id: "fish", label: "Fish", blocks: ["fish"] },
+  { id: "lupin", label: "Lupin", hint: "In some flours and breads", blocks: ["lupin"] },
+  { id: "milk", label: "Milk", hint: "Including cheese, yogurt and butter", blocks: ["milk"] },
+  { id: "molluscs", label: "Molluscs", hint: "Mussels, oysters, squid", blocks: ["molluscs"] },
+  { id: "mustard", label: "Mustard", hint: "Including many curry powders", blocks: ["mustard"] },
+  { id: "peanuts", label: "Peanuts", blocks: ["peanuts"] },
+  { id: "sesame", label: "Sesame", blocks: ["sesame"] },
+  { id: "soya", label: "Soya", hint: "Tofu, soy sauce and many breads", blocks: ["soya"] },
+  { id: "sulphites", label: "Sulphur dioxide and sulphites", blocks: ["sulphites"] },
+  { id: "nuts", label: "Tree nuts", hint: "Almonds, hazelnuts, walnuts, cashews and others", blocks: ["nuts"] },
+];
+
+export const INTOLERANCES: Option[] = [
+  { id: "lactose", label: "Lactose", hint: "The sugar in milk and dairy", blocks: ["lactose"] },
+  { id: "gluten", label: "Gluten", hint: "Wheat, rye and barley", blocks: ["gluten"] },
+  { id: "coeliac", label: "Coeliac disease", hint: "Uses gluten-free products, including gluten-free oats", blocks: ["gluten"] },
+  { id: "histamine", label: "Histamine", hint: "Leaves out the main sources, such as cheese, tomatoes and tinned fish", blocks: ["histamine"] },
+  { id: "salicylates", label: "Salicylates", hint: "Leaves out the main sources, such as spices, herbs, tomatoes and berries", blocks: ["salicylates"] },
+  { id: "msg", label: "Monosodium glutamate (MSG)", hint: "Leaves out stock cubes, soy sauce, tomatoes and cheese", blocks: ["msg"] },
+  { id: "sulphites", label: "Sulphites", blocks: ["sulphites"] },
+  { id: "benzoates", label: "Benzoates", hint: "A preservative in some sauces, soft drinks and jams", blocks: ["benzoates"] },
+  { id: "caffeine", label: "Caffeine", hint: "None of our recipes use it", blocks: ["caffeine"] },
+  { id: "alcohol", label: "Alcohol", hint: "None of our recipes use it", blocks: ["alcohol"] },
+];
+
+/** What each ingredient contains. Untagged ones (plain veg, rice, pulses) contain nothing listed above. */
+const CONTAINS: Record<string, string> = {
+  bread: "gluten", wraps: "gluten", pasta: "gluten", noodles: "gluten", oats: "gluten oats", oatdrink: "gluten oats", gfoats: "oats",
+  gfbread: "eggs", gfveganbread: "soya",
+  milk: "milk lactose", yogurt: "milk lactose histamine", cheese: "milk lactose histamine msg",
+  lfmilk: "milk", lfyogurt: "milk histamine", lfcheese: "milk histamine msg",
+  soyadrink: "soya", soyayogurt: "soya", tofu: "soya", eggs: "eggs",
+  chicken: "meat", mince: "meat", fish: "fish", tuna: "fish histamine", sardines: "fish histamine salicylates msg",
+  pb: "peanuts", soy: "soya gluten histamine msg benzoates", tamari: "soya histamine msg", stock: "celery msg",
+  curry: "mustard salicylates", cumin: "salicylates", paprika: "salicylates", herbs: "salicylates",
+  tomatoes: "histamine salicylates msg", beans: "histamine salicylates msg", spinach: "histamine salicylates",
+  berries: "salicylates", peppers: "salicylates", broccoli: "salicylates", sweetpotato: "salicylates",
+};
+/** What common brands often add or warn about. Counts for allergies and intolerances, not for diets. */
+const MAYBE: Record<string, string> = {
+  bread: "soya sesame", wraps: "soya", pasta: "soya mustard", noodles: "eggs soya", pb: "nuts sesame",
+  gfbread: "soya lupin milk", gfveganbread: "lupin", stock: "gluten milk eggs soya mustard sulphites", curry: "celery gluten",
+  coconut: "sulphites", fish: "crustaceans molluscs", dfcheese: "nuts", soyayogurt: "nuts", coconutyogurt: "nuts",
+};
+/** What to use instead, best first. "" means the recipe works without it. */
+const SWAPS: Record<string, string[]> = {
+  bread: ["gfbread", "gfveganbread"], wraps: ["corntortillas"], pasta: ["gfpasta"], noodles: ["ricenoodles"],
+  oats: ["gfoats"], oatdrink: ["soyadrink", "ricedrink"], milk: ["lfmilk", "oatdrink", "soyadrink", "ricedrink"],
+  yogurt: ["lfyogurt", "soyayogurt", "coconutyogurt"], cheese: ["lfcheese", "dfcheese"],
+  soy: ["tamari", ""], curry: ["cumin"], stock: [""], paprika: [""], herbs: [""], garlic: [""], onion: [""],
+};
+const tags = (list: Record<string, string>, id: string) => (list[id] ? list[id].split(" ") : []);
+
+/** Foods someone can rule out one by one: everything the recipes use before any swaps. */
+export const FOODS = [...new Set(RECIPES.flatMap((x) => Object.keys(x.uses)))].map((id) => INGREDIENTS[id])
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+/** True when anything on a label could matter to this household. */
+export const mustCheckLabels = (n: FoodNeeds) => n.allergies.length + n.intolerances.length > 0;
+
+/** The recipes this household can eat, with ingredients swapped where that's what makes one fit. */
+export function menuFor(n: FoodNeeds): Menu {
+  const blocks = (options: Option[], ids: string[]) => options.filter((o) => ids.includes(o.id)).flatMap((o) => o.blocks);
+  const diet = new Set(blocks(DIETS, [n.diet]));
+  const strict = new Set([...blocks(ALLERGIES, n.allergies), ...blocks(INTOLERANCES, n.intolerances)]);
+  const avoid = new Set(n.avoid);
+  const fits = (id: string) =>
+    !avoid.has(id) && !tags(CONTAINS, id).some((t) => diet.has(t) || strict.has(t)) && !tags(MAYBE, id).some((t) => strict.has(t));
+
+  const menu: Menu = new Map();
+  for (const recipe of RECIPES) {
+    const uses: Recipe["uses"] = {};
+    const changes: string[] = [];
+    let ok = true;
+    for (const [id, q] of Object.entries(recipe.uses)) {
+      const use = fits(id) ? id : SWAPS[id]?.find((s) => s === "" || fits(s));
+      if (use === undefined) {
+        ok = false;
+        break;
+      }
+      if (use) uses[use] = (uses[use] ?? 0) + q;
+      if (use !== id) {
+        const name = INGREDIENTS[id].name.toLowerCase();
+        changes.push(use ? `Use ${INGREDIENTS[use].name.toLowerCase()} instead of ${name}.` : `Leave out the ${name}.`);
+      }
+    }
+    if (ok) menu.set(recipe.id, changes.length ? { ...recipe, uses, changes } : recipe);
+  }
+  return menu;
+}

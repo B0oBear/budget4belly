@@ -1,0 +1,103 @@
+// The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
+// migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const users = sqliteTable("users", {
+  id: integer().primaryKey(),
+  /** Stored lowercased (signUp/signIn lowercase what's typed). */
+  email: text().notNull().unique(),
+  name: text().notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+const owner = () => integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" });
+
+// Money is whole pence/cents everywhere. Dates are YYYY-MM-DD text; a week is the date of its Monday.
+export const settings = sqliteTable("settings", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  currency: text().notNull(),
+  people: integer().notNull(),
+  /** The usual week's food budget: up to weeklyFood, and from weeklyFoodMin when it's a range (0 when it isn't). */
+  weeklyFood: integer("weekly_food").notNull(),
+  weeklyFoodMin: integer("weekly_food_min").notNull().default(0),
+  monthlyIncome: integer("monthly_income").notNull(),
+  monthlySaving: integer("monthly_saving").notNull(),
+  goalName: text("goal_name").notNull(),
+  goalTarget: integer("goal_target").notNull(),
+});
+
+/** The food form everyone fills in after signing up. Lists hold ids from lib/needs.ts. */
+export const foodNeeds = sqliteTable("food_needs", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  diet: text().notNull(),
+  allergies: text({ mode: "json" }).notNull(),
+  intolerances: text({ mode: "json" }).notNull(),
+  avoid: text({ mode: "json" }).notNull(),
+});
+
+/** Weeks whose food budget differs from the usual one in settings. */
+export const weekBudgets = sqliteTable(
+  "week_budgets",
+  { userId: owner(), week: text().notNull(), min: integer().notNull(), max: integer().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.week] })],
+);
+
+export const bills = sqliteTable(
+  "bills",
+  { id: integer().primaryKey(), userId: owner(), name: text().notNull(), amount: integer().notNull() },
+  (t) => [index("bills_user").on(t.userId)],
+);
+
+export const expenses = sqliteTable(
+  "expenses",
+  {
+    id: integer().primaryKey(),
+    userId: owner(),
+    date: text().notNull(),
+    category: text().notNull(),
+    note: text().notNull(),
+    amount: integer().notNull(),
+  },
+  (t) => [index("expenses_user").on(t.userId, t.date)],
+);
+
+/** Money moved to the savings pot. `week` is set when it's what was left of that week's food budget (once a week). */
+export const savings = sqliteTable(
+  "savings",
+  { id: integer().primaryKey(), userId: owner(), date: text().notNull(), amount: integer().notNull(), week: text() },
+  (t) => [uniqueIndex("savings_user_week").on(t.userId, t.week)],
+);
+
+export const meals = sqliteTable(
+  "meals",
+  { userId: owner(), date: text().notNull(), slot: text().notNull(), recipeId: text("recipe_id").notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.date, t.slot] })],
+);
+
+/** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */
+export const marks = sqliteTable(
+  "marks",
+  { userId: owner(), week: text().notNull(), item: text().notNull(), state: text().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
+);
+
+/** The user's own pack prices, over the estimates in lib/food.ts. */
+export const prices = sqliteTable(
+  "prices",
+  { userId: owner(), item: text().notNull(), price: integer().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.item] })],
+);
+
+/** Extra shopping list items that no recipe needs (washing-up liquid and so on). */
+export const todos = sqliteTable(
+  "todos",
+  {
+    id: integer().primaryKey(),
+    userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    done: integer({ mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("todos_user").on(t.userId, t.createdAt)],
+);

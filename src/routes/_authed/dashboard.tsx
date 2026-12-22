@@ -1,0 +1,75 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { SpendForm } from "../../components/SpendForm";
+import { Meter } from "../../components/ui";
+import { budgetFor, monthPlan, showRange } from "../../lib/budget";
+import { money, shoppingList, shopTotal, SLOTS } from "../../lib/food";
+import { loadPlanner } from "../../lib/load";
+import { menuFor } from "../../lib/needs";
+import { dayName } from "../../lib/plan";
+
+export const Route = createFileRoute("/_authed/dashboard")({
+  loader: () => loadPlanner(),
+  head: () => ({ meta: [{ title: "This week | Budget for Your Belly" }] }),
+  component: Dashboard,
+});
+
+function Dashboard() {
+  const d = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
+  const { settings: s } = d;
+  const fmt = (n: number) => money(n, s.currency);
+  const p = monthPlan(d);
+  const menu = menuFor(d.needs);
+  const budget = budgetFor(d, d.week);
+  const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
+  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices }), have);
+  const shopped = d.weekGroceries > 0;
+  const food = shopped ? d.weekGroceries : planned;
+  const toGo = s.goalTarget - d.saved;
+
+  return (
+    <main className="page">
+      <h1>Hi, {user.name}</h1>
+      <section className="card">
+        <div className="split">
+          <h2>{dayName(d.today)}'s meals</h2>
+          <Link to="/meals">See the whole week</Link>
+        </div>
+        {d.meals.length === 0 ? (
+          <p><Link to="/meals" className="button">Plan this week's meals</Link></p>
+        ) : (
+          <ul className="lines">
+            {SLOTS.map((slot) => {
+              const x = menu.get(d.meals.find((m) => m.date === d.today && m.slot === slot)?.recipeId ?? "");
+              return <li key={slot}><span><small className="cap">{slot}</small>{x?.name ?? "Nothing planned"}</span>{x && <span className="muted">{x.mins} min</span>}</li>;
+            })}
+          </ul>
+        )}
+      </section>
+      <div className="trio">
+        <section className="card">
+          <h2>Food this week</h2>
+          <p className="figure"><strong>{fmt(food)}</strong> {shopped ? "spent" : "planned"} of {showRange(budget, fmt)}</p>
+          <Meter value={food} max={budget.max} from={budget.min} label="Food this week" />
+          <p><Link to="/shopping">{shopped ? "Shopping list" : "Go shopping"}</Link></p>
+        </section>
+        <section className="card">
+          <h2>Left to spend this month</h2>
+          <p className="figure"><strong>{p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after bills, food and saving</p>
+          <Meter value={p.otherSpent} max={Math.max(0, p.other)} label="Spending this month apart from groceries" />
+          <p><Link to="/budget">See the budget</Link></p>
+        </section>
+        <section className="card">
+          <h2>{s.goalName}</h2>
+          <p className="figure"><strong>{fmt(d.saved)}</strong> of {fmt(s.goalTarget)}</p>
+          <Meter value={Math.min(d.saved, s.goalTarget)} max={s.goalTarget} label={`Saved for ${s.goalName}`} />
+          <p className="muted">{toGo > 0 ? `${fmt(toGo)} to go` : "You've saved the full amount."}</p>
+        </section>
+      </div>
+      <section className="card">
+        <h2>Add spending</h2>
+        <SpendForm today={d.today} />
+      </section>
+    </main>
+  );
+}

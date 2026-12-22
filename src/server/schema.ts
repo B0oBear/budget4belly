@@ -31,6 +31,8 @@ export const settings = sqliteTable("settings", {
   goalTarget: integer("goal_target").notNull(),
   /** The day the user's weeks start on: 0 is Sunday, 6 is Saturday. */
   weekStart: integer("week_start").notNull().default(1),
+  /** Shows the daily food guide on the Meals page. */
+  dayGuide: integer("day_guide", { mode: "boolean" }).notNull().default(true),
 });
 
 /** The food form everyone fills in after signing up. Lists hold ids from lib/needs.ts. */
@@ -77,7 +79,10 @@ export const savings = sqliteTable(
 
 export const meals = sqliteTable(
   "meals",
-  { userId: owner(), date: text().notNull(), slot: text().notNull(), recipeId: text("recipe_id").notNull() },
+  { userId: owner(), date: text().notNull(), slot: text().notNull(), recipeId: text("recipe_id").notNull(),
+    /** Cooked along with an earlier meal of the same recipe, if that's still on the plan (batches in lib/advice.ts). */
+    leftover: integer({ mode: "boolean" }).notNull().default(false),
+  },
   (t) => [primaryKey({ columns: [t.userId, t.date, t.slot] })],
 );
 
@@ -103,6 +108,13 @@ export const recipes = sqliteTable(
 export const marks = sqliteTable(
   "marks",
   { userId: owner(), week: text().notNull(), item: text().notNull(), state: text().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
+);
+
+/** Food left over from the week before, which this week's shop doesn't need to buy. Amounts are in the ingredient's unit. */
+export const stock = sqliteTable(
+  "stock",
+  { userId: owner(), week: text().notNull(), item: text().notNull(), qty: real().notNull() },
   (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
 );
 

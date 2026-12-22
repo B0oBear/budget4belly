@@ -1,10 +1,14 @@
 export type Range = { min: number; max: number };
 export type WeekBudgets = Record<string, Range>;
 
-/** The food budget for one week: its own if one was set, else the usual one. `min` is 0 for a single amount. */
+/** The food budget for one week: its own if one was set, else the usual one. `min` is 0 for a single amount, `max` is 0 when
+ * no budget is set. */
 export const budgetFor = (d: { settings: { weeklyFood: number; weeklyFoodMin: number }; budgets: WeekBudgets }, week: string): Range =>
   d.budgets[week] ?? { min: d.settings.weeklyFoodMin, max: d.settings.weeklyFood };
 export const showRange = (r: Range, fmt: (n: number) => string) => (r.min > 0 ? `${fmt(r.min)} to ${fmt(r.max)}` : fmt(r.max));
+
+/** What to call the savings pot when they haven't named a goal. */
+export const goalLabel = (s: { goalName: string }) => s.goalName || "Savings";
 
 type Row = { category: string; amount: number };
 

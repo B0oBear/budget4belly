@@ -1,16 +1,22 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
+import { ItemForm } from "../../components/ItemForm";
 import { PriceCredit } from "../../components/PriceCredit";
 import { ErrorLine, fromMinor, list, toMinor, useRun } from "../../components/ui";
 import { hasAverage, priceNote, type Average } from "../../lib/averages";
-import { AISLES, amount, INGREDIENTS, money } from "../../lib/food";
+import { AISLES, amount, INGREDIENTS, money, type Item } from "../../lib/food";
+import { knownId } from "../../lib/recipes";
 import { clearBasePrice, fetchAverages, getBasePrices, saveBasePrices } from "../../server/basePrices";
+import { deleteItem, getItems } from "../../server/items";
 
 export const Route = createFileRoute("/_authed/prices")({
   beforeLoad: ({ context }) => {
     if (!context.user.owner) throw notFound();
   },
-  loader: () => getBasePrices(),
+  loader: async () => {
+    const [base, items] = await Promise.all([getBasePrices(), getItems()]);
+    return { base, items };
+  },
   head: () => ({ meta: [{ title: "Prices | Budget for Your Belly" }] }),
   component: Prices,
 });
@@ -18,12 +24,17 @@ export const Route = createFileRoute("/_authed/prices")({
 const gbp = (n: number) => money(n, "GBP");
 
 function Prices() {
-  const base = Route.useLoaderData();
+  const { base, items } = Route.useLoaderData();
   const { run, busy, error } = useRun();
   const [review, setReview] = useState<{ rows: Average[]; missing: string[] } | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
+  const [form, setForm] = useState<"add" | Item | null>(null);
   const now = (id: string) => base[id]?.price ?? INGREDIENTS[id].price;
+  const show = (f: typeof form) => {
+    setForm(f);
+    window.scrollTo(0, 0);
+  };
   const isBig = (r: Average) => Math.abs(r.price - now(r.item)) > now(r.item) / 2;
 
   const check = () => run(async () => {
@@ -46,9 +57,23 @@ function Prices() {
     return next;
   });
 
+  if (form) {
+    const item = form === "add" ? undefined : form;
+    return (
+      <main className="page medium">
+        <h1>{item ? `Change ${item.name}` : "Add an item"}</h1>
+        {!item && <p>Everyone can use it in their own recipes, with the price filled in.</p>}
+        <ItemForm item={item} price={item && now(item.id)} onDone={() => show(null)} />
+      </main>
+    );
+  }
+
   return (
     <main className="page medium">
-      <h1>Prices</h1>
+      <div className="split">
+        <h1>Prices</h1>
+        <button onClick={() => show("add")}>Add an item</button>
+      </div>
       <p>What everyone's plans and shopping lists use, unless they've typed their own price. Only you can see this page.</p>
       <ErrorLine error={error} />
       <section className="card">
@@ -88,14 +113,16 @@ function Prices() {
         )}
       </section>
       {AISLES.map((aisle) => {
-        const here = Object.values(INGREDIENTS).filter((i) => i.aisle === aisle);
+        const here = [...Object.values(INGREDIENTS), ...Object.values(items)].filter((i) => i.aisle === aisle);
         return here.length > 0 && (
           <section key={aisle}>
             <h2>{aisle}</h2>
             <ul className="lines">
               {here.map(({ id, name, pack, unit }) => (
                 <li key={id}>
-                  <span>{name}<small>{amount(pack, unit)}, {priceNote(base[id])}{!hasAverage(id) && !base[id] && ". No UK average, so type a price if you have one"}</small></span>
+                  <span>{name}<small>{amount(pack, unit)}, {priceNote(base[id])}{!hasAverage(id) && !base[id] && ". No UK average, so type a price if you have one"}{items[id] && ". Added by you"}</small>
+                    {items[id] && knownId(name, {}) && <small className="error">This is built in now, so recipes use that one. You can remove yours.</small>}
+                  </span>
                   {editing === id ? (
                     <form
                       className="row price"
@@ -108,11 +135,18 @@ function Prices() {
                         if (ok) setEditing(null);
                       }}
                     >
-                      <input name="price" inputMode="decimal" autoFocus defaultValue={fromMinor(now(id))} aria-label={`Price of one pack of ${name}. Leave empty to use the estimate.`} />
+                      <input name="price" inputMode="decimal" autoFocus defaultValue={fromMinor(now(id))} aria-label={`Price of one pack of ${name}. ${items[id] ? "" : "Leave empty to use the estimate."}`} />
                       <button className="small" disabled={busy}>Save</button>
                     </form>
                   ) : (
                     <button className="link" onClick={() => setEditing(id)} aria-label={`${name} ${gbp(now(id))}. Change the price`}>{gbp(now(id))}</button>
+                  )}
+                  {items[id] && editing !== id && (
+                    <>
+                      <button className="link quiet" onClick={() => show(items[id])} aria-label={`Change ${name}`}>Change</button>
+                      <button className="link quiet" disabled={busy} aria-label={`Remove ${name}`}
+                        onClick={() => confirm(`Remove ${name}? Recipes that use it will lose its price and allergy details.`) && run(() => deleteItem({ data: { id } }))}>Remove</button>
+                    </>
                   )}
                 </li>
               ))}

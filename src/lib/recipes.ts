@@ -1,7 +1,7 @@
 // Recipes people add themselves: checking what they typed, and turning it into a Recipe the planner can use.
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
-// allergens; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
-import { customId, INGREDIENTS, SLOTS, type Recipe, type Slot } from "./food";
+// allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
+import { customId, ingredient, INGREDIENTS, SLOTS, type Items, type Recipe, type Slot } from "./food";
 
 export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
 export type Line = { qty: number; unit: Unit; name: string };
@@ -123,8 +123,11 @@ const SYNONYMS: Record<string, string> = {
 const key = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, "").replace(/-/g, " ").replace(/\b(large|medium|small)\b/g, "").replace(/\s+/g, " ").trim();
 const KNOWN = new Map(Object.values(INGREDIENTS).map((i) => [key(i.name), i.id]));
 for (const [id, names] of Object.entries(SYNONYMS)) for (const n of names.split(",")) KNOWN.set(key(n), id);
-/** The id of one of our ingredients, if that's what this name is. */
-export const knownId = (name: string) => KNOWN.get(key(name));
+const exact = (s: string) => s.toLowerCase().replace(/[-\s]+/g, " ").trim();
+/** Stricter than key(): "burgers" must not count as an added item called "Burgers (gluten-free)". */
+export const sameItem = (a: string, b: string) => exact(a) === exact(b);
+/** The id of one of our ingredients, or of an added item, if that's what this name is. Ours come first. */
+export const knownId = (name: string, items: Items) => KNOWN.get(key(name)) ?? Object.values(items).find((i) => sameItem(i.name, name))?.id;
 
 /** Grams in one of something. One of a weighed food that isn't listed counts as a whole pack. */
 const EACH: Record<string, number> = {
@@ -138,24 +141,25 @@ const DENSITY: Record<string, number> = {
 };
 
 /** What a line uses of one of our ingredients (in that one's unit), or of a custom one. */
-function use(line: Line): [id: string, qty: number] {
+function use(line: Line, items: Items): [id: string, qty: number] {
   const { kind, size } = UNITS[line.unit];
   const n = line.qty * size;
-  const id = knownId(line.name);
+  const id = knownId(line.name, items);
   if (!id) return [customId(kind, line.name), n];
-  const { unit, pack } = INGREDIENTS[id];
+  const { unit, pack } = ingredient(id, items);
+  const each = EACH[id] ?? items[id]?.each;
   if (line.unit === "tin" || line.unit === "pack") return [id, n * pack];
   if (unit === "ml") return [id, kind === "item" ? n * pack : n];
-  const grams = kind === "item" ? n * (EACH[id] ?? pack) : kind === "ml" ? n * (DENSITY[id] ?? 0.6) : n;
-  return [id, unit === "g" ? grams : kind === "item" ? n : grams / (EACH[id] ?? 1)];
+  const grams = kind === "item" ? n * (each ?? pack) : kind === "ml" ? n * (DENSITY[id] ?? 0.6) : n;
+  return [id, unit === "g" ? grams : kind === "item" ? n : grams / (each ?? 1)];
 }
 
 export const ownId = (id: number) => `own-${id}`;
 /** The planner's version of someone's own recipe: amounts for one person. */
-export function toRecipe(x: OwnRecipe): Recipe {
+export function toRecipe(x: OwnRecipe, items: Items): Recipe {
   const uses: Recipe["uses"] = {};
   const lines = x.ingredients.map((l) => {
-    const [id, q] = use(l);
+    const [id, q] = use(l, items);
     uses[id] = (uses[id] ?? 0) + q / x.servings;
     return { id, name: l.name, unit: l.unit, qty: l.qty / x.servings };
   });

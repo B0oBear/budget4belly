@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SpendForm } from "../../components/SpendForm";
 import { Meter } from "../../components/ui";
-import { budgetFor, monthPlan, showRange } from "../../lib/budget";
+import { budgetFor, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money, shoppingList, shopTotal, SLOTS } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
@@ -19,10 +19,10 @@ function Dashboard() {
   const { settings: s } = d;
   const fmt = (n: number) => money(n, s.currency);
   const p = monthPlan(d);
-  const menu = menuFor(d.needs, d.own);
+  const menu = menuFor(d.needs, d.own, d.items);
   const budget = budgetFor(d, d.week);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
-  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices, base: d.base }), have);
+  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices, base: d.base, items: d.items }), have);
   const shopped = d.weekGroceries > 0;
   const food = shopped ? d.weekGroceries : planned;
   const toGo = s.goalTarget - d.saved;
@@ -55,15 +55,15 @@ function Dashboard() {
         </section>
         <section className="card">
           <h2>Left to spend this month</h2>
-          <p className="figure"><strong>{p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after bills, food and saving</p>
+          <p className="figure"><strong>{!s.monthlyIncome ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after bills, food and saving</p>
           <Meter value={p.otherSpent} max={Math.max(0, p.other)} label="Spending this month apart from groceries" />
-          <p><Link to="/budget">See the budget</Link></p>
+          <p>{s.monthlyIncome ? <Link to="/budget">See the budget</Link> : <Link to="/setup">Add your income to work this out</Link>}</p>
         </section>
         <section className="card">
-          <h2>{s.goalName}</h2>
+          <h2>{goalLabel(s)}</h2>
           <p className="figure"><strong>{fmt(d.saved)}</strong> of {fmt(s.goalTarget)}</p>
-          <Meter value={Math.min(d.saved, s.goalTarget)} max={s.goalTarget} label={`Saved for ${s.goalName}`} />
-          <p className="muted">{toGo > 0 ? `${fmt(toGo)} to go` : "You've saved the full amount."}</p>
+          <Meter value={Math.min(d.saved, s.goalTarget)} max={s.goalTarget} label={`Saved for ${goalLabel(s)}`} />
+          <p className="muted">{!s.goalTarget ? <Link to="/setup">Set a savings goal</Link> : toGo > 0 ? `${fmt(toGo)} to go` : "You've saved the full amount."}</p>
         </section>
       </div>
       <section className="card">

@@ -159,6 +159,7 @@ details > p { margin: 12px 0; }
 
 .topbar nav { flex-wrap: wrap; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.fields.levels { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
 textarea { font: inherit; width: 100%; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--muted); background: var(--bg); color: var(--text); resize: vertical; }
 textarea::placeholder { color: var(--muted); opacity: 0.8; }
 input[type="file"] { width: 100%; height: auto; }

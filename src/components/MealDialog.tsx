@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { amount, costPerPerson, customIn, ingredient, INGREDIENTS, money, nutrition, recipesFor, type Menu, type Pricing, type Slot, unpriced } from "../lib/food";
+import { amount, costPerPerson, ingredient, INGREDIENTS, money, noNutrition, nutrition, recipesFor, type Menu, type Pricing, type Slot, unpriced } from "../lib/food";
 import { showQty } from "../lib/recipes";
 import { list } from "./ui";
 import type { FoodNeeds } from "../lib/needs";
@@ -18,10 +18,10 @@ export function MealDialog(props: {
   }, []);
   const { people, pricing } = props;
   const recipe = props.recipeId ? props.menu.get(props.recipeId) : undefined;
-  const n = recipe && nutrition([recipe]);
-  const names = (ids: string[]) => list(ids.map((i) => ingredient(i).name.toLowerCase()));
-  const custom = recipe ? customIn(recipe) : [];
-  const noPrice = unpriced(custom, pricing);
+  const n = recipe && nutrition([recipe], pricing.items);
+  const names = (ids: string[]) => list(ids.map((i) => ingredient(i, pricing.items).name.toLowerCase()));
+  const uncounted = recipe ? noNutrition(recipe, pricing.items) : [];
+  const noPrice = unpriced(uncounted, pricing);
   const others = recipesFor(props.slot, props.menu).filter((x) => x.id !== props.recipeId)
     .map((x) => ({ x, cost: costPerPerson(x, pricing) })).sort((a, b) => a.cost - b.cost);
   return (
@@ -36,9 +36,9 @@ export function MealDialog(props: {
           <p className="muted">
             {recipe.mins && `${recipe.mins} min. `}{recipe.portion && `${amount(recipe.portion, "g")} portion. `}About {money(costPerPerson(recipe, pricing), pricing.currency)}, {n.kcal} kcal, {n.protein}g protein and {n.portions} fruit and veg {n.portions === 1 ? "portion" : "portions"} per person.
           </p>
-          {custom.length > 0 && (
+          {uncounted.length > 0 && (
             <p className="muted small">
-              The nutrition leaves out {names(custom)}{noPrice.length > 0 && <>, and the cost leaves out {names(noPrice)} until you <Link to="/recipes">add a price</Link></>}.
+              The nutrition leaves out {names(uncounted)}{noPrice.length > 0 && <>, and the cost leaves out {names(noPrice)} until you <Link to="/recipes">add a price</Link></>}.
             </p>
           )}
           {recipe.unchecked && (

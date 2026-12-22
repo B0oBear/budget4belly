@@ -8,7 +8,7 @@ export const Route = createFileRoute("/")({ loader: () => getBasePrices(), compo
 function Home() {
   const { user } = Route.useRouteContext();
   const base = Route.useLoaderData();
-  const uk = { currency: "GBP" as const, prices: {}, base };
+  const uk = { currency: "GBP" as const, prices: {}, base, items: {} };
   const cheapest = RECIPES.filter((x) => x.slot === "dinner").map((x) => ({ x, cost: costPerPerson(x, uk) })).sort((a, b) => a.cost - b.cost).slice(0, 5);
   return (
     <main className="page">
@@ -34,7 +34,7 @@ function Home() {
         <ul className="lines">
           {cheapest.map(({ x, cost }) => (
             <li key={x.id}>
-              <span>{x.name}<small>{x.mins} min, {nutrition([x]).portions} portions of veg</small></span>
+              <span>{x.name}<small>{x.mins} min, {nutrition([x], {}).portions} portions of veg</small></span>
               <strong>{money(cost, "GBP")}</strong>
             </li>
           ))}

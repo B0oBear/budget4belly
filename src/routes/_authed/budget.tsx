@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { BudgetDialog } from "../../components/BudgetFields";
 import { SpendForm } from "../../components/SpendForm";
 import { ErrorLine, Meter, toMinor, useRun } from "../../components/ui";
-import { budgetFor, monthPlan, showRange } from "../../lib/budget";
+import { budgetFor, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
 import { addDays, addMonths, monthName, shortDate } from "../../lib/plan";
@@ -63,7 +63,7 @@ function Budget() {
               <div><dt>Saving</dt><dd>−{fmt(s.monthlySaving)}</dd></div>
               <div className="total"><dt>Everything else</dt><dd>{p.other < 0 ? `−${fmt(-p.other)}` : fmt(p.other)}</dd></div>
             </dl>
-            {p.other < 0 && <p className="error">Your plan is {fmt(-p.other)} more than you earn. Lower the food or saving amount, or check your bills.</p>}
+            {!s.monthlyIncome ? <p className="muted">Add your income to see what's left for everything else.</p> : p.other < 0 && <p className="error">Your plan is {fmt(-p.other)} more than you earn. Lower the food or saving amount, or check your bills.</p>}
             <p><Link to="/setup">Change these amounts</Link></p>
           </section>
           <section className="card">
@@ -99,11 +99,11 @@ function Budget() {
             </form>
           </section>
           <section className="card">
-            <h2>{s.goalName}</h2>
+            <h2>{goalLabel(s)}</h2>
             <p className="figure"><strong>{fmt(d.saved)}</strong> of {fmt(s.goalTarget)}</p>
-            <Meter value={Math.min(d.saved, s.goalTarget)} max={s.goalTarget} label={`Saved for ${s.goalName}`} />
+            <Meter value={Math.min(d.saved, s.goalTarget)} max={s.goalTarget} label={`Saved for ${goalLabel(s)}`} />
             <p className="muted">
-              {toGo <= 0 ? "You've saved the full amount." : months ? `${fmt(toGo)} to go, about ${months} ${months === 1 ? "month" : "months"} at ${fmt(s.monthlySaving)} a month.` : `${fmt(toGo)} to go.`}
+              {!s.goalTarget ? <Link to="/setup">Set a savings goal</Link> : toGo <= 0 ? "You've saved the full amount." : months ? `${fmt(toGo)} to go, about ${months} ${months === 1 ? "month" : "months"} at ${fmt(s.monthlySaving)} a month.` : `${fmt(toGo)} to go.`}
             </p>
             <form className="row" onSubmit={onSave}>
               <input name="amount" required inputMode="decimal" placeholder="20" aria-label="Amount saved" />

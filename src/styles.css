@@ -115,11 +115,32 @@ legend { font-size: 1.25rem; float: left; }
 .sum dd { margin: 0; font-variant-numeric: tabular-nums; }
 .sum .total { border-top: 2.5px solid var(--outline); margin-top: 6px; padding-top: 10px; font-weight: 650; }
 
+.lines li.tip { flex-wrap: wrap; }
+.lines li.tip > :first-child { flex: 1 1 260px; }
+.lines li.tip button { flex: none; }
+.lines li.guide { display: grid; grid-template-columns: 104px 118px minmax(0, 1fr) 250px; gap: 6px 16px; }
+.guide .meter { height: 14px; }
+.guide button { text-align: left; justify-content: flex-start; line-height: 1.3; }
+.guide button small { font-weight: 400; }
+.portions { display: flex; gap: 4px; }
+.portions i { width: 18px; height: 18px; border: 2px solid var(--outline); border-radius: 999px; }
+.portions i.on { background: var(--accent); }
+.meter.tall { height: 26px; }
+.meter.tall span { border-right: 2.5px solid var(--outline); }
+.meal .batch { color: var(--link); font-weight: 550; }
+
+.ahead { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.ahead div { background: var(--track); border-radius: 12px; padding: 10px 14px; }
+.ahead dt { font-size: 0.88rem; }
+.ahead dd { margin: 0; font-family: "Fredoka Variable", system-ui, sans-serif; font-weight: 600; font-size: clamp(1.1rem, 4.5vw, 1.5rem); font-variant-numeric: tabular-nums; }
+
 .weeknav { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
 .week { display: flex; flex-direction: column; gap: 12px; }
-.day { display: grid; grid-template-columns: 130px repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+.day { display: grid; grid-template-columns: 130px repeat(4, minmax(0, 1fr)) 104px; gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
 .day.today { border: 2.5px solid var(--outline); }
 .day header { padding: 4px; }
+.day-total { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 4px; text-align: right; }
+.day-total strong { font-family: "Fredoka Variable", system-ui, sans-serif; font-size: 1.25rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .meal, .pick { font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; text-align: left; }
 .meal { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 10px 12px; }
 .meal span { font-weight: 600; line-height: 1.3; }
@@ -136,6 +157,7 @@ dialog::backdrop { background: rgb(31 11 13 / 0.6); }
 @media (max-width: 960px) {
   .day { grid-template-columns: 130px repeat(2, minmax(0, 1fr)); }
   .day header { grid-row: span 2; }
+  .day-total { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 }
 @media (max-width: 760px) {
   .hero, .columns { grid-template-columns: 1fr; }
@@ -146,6 +168,8 @@ dialog::backdrop { background: rgb(31 11 13 / 0.6); }
   .topbar nav a:not(.button) { padding: 8px 9px; }
   .day { grid-template-columns: 1fr; }
   .day header { grid-row: auto; }
+  .lines li.guide { grid-template-columns: 1fr auto; }
+  .guide > div, .guide > button { grid-column: 1 / -1; }
 }
 
 .meter { position: relative; }

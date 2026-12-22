@@ -23,6 +23,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
   it's safe for everyone. A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
 - Snacks are a meal slot people fill themselves: plans only fill `PLANNED_SLOTS` (`lib/food.ts`), and keep the snacks already there.
+- `src/lib/advice.ts` — the suggestion cards on the Meals page (`components/MealAdvice.tsx`): swaps, cupboard, daily guide, cooking double and
+  leftovers. New tins, drinks and anything else that goes off once opened need adding to `FREEZE` or `SOON` there, or leftovers of it get
+  carried into next week. Built-in lunches and dinners that reheat well go in `REHEATS`. The `stock` table is what a week has left from the one before.
 - `src/lib/averages.ts` — which ONS product matches each ingredient, and pack conversions. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it

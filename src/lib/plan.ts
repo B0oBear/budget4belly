@@ -1,5 +1,5 @@
 // Dates (plain YYYY-MM-DD strings, weeks start on the day the user picks) and the weekly meal picker.
-import { planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Slot } from "./food";
+import { ingredient, packPrice, planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Slot } from "./food";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, n: number) => {
@@ -31,32 +31,44 @@ export const dayName = (date: string) => show(date, { weekday: "long" });
 export const shortDate = (date: string) => show(date, { day: "numeric", month: "short" });
 export const monthName = (month: string) => show(`${month}-01`, { month: "long", year: "numeric" });
 
-export type Meal = { date: string; slot: Slot; recipeId: string };
+/** `leftover` is a meal cooked with an earlier one (batches in lib/advice.ts). */
+export type Meal = { date: string; slot: Slot; recipeId: string; leftover?: boolean };
 type Planned = (typeof PLANNED_SLOTS)[number];
 
 /**
  * Fills the empty slots of a week, apart from snacks. Starts from a varied random week, then swaps meals for ones that bring the whole
  * shop closer to the budget (between min and max; a max of 0 is no budget, so anything fits). Several tries, the later ones allowing more repeats; the first that
- * fits wins, else the closest found. A slot no recipe suits stays empty.
+ * fits wins, else the closest found. A slot no recipe suits stays empty. With `stock` left from last week, the plan also tries to use it up,
+ * and doesn't mind coming in under the budget.
  */
 export function pickMeals(o: {
-  week: string; keep: Meal[]; menu: Menu; people: number; budget: { min: number; max: number }; pricing: Pricing; have: Set<string>;
+  week: string; keep: Meal[]; menu: Menu; people: number; budget: { min: number; max: number }; pricing: Pricing; have: Set<string>; stock: Record<string, number>;
 }): Meal[] {
-  const cost = (meals: Meal[]) => shopTotal(shoppingList(o.menu, meals.map((m) => m.recipeId), o.people, o.pricing), o.have);
+  const saved = Object.keys(o.stock);
   const taken = new Set(o.keep.map((m) => `${m.date} ${m.slot}`));
   const pools = Object.fromEntries(PLANNED_SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Planned, string[]>;
   // how often one recipe may appear in the week: dinners vary most
   const varied = { breakfast: 3, lunch: 2, dinner: Math.ceil(7 / Math.max(1, pools.dinner.length)) };
-  // going over is far worse than not reaching the bottom of the range
-  const miss = (total: number) => (!o.budget.max ? 0 : total > o.budget.max ? (total - o.budget.max) * 100 : Math.max(0, o.budget.min - total));
+  // going over is far worse than not reaching the bottom of the range, or wasting what's left from last week
+  const miss = (meals: Meal[]) => {
+    const list = shoppingList(o.menu, meals.map((m) => m.recipeId), o.people, o.pricing, o.stock);
+    const total = shopTotal(list, o.have);
+    const over = o.budget.max ? Math.max(0, total - o.budget.max) * 100 : 0;
+    if (!saved.length) return over || (o.budget.max ? Math.max(0, o.budget.min - total) : 0);
+    const need = new Map(list.map((i) => [i.ing.id, i.need]));
+    return over + saved.reduce((sum, id) => {
+      const ing = ingredient(id, o.pricing.items);
+      return ing ? sum + (Math.max(0, o.stock[id] - (need.get(id) ?? 0)) / ing.pack) * packPrice(id, o.pricing) : sum;
+    }, 0);
+  };
   // tight budgets: cook once, eat it again, so fewer part-used packs
   const repeats = { breakfast: 7, lunch: 4, dinner: 3 };
   const any = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
   let best: Meal[] = [];
   let bestMiss = Infinity;
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const limit = attempt < 5 ? varied : repeats;
+  for (let attempt = 0; attempt < (saved.length ? 6 : 12); attempt++) {
+    const limit = attempt < (saved.length ? 3 : 5) ? varied : repeats;
     const all = [...o.keep];
     const allowed = (slot: Planned, except?: Meal) => {
       const used = (id: string) => all.filter((m) => m !== except && m.slot === slot && m.recipeId === id).length;
@@ -73,12 +85,12 @@ export function pickMeals(o: {
       }
     }
     if (!added.length) return [];
-    let off = miss(cost(all));
+    let off = miss(all);
     for (let i = 0; i < 350 && off > 0; i++) {
       const meal = any(added);
       const before = meal.recipeId;
       meal.recipeId = any(allowed(meal.slot, meal));
-      const next = miss(cost(all));
+      const next = miss(all);
       if (next <= off) off = next;
       else meal.recipeId = before;
     }

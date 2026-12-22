@@ -9,7 +9,7 @@ import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem
 import { budgetFor, goalLabel, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
-import { addExpense, addSaving, markItem, setPrice } from "../../server/planner";
+import { addExpense, addSaving, dropStock, markItem, setPrice } from "../../server/planner";
 import { addTodo, deleteTodo, toggleTodo } from "../../server/todos";
 
 export const Route = createFileRoute("/_authed/shopping")({
@@ -27,10 +27,11 @@ function Shopping() {
   const [editing, setEditing] = useState<string | null>(null);
   const fmt = (n: number) => money(n, s.currency);
   const pricing = { currency: s.currency, prices: d.prices, base: d.base, items: d.items };
-  const items = shoppingList(menuFor(d.needs, d.own, d.items), d.meals.map((m) => m.recipeId), s.people, pricing);
+  const items = shoppingList(menuFor(d.needs, d.own, d.items), d.meals.map((m) => m.recipeId), s.people, pricing, d.stock);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const total = shopTotal(items, have);
-  const toBuy = items.filter((i) => !have.has(i.ing.id));
+  const toBuy = items.filter((i) => !have.has(i.ing.id) && i.packs > 0);
+  const home = items.filter((i) => have.has(i.ing.id) || i.packs === 0);
   const bought = toBuy.filter((i) => d.marks[i.ing.id] === "bought");
   const noPrice = unpriced(toBuy.map((i) => i.ing.id), pricing);
   const budget = budgetFor(d, week);
@@ -61,7 +62,7 @@ function Shopping() {
       <li key={id} className={d.marks[id] === "bought" ? "done" : ""}>
         <label>
           <input type="checkbox" checked={d.marks[id] === "bought"} onChange={(e) => mark(id, e.target.checked ? "bought" : null)} />
-          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}, uses ${amount(i.need, unit)}. Price: ${note}`}</small></span>
+          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}, uses ${amount(i.need, unit)}${i.stock ? `, with ${amount(i.stock, unit)} left from last week` : ""}. Price: ${note}`}</small></span>
         </label>
         {editing === id ? (
           <form
@@ -114,14 +115,14 @@ function Shopping() {
               </section>
             );
           })}
-          {have.size > 0 && (
+          {home.length > 0 && (
             <section>
               <h2>Already at home</h2>
               <ul className="lines">
-                {items.filter((i) => have.has(i.ing.id)).map((i) => (
+                {home.map((i) => (
                   <li key={i.ing.id}>
-                    <span>{i.ing.name}<small>uses {amount(i.need, i.ing.unit)}</small></span>
-                    <button className="link" onClick={() => mark(i.ing.id, null)}>Need to buy</button>
+                    <span>{i.ing.name}<small>uses {amount(i.need, i.ing.unit)}{!have.has(i.ing.id) && ` of the ${amount(i.stock, i.ing.unit)} left from last week`}</small></span>
+                    <button className="link" aria-label={`Need to buy ${i.ing.name}`} onClick={() => (have.has(i.ing.id) ? mark(i.ing.id, null) : run(() => dropStock({ data: { week, item: i.ing.id } })))}>Need to buy</button>
                   </li>
                 ))}
               </ul>

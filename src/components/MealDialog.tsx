@@ -5,18 +5,22 @@ import { showQty } from "../lib/recipes";
 import { list } from "./ui";
 import type { FoodNeeds } from "../lib/needs";
 import { LabelNote } from "./LabelNote";
+import type { Batch } from "../lib/advice";
 import { dayName } from "../lib/plan";
 
 /** One meal of the week: its recipe, and the others it can be swapped for. */
 export function MealDialog(props: {
   date: string; slot: Slot; recipeId?: string; people: number; menu: Menu; needs: FoodNeeds; pricing: Pricing; busy: boolean;
+  /** Set when it's cooked along with another day's. `onFresh` cooks this one by itself instead. */
+  batch?: Batch; onFresh: () => void;
   onPick: (recipeId: string | null) => void; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
   }, []);
-  const { people, pricing } = props;
+  const { pricing, batch } = props;
+  const people = props.people * (1 + (batch?.feeds?.length ?? 0));
   const recipe = props.recipeId ? props.menu.get(props.recipeId) : undefined;
   const n = recipe && nutrition([recipe], pricing.items);
   const names = (ids: string[]) => list(ids.map((i) => ingredient(i, pricing.items).name.toLowerCase()));
@@ -51,7 +55,15 @@ export function MealDialog(props: {
             </div>
           )}
           <LabelNote needs={props.needs} />
-          <h3>Ingredients for {people}</h3>
+          {batch?.from && (
+            <div className="note">
+              <strong>Already cooked on {dayName(batch.from)}</strong>
+              <p>Reheat it until it's steaming hot all the way through, and only once.</p>
+              <button className="link" disabled={props.busy} onClick={props.onFresh}>Cook it fresh instead</button>
+            </div>
+          )}
+          {batch?.feeds && <p className="note"><strong>Cook enough for {list(batch.feeds.map(dayName))} too.</strong> The amounts below cover it all. Cool the rest quickly and put it in the fridge within an hour or two.</p>}
+          <h3>Ingredients for {people}{batch?.feeds && " portions"}</h3>
           <ul className="plain">
             {recipe.lines ? recipe.lines.map((l, i) => <li key={i}>{showQty(l.qty * people, l.unit)} {l.name}</li>) : Object.entries(recipe.uses).map(([i, q]) => {
               const { unit, name } = INGREDIENTS[i];

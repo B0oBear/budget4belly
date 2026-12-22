@@ -40,10 +40,11 @@ function Setup() {
     });
     if (ok) await router.navigate({ to: s ? "/dashboard" : "/meals" });
   }
-  const cash = (name: string, label: string, value: number | undefined) => (
+  const cash = (name: string, label: string, value: number | undefined, hint?: string) => (
     <label>
       {label}
       <input name={name} inputMode="decimal" placeholder="0" defaultValue={value ? fromMinor(value) : ""} />
+      {hint && <small>{hint}</small>}
     </label>
   );
   return (
@@ -87,7 +88,7 @@ function Setup() {
         </fieldset>
         <fieldset className="card form">
           <legend>Money</legend>
-          {cash("monthlyIncome", "Monthly take-home income", s?.monthlyIncome)}
+          {cash("monthlyIncome", "Monthly take-home income", s?.monthlyIncome, "Add benefits, a second job or other regular income on the Budget page, not here.")}
           {cash("monthlySaving", "Amount to save each month", s?.monthlySaving)}
           <label>
             What you're saving for

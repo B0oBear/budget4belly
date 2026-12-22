@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /** Runs a change, then reloads the page's data. `error` is what to show when it failed. */
 export function useRun() {
@@ -44,6 +44,23 @@ export function Meter({ value, max, from = 0, label }: { value: number; max: num
       {from > 0 && <i style={{ left: `${(from / max) * 100}%` }} />}
     </div>
   );
+}
+
+/** A cost against its budget: green up to the budget, red for anything past it. */
+export function CostBar({ cost, budget, label, text }: { cost: number; budget: number; label: string; /** says it in words */ text: string }) {
+  const full = Math.max(cost, budget, 1);
+  const within = (Math.min(cost, budget) / full) * 100;
+  return (
+    <div className="meter cost" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={full} aria-valuenow={cost} aria-valuetext={text}>
+      <span className="under" style={{ width: `${within}%` }} />
+      {cost > budget && <span className="over" style={{ width: `${100 - within}%` }} />}
+    </div>
+  );
+}
+
+/** A list that stays folded away until it's asked for, so a long one doesn't fill the page. */
+export function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  return <details className="fold" open={open}><summary>{title}</summary>{children}</details>;
 }
 
 export function ErrorLine({ error }: { error: string | null }) {

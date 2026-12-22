@@ -1,0 +1,1 @@
+ALTER TABLE `bills` ADD `kind` text DEFAULT 'cost' NOT NULL;

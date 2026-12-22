@@ -5,8 +5,10 @@
 import type { BasePrice } from "./averages";
 import type { Unit } from "./recipes";
 
-export type Slot = "breakfast" | "lunch" | "dinner";
-export const SLOTS: Slot[] = ["breakfast", "lunch", "dinner"];
+export type Slot = "breakfast" | "lunch" | "dinner" | "snack";
+export const SLOTS: Slot[] = ["breakfast", "lunch", "dinner", "snack"];
+/** The slots a plan fills by itself. Snacks are extra: people add the ones they want. */
+export const PLANNED_SLOTS = ["breakfast", "lunch", "dinner"] as const satisfies Slot[];
 export type Currency = "GBP" | "EUR" | "USD" | "CAD" | "AUD";
 
 /** `rate` turns the UK price estimates into a rough local one. It is not an exchange rate. */
@@ -228,6 +230,24 @@ export const RECIPES: Recipe[] = [
     "Toss potato wedges in most of the oil and the paprika. Roast at 200°C (180°C fan) for 15 minutes.", "Add the frozen fish with the last of the oil and roast for 20 more, until it flakes.", "Serve with the peas."),
   r("dinner", "tuna-pasta", "Tuna and tomato pasta", 20, { pasta: 90, tuna: 55, tomatoes: 200, corn: 60, onion: 60, garlic: 1, herbs: 1, oil: 5 },
     "Soften the onion in the oil, then add the garlic, herbs and tomatoes. Simmer for 10 minutes.", "Stir in the tuna and sweetcorn and heat through.", "Toss with the cooked pasta."),
+
+  r("snack", "apple-pb", "Apple slices with peanut butter", 3, { apple: 1, pb: 20 },
+    "Core and slice the apple.", "Serve with the peanut butter for dipping."),
+  r("snack", "yogurt-berries", "Yogurt and berries", 3, { yogurt: 125, berries: 80 },
+    "Defrost the berries in the microwave for a minute.", "Spoon them over the yogurt."),
+  r("snack", "cheese-apple", "Cheese and apple", 3, { cheese: 30, apple: 1 },
+    "Slice the cheese and apple and eat together."),
+  r("snack", "egg-toast", "Boiled egg on toast", 10, { eggs: 1, bread: 1 },
+    "Boil the egg for 8 minutes, then cool it under the tap and peel.", "Toast the bread, slice the egg and lay it on top."),
+  r("snack", "banana-cookies", "Banana oat cookies", 20, { banana: 1, oats: 40 },
+    "Mash the banana and stir in the oats.", "Shape into small, flat rounds on a lined tray and bake at 180C for 15 minutes."),
+  r("snack", "chickpea-dip", "Chickpea dip with carrot sticks", 8, { chickpeas: 80, carrot: 100, garlic: 0.5, oil: 5 },
+    "Mash or blend the chickpeas with the garlic, oil and a splash of water.", "Cut the carrots into sticks for dipping."),
+  r("snack", "roast-chickpeas", "Crunchy roast chickpeas", 35, { chickpeas: 120, paprika: 1, oil: 5 },
+    "Pat the chickpeas dry and toss with the oil and paprika.", "Roast at 200C for 30 minutes, shaking the tray halfway."),
+  // suits nearly every allergy
+  r("snack", "fruit-salad", "Apple and banana fruit salad", 5, { apple: 0.5, banana: 0.5 },
+    "Chop the fruit and mix it together."),
 ];
 export const recipesFor = (slot: Slot, menu: Menu) => [...menu.values()].filter((x) => x.slot === slot);
 

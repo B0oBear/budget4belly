@@ -22,6 +22,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     allergens. Built-in recipes can't use them: they're only in the database.
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
   it's safe for everyone. A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
+- Snacks are a meal slot people fill themselves: plans only fill `PLANNED_SLOTS` (`lib/food.ts`), and keep the snacks already there.
 - `src/lib/averages.ts` — which ONS product matches each ingredient, and pack conversions. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it

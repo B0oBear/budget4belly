@@ -117,7 +117,7 @@ legend { font-size: 1.25rem; float: left; }
 
 .weeknav { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
 .week { display: flex; flex-direction: column; gap: 12px; }
-.day { display: grid; grid-template-columns: 130px repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+.day { display: grid; grid-template-columns: 130px repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
 .day.today { border: 2.5px solid var(--outline); }
 .day header { padding: 4px; }
 .meal, .pick { font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; text-align: left; }
@@ -133,6 +133,10 @@ dialog::backdrop { background: rgb(31 11 13 / 0.6); }
 .picks { display: flex; flex-direction: column; gap: 6px; }
 .pick { width: 100%; justify-content: space-between; gap: 12px; }
 
+@media (max-width: 960px) {
+  .day { grid-template-columns: 130px repeat(2, minmax(0, 1fr)); }
+  .day header { grid-row: span 2; }
+}
 @media (max-width: 760px) {
   .hero, .columns { grid-template-columns: 1fr; }
   .hero { gap: 20px; }
@@ -141,6 +145,7 @@ dialog::backdrop { background: rgb(31 11 13 / 0.6); }
   .topbar { padding: 10px 16px; }
   .topbar nav a:not(.button) { padding: 8px 9px; }
   .day { grid-template-columns: 1fr; }
+  .day header { grid-row: auto; }
 }
 
 .meter { position: relative; }

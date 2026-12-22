@@ -2,12 +2,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, desc, eq, gte, lte, sql, sum } from "drizzle-orm";
 import { leftovers, shopByMonth } from "../lib/advice";
-import { BILL_CATEGORIES, byWeek, REPEATS, type Bill, type BillChange, type Repeat } from "../lib/bills";
-import type { FoodPeriod, WeekBudgets } from "../lib/budget";
+import { byWeek, CATEGORIES_OF, REPEATS, type Bill, type BillChange, type BillKind, type Repeat } from "../lib/bills";
+import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
 import { budgetFor } from "../lib/budget";
 import { CURRENCIES, isIngredient, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
-import { addDays, isDate, isMonth, MONDAY, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
+import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { titleCase } from "../lib/titleCase";
 import { authed } from "./auth";
@@ -139,7 +139,8 @@ export const getPlanner = createServerFn({ method: "GET" })
     ]);
     const banked = await orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, weekKey(week)))).get();
     return {
-      week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null, bills: billRows, expenses: monthSpend,
+      week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null,
+      bills: billRows.filter((b) => b.kind === "cost"), incomes: billRows.filter((b) => b.kind === "income"), expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved: Number(saved?.total ?? 0), weekBanked: !!banked,
       meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, base, items, stock: stockMap, extras, ratings: ratingMap,
@@ -297,20 +298,21 @@ export const saveSettings = createServerFn({ method: "POST" })
   });
 
 const optionalDate = (v: unknown) => (v == null ? null : date(v));
-/** Adds a regular cost, or saves changes to one when it has an id. */
+/** Adds a regular cost or income, or saves changes to one when it has an id. */
 export const saveBill = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator((d: unknown) => {
     const x = rec(d);
+    const kind = oneOf<BillKind>(x.kind, ["cost", "income"], "kind of payment");
     const repeats = oneOf(x.repeats, Object.keys(REPEATS) as Repeat[], "how often it repeats");
     const due = optionalDate(x.due);
-    if (!due && repeats !== "month") throw new Error("Choose when it's due");
+    if (!due && repeats !== "month") throw new Error(`Choose when it's ${kind === "income" ? "paid" : "due"}`);
     const starts = optionalDate(x.starts);
     const ends = optionalDate(x.ends);
     if (starts && ends && ends < starts) throw new Error("The last day should be after the first day");
     return {
       id: x.id == null ? null : rowId(d).id,
-      bill: { name: text(x.name, "name", 60), amount: int(x.amount, "amount", 1), category: oneOf(x.category, BILL_CATEGORIES, "category"), repeats, due, starts, ends },
+      bill: { kind, name: text(x.name, "name", 60), amount: int(x.amount, "amount", 1), category: oneOf(x.category, CATEGORIES_OF[kind], "category"), repeats, due, starts, ends },
     };
   })
   .handler(async ({ data: { id, bill }, context }) => {
@@ -327,10 +329,10 @@ export const saveBill = createServerFn({ method: "POST" })
   });
 const readBill = async (userId: number, id: number) => {
   const row = await orm.select({ repeats: bills.repeats }).from(bills).where(and(eq(bills.id, id), eq(bills.userId, userId))).get();
-  if (!row) throw new Error("That cost isn't there any more");
+  if (!row) throw new Error("That isn't there any more");
   return row;
 };
-/** Saves a change to a cost the user owns, or takes it away when the amount is null. */
+/** Saves a change to a cost or income the user owns, or takes it away when the amount is null. */
 const setChange = async (userId: number, kind: BillChange["kind"], { id, date, amount }: { id: number; date: string; amount: number | null }) => {
   await readBill(userId, id);
   if (amount === null) await orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, kind), eq(billChanges.date, date)));
@@ -340,7 +342,7 @@ const setChange = async (userId: number, kind: BillChange["kind"], { id, date, a
   }
 };
 const readChange = (d: unknown, min: number) => ({ ...rowId(d), date: date(rec(d).date), amount: rec(d).amount === null ? null : int(rec(d).amount, "amount", min) });
-/** A new price from a date on. */
+/** A new amount from a date on. */
 export const setBillPrice = createServerFn({ method: "POST" })
   .middleware([authed]).validator((d: unknown) => readChange(d, 1))
   .handler(({ data, context }) => setChange(context.user.id, "from", data));
@@ -406,7 +408,7 @@ const readWeek = async (me: number, day: string) => {
     have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
   };
 };
-/** What the meals planned on days in this month add to the shop, by week. For the Budget page, when the food budget is monthly. */
+/** What the food for days in this month costs, by week (`MonthFood` in lib/budget.ts). For the Budget page. */
 export const getMonthFood = createServerFn({ method: "GET" })
   .middleware([authed])
   .validator((d: unknown) => {
@@ -414,10 +416,21 @@ export const getMonthFood = createServerFn({ method: "GET" })
     if (!isMonth(month)) throw new Error("Check the month");
     return { month };
   })
-  .handler(async ({ data, context }): Promise<Record<string, number>> => {
+  .handler(async ({ data, context }): Promise<MonthFood> => {
     const me = context.user.id;
     const weeks = weeksIn(data.month, await readWeekStart(me));
-    return Object.fromEntries(await Promise.all(weeks.map(async (week) => [week, shopByMonth(await readWeek(me, week))[data.month] ?? 0] as const)));
+    const [planned, logged] = await Promise.all([
+      Promise.all(weeks.map(async (week) => shopByMonth(await readWeek(me, week))[data.month] ?? 0)),
+      // whole weeks, because a shop logged on a day in the next month can cover this one's days too
+      orm.select({ date: expenses.date, amount: expenses.amount }).from(expenses)
+        .where(and(eq(expenses.userId, me), eq(expenses.category, "Groceries"), gte(expenses.date, weeks[0]), lte(expenses.date, addDays(weeks[weeks.length - 1], 6)))),
+    ]);
+    return Object.fromEntries(weeks.map((week, i) => {
+      const shops = logged.filter((e) => e.date >= week && e.date <= addDays(week, 6));
+      const shopped = shops.length > 0;
+      const spent = shops.filter((e) => monthOf(e.date) === data.month).reduce((n, e) => n + e.amount, 0);
+      return [week, { planned: planned[i], shopped, cost: shopped ? spent : planned[i] }];
+    }));
   });
 
 /** Logs what a week's shop cost. With a monthly budget, a week in two months counts towards each for the meals planned in it. */

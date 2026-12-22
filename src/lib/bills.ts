@@ -1,13 +1,17 @@
-// Regular costs (the `bills` table): when each one is due, and what it comes to in a month.
+// Regular costs and regular income (both in the `bills` table, told apart by `kind`): when each one is due, and what it comes to in a month.
 import { addDays, addMonths, dayName, fullDate, MONDAY, monthOf, shortDate, weekOf } from "./plan";
 
 export const REPEATS = { week: "Every week", "2weeks": "Every 2 weeks", "4weeks": "Every 4 weeks", month: "Every month", year: "Every year" };
 export type Repeat = keyof typeof REPEATS;
 export const BILL_CATEGORIES = ["Home", "Energy", "Childcare", "Phone and internet", "Transport", "Subscriptions", "Other"] as const;
-export type BillCategory = (typeof BILL_CATEGORIES)[number];
+export const INCOME_CATEGORIES = ["Work", "Benefits", "Pension", "Family", "Other"] as const;
+export type BillCategory = (typeof BILL_CATEGORIES)[number] | (typeof INCOME_CATEGORIES)[number];
+export type BillKind = "cost" | "income";
+export const CATEGORIES_OF: Record<BillKind, readonly BillCategory[]> = { cost: BILL_CATEGORIES, income: INCOME_CATEGORIES };
 
+type Quick = { name: string; category: BillCategory; repeats: Repeat };
 /** Buttons that start off a new cost. */
-export const QUICK_BILLS: { name: string; category: BillCategory; repeats: Repeat }[] = [
+const QUICK_COSTS: Quick[] = [
   { name: "Rent", category: "Home", repeats: "month" },
   { name: "Council tax", category: "Home", repeats: "month" },
   { name: "Water", category: "Home", repeats: "month" },
@@ -19,11 +23,20 @@ export const QUICK_BILLS: { name: string; category: BillCategory; repeats: Repea
   { name: "Car insurance", category: "Transport", repeats: "year" },
   { name: "TV streaming", category: "Subscriptions", repeats: "month" },
 ];
+/** The same for income. Wages aren't here because the monthly income in settings already counts them. */
+const QUICK_INCOME: Quick[] = [
+  { name: "Child Benefit", category: "Benefits", repeats: "4weeks" },
+  { name: "Universal Credit", category: "Benefits", repeats: "month" },
+  { name: "Second job", category: "Work", repeats: "month" },
+  { name: "Child maintenance", category: "Family", repeats: "month" },
+  { name: "State Pension", category: "Pension", repeats: "4weeks" },
+];
+export const QUICK: Record<BillKind, Quick[]> = { cost: QUICK_COSTS, income: QUICK_INCOME };
 
 /** "from": a new price from that date on. "once": one payment's own amount (0 when it's skipped), under its `key`. */
 export type BillChange = { kind: "from" | "once"; date: string; amount: number };
 export type Bill = {
-  id: number; name: string; category: BillCategory; repeats: Repeat;
+  id: number; kind: BillKind; name: string; category: BillCategory; repeats: Repeat;
   /** The price before any "from" change. */
   amount: number;
   /** Any date it falls on: gives the weekday, day of the month, or day of the year. Null is monthly with no date set. */

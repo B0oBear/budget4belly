@@ -63,10 +63,10 @@ function Dashboard() {
         </section>
         <section className="card">
           <h2>Left to spend this month</h2>
-          <p className="figure"><strong>{!s.monthlyIncome ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and saving</p>
+          <p className="figure"><strong>{!p.income ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and saving</p>
           <Meter value={p.otherSpent} max={Math.max(0, p.other)} label="Spending this month apart from groceries" />
           {nextDay && <p className="muted">Next: {list(next.map((x) => x.bill.name))}, {fmt(totalOf(next))} {nextDay}</p>}
-          <p>{s.monthlyIncome ? <Link to="/budget">See the budget</Link> : <Link to="/setup">Add your income to work this out</Link>}</p>
+          <p>{p.income ? <Link to="/budget">See the budget</Link> : <Link to="/setup">Add your income to work this out</Link>}</p>
         </section>
         <section className="card">
           <h2>{goalLabel(s)}</h2>

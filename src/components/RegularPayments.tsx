@@ -1,16 +1,37 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  allPayments, BILL_CATEGORIES, notes, ordinal, paymentsIn, priceOn, QUICK_BILLS, REPEATS, schedule, totalOf,
-  type Bill, type Payment, type Repeat,
+  allPayments, CATEGORIES_OF, notes, ordinal, paymentsIn, priceOn, QUICK, REPEATS, schedule, totalOf,
+  type Bill, type BillKind, type Payment, type Repeat,
 } from "../lib/bills";
 import { money, type Currency } from "../lib/food";
 import { addDays, dayDate, dayName, fullDate, monthName, monthOf, monthOnly } from "../lib/plan";
 import { deleteBill, saveBill, setBillPayment, setBillPrice } from "../server/planner";
-import { ErrorLine, fromMinor, toMinor, useRun } from "./ui";
+import { ErrorLine, Fold, fromMinor, toMinor, useRun } from "./ui";
 
 type Start = { name?: string; category?: string; repeats?: Repeat };
 
-export function RegularCosts({ bills, month, today, currency }: { bills: Bill[]; month: string; today: string; currency: Currency }) {
+const WORDS = {
+  cost: {
+    title: "Regular Costs", empty: "Add rent, energy, nursery fees and anything else you pay regularly, and when each is due.",
+    all: "All your regular costs", past: "Already due", due: "due", add: "Add a regular cost", another: "Add another cost", ideas: "Common costs to add", save: "Add cost",
+    name: "Rent", amount: "600", price: "price", changes: "Price changes",
+  },
+  income: {
+    title: "Regular Income", empty: "Add benefits, a second job and anything else you're paid regularly. Your take-home income is already counted, so leave that out.",
+    all: "All your regular income", past: "Already paid", due: "paid", add: "Add regular income", another: "Add other income", ideas: "Common income to add", save: "Add income",
+    name: "Child Benefit", amount: "100", price: "amount", changes: "Amount changes",
+  },
+} satisfies Record<BillKind, Record<string, string>>;
+
+/** How many rows show before the rest are folded away. */
+const FEW = 4;
+
+/** The regular costs or regular income card. `monthly` is the income from settings, which counts every month. */
+export function RegularPayments({ kind, bills, monthly = 0, month, today, currency }: {
+  kind: BillKind; bills: Bill[]; monthly?: number; month: string; today: string; currency: Currency;
+}) {
+  const w = WORDS[kind];
   const { run, busy, error } = useRun();
   const [editing, setEditing] = useState<number | Start | null>(null);
   const [paying, setPaying] = useState<Payment | null>(null);
@@ -19,51 +40,64 @@ export function RegularCosts({ bills, month, today, currency }: { bills: Bill[];
   const undated = all.filter((p) => !p.date);
   const past = all.filter((p) => p.date && p.date < today).reverse();
   const ahead = all.filter((p) => p.date && p.date >= today);
-  const groups = BILL_CATEGORIES.map((c) => ({ c, total: totalOf(all.filter((p) => p.bill.category === c)) })).filter((g) => g.total > 0);
-  const quick = QUICK_BILLS.filter((q) => !bills.some((b) => b.name.toLowerCase() === q.name.toLowerCase()));
+  const groups = [
+    { c: "Take-home income", total: monthly },
+    ...CATEGORIES_OF[kind].map((c) => ({ c, total: totalOf(all.filter((p) => p.bill.category === c)) })),
+  ].filter((g) => g.total > 0);
+  const quick = QUICK[kind].filter((q) => !bills.some((b) => b.name.toLowerCase() === q.name.toLowerCase()));
   const bill = typeof editing === "number" ? bills.find((b) => b.id === editing) : undefined;
   // prices and dates still to come are judged from the month on show
   const day = monthOf(today) === month ? today : `${month}-01`;
 
-  const payments = (title: string, rows: Payment[]) => rows.length > 0 && (
-    <div>
-      <h3>{title}</h3>
-      <ul className="lines">
-        {rows.map((p) => (
-          <li key={`${p.bill.id} ${p.key}`}>
-            <span>
-              {p.bill.name}
-              <small>
-                {[p.date && (p.date === today ? "Today" : dayDate(p.date)), p.skipped ? "Skipped" : p.changed && `Usually ${fmt(p.usual)}`].filter(Boolean).join(", ")}
-              </small>
-            </span>
-            <span>{fmt(p.amount)}</span>
-            <button className="link quiet" onClick={() => setPaying(p)} aria-label={`Change ${p.bill.name}${p.date ? ` on ${dayDate(p.date)}` : ` in ${monthOnly(month)}`}`}>Change</button>
-          </li>
-        ))}
-      </ul>
-    </div>
+  const payments = (rows: Payment[]) => (
+    <ul className="lines">
+      {rows.map((p) => (
+        <li key={`${p.bill.id} ${p.key}`}>
+          <span>
+            {p.bill.name}
+            <small>
+              {[p.date && (p.date === today ? "Today" : dayDate(p.date)), p.skipped ? "Skipped" : p.changed && `Usually ${fmt(p.usual)}`].filter(Boolean).join(", ")}
+            </small>
+          </span>
+          <span>{fmt(p.amount)}</span>
+          <button className="link quiet" onClick={() => setPaying(p)} aria-label={`Change ${p.bill.name}${p.date ? ` on ${dayDate(p.date)}` : ` in ${monthOnly(month)}`}`}>Change</button>
+        </li>
+      ))}
+    </ul>
   );
 
   return (
     <section className="card">
-      <h2>Regular Costs</h2>
+      <h2>{w.title}</h2>
       <ErrorLine error={error} />
-      {bills.length === 0 ? <p className="muted">Add rent, energy, nursery fees and anything else you pay regularly, and when each is due.</p> : (
+      {bills.length === 0 && <p className="muted">{w.empty}</p>}
+      {(bills.length > 0 || kind === "income") && (
         <>
-          <p className="figure"><strong>{fmt(totalOf(all))}</strong> in {monthName(month)}</p>
+          <p className="figure"><strong>{fmt(monthly + totalOf(all))}</strong> in {monthName(month)}</p>
           {all.length > 0 && (
             <p className="muted">
-              {[past.length > 0 && `${fmt(totalOf(past))} already due`, ahead.length > 0 && `${fmt(totalOf(ahead))} to come`, undated.length > 0 && `${fmt(totalOf(undated))} with no date set`].filter(Boolean).join(", ")}
+              {[past.length > 0 && `${fmt(totalOf(past))} ${w.past.toLowerCase()}`, ahead.length > 0 && `${fmt(totalOf(ahead))} to come`, undated.length > 0 && `${fmt(totalOf(undated))} with no date set`].filter(Boolean).join(", ")}
             </p>
           )}
-          {groups.length > 1 && <dl className="sum">{groups.map((g) => <div key={g.c}><dt>{g.c}</dt><dd>{fmt(g.total)}</dd></div>)}</dl>}
-          {payments("Coming up", ahead)}
-          {payments("Already due", past)}
-          {payments("No date set", undated)}
-          <div>
-            <h3>All your regular costs</h3>
+          {groups.length > 1 && <dl className="sum pairs">{groups.map((g) => <div key={g.c}><dt>{g.c}</dt><dd>{fmt(g.total)}</dd></div>)}</dl>}
+          {ahead.length > 0 && (
+            <div>
+              <h3>Coming up</h3>
+              {payments(ahead.slice(0, FEW))}
+              {ahead.length > FEW && <Fold title={`${ahead.length - FEW} more to come`}>{payments(ahead.slice(FEW))}</Fold>}
+            </div>
+          )}
+          {past.length > 0 && <Fold title={`${w.past} (${past.length})`}>{payments(past)}</Fold>}
+          {undated.length > 0 && <Fold title={`No date set (${undated.length})`}>{payments(undated)}</Fold>}
+          <Fold title={`${w.all} (${bills.length + (kind === "income" ? 1 : 0)})`} open={bills.length < FEW}>
             <ul className="lines">
+              {kind === "income" && (
+                <li>
+                  <span>Take-home income<small>Every month, from your settings</small></span>
+                  <span>{fmt(monthly)}</span>
+                  <Link to="/setup" aria-label={`${monthly ? "Edit" : "Add"} your take-home income in settings`}>{monthly ? "Edit" : "Add"}</Link>
+                </li>
+              )}
               {bills.map((b) => {
                 const here = paymentsIn(b, month).filter((p) => !p.skipped);
                 return (
@@ -81,15 +115,19 @@ export function RegularCosts({ bills, month, today, currency }: { bills: Bill[];
                 );
               })}
             </ul>
-          </div>
+          </Fold>
         </>
       )}
-      <div className="row" role="group" aria-label="Add a regular cost">
-        {quick.map((q) => <button key={q.name} className="secondary small" onClick={() => setEditing(q)} aria-label={`Add ${q.name}`}>+ {q.name}</button>)}
-        <button className="small" onClick={() => setEditing({})}>Add another cost</button>
-      </div>
+      {quick.length > 0 && (
+        <Fold title={w.ideas} open={bills.length === 0}>
+          <div className="row" role="group" aria-label={w.add}>
+            {quick.map((q) => <button key={q.name} className="secondary small" onClick={() => setEditing(q)} aria-label={`Add ${q.name}`}>+ {q.name}</button>)}
+          </div>
+        </Fold>
+      )}
+      <div className="row"><button className="small" onClick={() => setEditing({})}>{w.another}</button></div>
       {editing !== null && (typeof editing !== "number" || bill) && (
-        <BillDialog bill={bill} start={typeof editing === "number" ? {} : editing} today={today} fmt={fmt} onClose={() => setEditing(null)} />
+        <BillDialog kind={kind} bill={bill} start={typeof editing === "number" ? {} : editing} today={today} fmt={fmt} onClose={() => setEditing(null)} />
       )}
       {paying && <PaymentDialog payment={paying} month={month} fmt={fmt} onClose={() => setPaying(null)} />}
     </section>
@@ -120,7 +158,7 @@ const A_MONDAY = "2024-01-01";
 const monthDay = (n: number) => `2024-01-${String(n).padStart(2, "0")}`;
 
 /** When it's due: a weekday, a day of the month, or a date to count from. */
-function DueField({ repeats, bill, today }: { repeats: Repeat; bill?: Bill; today: string }) {
+function DueField({ kind, repeats, bill, today }: { kind: BillKind; repeats: Repeat; bill?: Bill; today: string }) {
   const due = bill?.due;
   if (repeats === "week") {
     const days = Array.from({ length: 7 }, (_, i) => addDays(A_MONDAY, i));
@@ -139,15 +177,16 @@ function DueField({ repeats, bill, today }: { repeats: Repeat; bill?: Bill; toda
     );
   }
   // a weekday or day of the month picked before isn't a real due date, so start from today
-  return <label>A date it's due<input name="due" type="date" required defaultValue={due && bill.repeats !== "week" && bill.repeats !== "month" ? due : today} /></label>;
+  return <label>A date it's {WORDS[kind].due}<input name="due" type="date" required defaultValue={due && bill.repeats !== "week" && bill.repeats !== "month" ? due : today} /></label>;
 }
 
-function BillDialog({ bill, start, today, fmt, onClose }: { bill?: Bill; start: Start; today: string; fmt: (n: number) => string; onClose: () => void }) {
+function BillDialog({ kind, bill, start, today, fmt, onClose }: { kind: BillKind; bill?: Bill; start: Start; today: string; fmt: (n: number) => string; onClose: () => void }) {
   const { run, busy, error } = useRun();
+  const w = WORDS[kind];
   const [repeats, setRepeats] = useState<Repeat>(bill?.repeats ?? start.repeats ?? "month");
   const prices = (bill?.changes ?? []).filter((c) => c.kind === "from").sort((a, b) => a.date.localeCompare(b.date));
   return (
-    <Dialog title={bill ? `Edit ${bill.name}` : "Add a regular cost"} onClose={onClose}>
+    <Dialog title={bill ? `Edit ${bill.name}` : w.add} onClose={onClose}>
       {(close) => (
         <>
           <form
@@ -157,7 +196,7 @@ function BillDialog({ bill, start, today, fmt, onClose }: { bill?: Bill; start: 
               const f = new FormData(e.currentTarget);
               const ok = await run(() => saveBill({
                 data: {
-                  id: bill?.id ?? null, name: f.get("name"), amount: toMinor(f.get("amount")), category: f.get("category"), repeats,
+                  id: bill?.id ?? null, kind, name: f.get("name"), amount: toMinor(f.get("amount")), category: f.get("category"), repeats,
                   due: f.get("due") || null, starts: f.get("starts") || null, ends: f.get("ends") || null,
                 },
               }));
@@ -165,26 +204,26 @@ function BillDialog({ bill, start, today, fmt, onClose }: { bill?: Bill; start: 
             }}
           >
             <div className="fields">
-              <label>Name<input name="name" required maxLength={60} defaultValue={bill?.name ?? start.name} placeholder="Rent" /></label>
-              <label>{prices.length ? `Amount before ${fullDate(prices[0].date)}` : "Amount each time"}<input name="amount" required inputMode="decimal" defaultValue={bill && fromMinor(bill.amount)} placeholder="600" /></label>
+              <label>Name<input name="name" required maxLength={60} defaultValue={bill?.name ?? start.name} placeholder={w.name} /></label>
+              <label>{prices.length ? `Amount before ${fullDate(prices[0].date)}` : "Amount each time"}<input name="amount" required inputMode="decimal" defaultValue={bill && fromMinor(bill.amount)} placeholder={w.amount} /></label>
               <label>Repeats<select value={repeats} onChange={(e) => setRepeats(e.target.value as Repeat)}>
                 {Object.entries(REPEATS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select></label>
-              <DueField key={repeats} repeats={repeats} bill={bill} today={today} />
+              <DueField key={repeats} kind={kind} repeats={repeats} bill={bill} today={today} />
               <label>Category<select name="category" defaultValue={bill?.category ?? start.category ?? "Other"}>
-                {BILL_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                {CATEGORIES_OF[kind].map((c) => <option key={c}>{c}</option>)}
               </select></label>
             </div>
-            {repeats === "month" && <p className="muted small">In months without that date, it's due on the last day.</p>}
+            {repeats === "month" && <p className="muted small">In months without that date, it's {w.due} on the last day.</p>}
             <div className="fields">
               <label>First day (optional)<input name="starts" type="date" defaultValue={bill?.starts ?? ""} /></label>
               <label>Last day (optional)<input name="ends" type="date" defaultValue={bill?.ends ?? ""} /></label>
             </div>
             <p className="muted small">
-              {bill ? "Changes here apply to earlier months too. If it's stopping, set a last day. If the price is changing, use the price change below." : "Payments outside these dates aren't counted."}
+              {bill ? `Changes here apply to earlier months too. If it's stopping, set a last day. If the ${w.price} is changing, use the ${w.price} change below.` : "Payments outside these dates aren't counted."}
             </p>
             <ErrorLine error={error} />
-            <div className="row"><button disabled={busy}>{busy ? "Saving…" : bill ? "Save changes" : "Add cost"}</button></div>
+            <div className="row"><button disabled={busy}>{busy ? "Saving…" : bill ? "Save changes" : w.save}</button></div>
           </form>
           {bill && <PriceChanges bill={bill} prices={prices} fmt={fmt} />}
         </>
@@ -195,6 +234,7 @@ function BillDialog({ bill, start, today, fmt, onClose }: { bill?: Bill; start: 
 
 function PriceChanges({ bill, prices, fmt }: { bill: Bill; prices: Bill["changes"]; fmt: (n: number) => string }) {
   const { run, busy, error } = useRun();
+  const w = WORDS[bill.kind];
   return (
     <form
       className="form"
@@ -205,13 +245,13 @@ function PriceChanges({ bill, prices, fmt }: { bill: Bill; prices: Bill["changes
         if (await run(() => setBillPrice({ data: { id: bill.id, date: f.get("from"), amount: toMinor(f.get("price")) } }))) form.reset();
       }}
     >
-      <h3>Price changes</h3>
+      <h3>{w.changes}</h3>
       {prices.length > 0 && (
         <ul className="lines">
           {prices.map((c) => (
             <li key={c.date}>
               <span>From {fullDate(c.date)}</span><span>{fmt(c.amount)}</span>
-              <button type="button" className="link quiet" disabled={busy} onClick={() => run(() => setBillPrice({ data: { id: bill.id, date: c.date, amount: null } }))} aria-label={`Remove the price from ${fullDate(c.date)}`}>Remove</button>
+              <button type="button" className="link quiet" disabled={busy} onClick={() => run(() => setBillPrice({ data: { id: bill.id, date: c.date, amount: null } }))} aria-label={`Remove the ${w.price} from ${fullDate(c.date)}`}>Remove</button>
             </li>
           ))}
         </ul>
@@ -221,7 +261,7 @@ function PriceChanges({ bill, prices, fmt }: { bill: Bill; prices: Bill["changes
         <label>From<input name="from" type="date" required /></label>
       </div>
       <ErrorLine error={error} />
-      <div className="row"><button className="secondary" disabled={busy}>Add price change</button></div>
+      <div className="row"><button className="secondary" disabled={busy}>Add {w.price} change</button></div>
     </form>
   );
 }

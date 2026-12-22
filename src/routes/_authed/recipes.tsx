@@ -19,7 +19,7 @@ function Recipes() {
   const d = Route.useLoaderData();
   const { run, busy, error } = useRun();
   const [view, setView] = useState<"list" | "add" | "import" | OwnRecipe>("list");
-  const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base };
+  const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items };
   const show = (v: typeof view) => {
     setView(v);
     window.scrollTo(0, 0);
@@ -30,18 +30,18 @@ function Recipes() {
     return (
       <main className="page medium">
         <h1>{view === "add" ? "Add a recipe" : view === "import" ? "Import recipes" : "Change a recipe"}</h1>
-        {view === "import" ? <RecipeImport own={d.own} onDone={back} /> : <RecipeForm recipe={view === "add" ? undefined : view} onDone={back} />}
+        {view === "import" ? <RecipeImport own={d.own} onDone={back} /> : <RecipeForm items={d.items} recipe={view === "add" ? undefined : view} onDone={back} />}
       </main>
     );
   }
 
-  const menu = menuFor(d.needs, d.own);
-  const mine = d.own.map((row) => ({ row, x: toRecipe(row) }));
+  const menu = menuFor(d.needs, d.own, d.items);
+  const mine = d.own.map((row) => ({ row, x: toRecipe(row, d.items) }));
   const custom = [...new Set(mine.flatMap(({ x }) => customIn(x)))].sort();
   /** Why plans skip a recipe, if they do. */
   const status = (x: (typeof mine)[number]["x"]) => {
     const fitted = menu.get(x.id);
-    if (!fitted) return `Off the menu: ${list(clashes(d.needs, x)).toLowerCase()} doesn't fit your food needs.`;
+    if (!fitted) return `Off the menu: ${list(clashes(d.needs, x, d.items)).toLowerCase()} doesn't fit your food needs.`;
     if (fitted.unchecked) return `We can't check ${list(fitted.unchecked)} against your food needs, so only you can add this to a week.`;
     if (unpriced(Object.keys(x.uses), pricing).length) return "Needs prices before we can plan it for you. You can still add it to a week yourself.";
     return null;
@@ -87,7 +87,7 @@ function Recipes() {
           <p className="muted">We don't have prices for these. Shelf labels usually show the price per 100g or per kg: divide a per kg price by 10.</p>
           <ul className="lines">
             {custom.map((id) => {
-              const { name, pack, unit } = ingredient(id);
+              const { name, pack, unit } = ingredient(id, d.items);
               const price = d.prices[id];
               return (
                 <li key={id}>

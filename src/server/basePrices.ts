@@ -4,13 +4,13 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { eq } from "drizzle-orm";
 import { averages, parseCsv, type BasePrice } from "../lib/averages";
-import { INGREDIENTS } from "../lib/food";
+import { INGREDIENTS, isCustom, isIngredient } from "../lib/food";
 import { isDate, today } from "../lib/plan";
 import { authed } from "./auth";
 import { orm } from "./db.server";
 import { basePrices } from "./schema";
 
-const owner = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context }) => {
+export const owner = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context }) => {
   if (!context.user.owner) throw new Error("Only the app's owner can change these prices");
   return next();
 });
@@ -44,7 +44,7 @@ export const saveBasePrices = createServerFn({ method: "POST" })
     if (!Array.isArray(d) || !d.length || d.length > 200) throw new Error("Choose at least one price");
     return d.map((x: Record<string, unknown> | null) => {
       const { item, price, source, pricedOn } = x ?? {};
-      if (typeof item !== "string" || !Object.hasOwn(INGREDIENTS, item)) throw new Error("Unknown item");
+      if (typeof item !== "string" || !isIngredient(item) || isCustom(item)) throw new Error("Unknown item");
       if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || price > 10_000) throw new Error("Check the price");
       if (source === "manual") return { item, price, source, pricedOn: today() };
       if (source !== "ons" || !isDate(pricedOn)) throw new Error("Check the date");
@@ -62,7 +62,8 @@ export const clearBasePrice = createServerFn({ method: "POST" })
   .middleware([owner])
   .validator((d: unknown) => {
     const item = (d as { item?: unknown } | null)?.item;
-    if (typeof item !== "string") throw new Error("Unknown item");
+    // an added item has no estimate to go back to
+    if (typeof item !== "string" || !Object.hasOwn(INGREDIENTS, item)) throw new Error("Type a price");
     return { item };
   })
   .handler(async ({ data }) => {

@@ -32,6 +32,22 @@ export type Ingredient = {
   veg: "v" | "p" | "";
 };
 
+export type Level = "no" | "maybe" | "yes";
+export type ItemDiet = "vegan" | "vegetarian" | "fish" | "meat";
+/** Something the owner added to the shared list (lib/items.ts), with what we know about who can eat it. */
+export type Item = Ingredient & {
+  unit: "g" | "ml" | "items";
+  veg: "v" | "";
+  /** Grams in one, when the pack is a number of items. */
+  each: number | null;
+  diet: ItemDiet;
+  /** Every allergen in lib/needs.ts, and the other intolerances the owner was sure about. */
+  levels: Record<string, Level>;
+  hasNutrition: boolean;
+};
+/** By id. Pages and server functions load these from the database and pass them down. */
+export type Items = Record<string, Item>;
+
 // id|name|pack|unit|price|aisle|kcal|protein|veg. What each one contains is in lib/needs.ts: add new rows there too.
 const ROWS = `
 onion|Onions|1000|g|100|Fruit and veg|40|1.1|v
@@ -112,10 +128,10 @@ export const AISLES = ["Fruit and veg", "Bakery", "Fridge", "Freezer", "Cupboard
 export const customId = (kind: "g" | "ml" | "item", name: string) => `my:${kind}:${name.toLowerCase()}`;
 const CUSTOM = /^my:(g|ml|item):(.{1,60})$/;
 export const isCustom = (id: string) => CUSTOM.test(id);
-export const isIngredient = (id: string) => Object.hasOwn(INGREDIENTS, id) || isCustom(id);
-export function ingredient(id: string): Ingredient {
+export const isIngredient = (id: string) => Object.hasOwn(INGREDIENTS, id) || isCustom(id) || /^item-[0-9a-f]{8}$/.test(id);
+export function ingredient(id: string, items: Items): Ingredient {
   const m = CUSTOM.exec(id);
-  if (!m) return INGREDIENTS[id];
+  if (!m) return INGREDIENTS[id] ?? items[id];
   const unit = m[1] === "item" ? "" : m[1];
   const name = m[2][0].toUpperCase() + m[2].slice(1);
   return { id, name, pack: unit ? 100 : 1, unit, price: 0, aisle: "From your recipes", kcal: 0, protein: 0, veg: "" };
@@ -216,9 +232,9 @@ export const RECIPES: Recipe[] = [
 export const recipesFor = (slot: Slot, menu: Menu) => [...menu.values()].filter((x) => x.slot === slot);
 
 /** `prices` are the user's own, in their currency; `base` is the shared list, in pence, over the estimates above. */
-export type Pricing = { currency: Currency; prices: Record<string, number>; base: Record<string, BasePrice> };
+export type Pricing = { currency: Currency; prices: Record<string, number>; base: Record<string, BasePrice>; items: Items };
 export const packPrice = (id: string, p: Pricing) =>
-  p.prices[id] ?? Math.round((p.base[id]?.price ?? ingredient(id).price) * CURRENCIES[p.currency].rate);
+  p.prices[id] ?? Math.round((p.base[id]?.price ?? ingredient(id, p.items).price) * CURRENCIES[p.currency].rate);
 /** Custom ingredients with no price yet. Sums count them as nothing, so say so wherever a sum is shown. */
 export const unpriced = (ids: string[], p: Pricing) => ids.filter((id) => isCustom(id) && p.prices[id] === undefined);
 /** The recipes a plan may pick by itself: not ones with a cost or contents we don't know. */
@@ -227,13 +243,15 @@ export const planPool = (slot: Slot, menu: Menu, p: Pricing) =>
 
 /** One person's share of the packs: what the food they eat is worth, not what the shop costs. */
 export const costPerPerson = (x: Recipe, p: Pricing) =>
-  Math.round(Object.entries(x.uses).reduce((sum, [i, q]) => sum + (q / ingredient(i).pack) * packPrice(i, p), 0));
+  Math.round(Object.entries(x.uses).reduce((sum, [i, q]) => sum + (q / ingredient(i, p.items).pack) * packPrice(i, p), 0));
 
-export function nutrition(recipes: Recipe[]) {
+/** Ingredients whose calories and protein we don't have, so nutrition() leaves them out. */
+export const noNutrition = (x: Recipe, items: Items) => Object.keys(x.uses).filter((id) => isCustom(id) || items[id]?.hasNutrition === false);
+export function nutrition(recipes: Recipe[], items: Items) {
   let kcal = 0, protein = 0, veg = 0, pulses = 0;
   for (const x of recipes) {
     for (const [i, q] of Object.entries(x.uses)) {
-      const ing = ingredient(i);
+      const ing = ingredient(i, items);
       const weighed = ing.unit === "g" || ing.unit === "ml";
       const n = weighed ? q / 100 : q;
       kcal += n * ing.kcal;
@@ -253,8 +271,8 @@ export function shoppingList(menu: Menu, recipeIds: string[], people: number, p:
   for (const id of recipeIds) {
     for (const [i, q] of Object.entries(menu.get(id)?.uses ?? {})) need[i] = (need[i] ?? 0) + q * people;
   }
-  const ours = Object.values(INGREDIENTS).filter((ing) => need[ing.id]);
-  const custom = Object.keys(need).filter(isCustom).sort().map(ingredient);
+  const ours = [...Object.values(INGREDIENTS), ...Object.values(p.items)].filter((ing) => need[ing.id]);
+  const custom = Object.keys(need).filter(isCustom).sort().map((id) => ingredient(id, p.items));
   return [...ours, ...custom].map((ing) => {
     // a custom price is per 100g or 100ml, which isn't a pack to round up to; half an item still means buying one
     const exact = isCustom(ing.id) && ing.unit !== "";

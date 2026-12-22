@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { INGREDIENTS, SLOTS, type Slot } from "../lib/food";
+import { INGREDIENTS, SLOTS, type Items, type Slot } from "../lib/food";
 import { checkRecipe, knownId, LIMITS, parseCount, parseQty, parseWeight, UNIT_GROUPS, type OwnRecipe, type RecipeInput, type Unit } from "../lib/recipes";
 import { saveRecipe } from "../server/planner";
 import { ErrorLine, list, useRun } from "./ui";
@@ -7,7 +7,7 @@ import { ErrorLine, list, useRun } from "./ui";
 type Row = { key: number; qty: string; unit: Unit; name: string };
 
 /** Adds a recipe, or changes `recipe`. */
-export function RecipeForm({ recipe, onDone }: { recipe?: OwnRecipe; onDone: () => void }) {
+export function RecipeForm({ recipe, items, onDone }: { recipe?: OwnRecipe; items: Items; onDone: () => void }) {
   const { run, busy, error } = useRun();
   const [wrong, setWrong] = useState<string | null>(null);
   const next = useRef(1000);
@@ -15,7 +15,7 @@ export function RecipeForm({ recipe, onDone }: { recipe?: OwnRecipe; onDone: () 
     recipe ? recipe.ingredients.map((l, key) => ({ ...l, key, qty: String(+l.qty.toFixed(3)) })) : [0, 1, 2].map((key) => ({ key, qty: "", unit: "g", name: "" })));
   const [steps, setSteps] = useState(() => (recipe?.steps ?? ["", ""]).map((text, key) => ({ key, text })));
   const setRow = (key: number, change: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
-  const unknown = rows.map((r) => r.name.trim()).filter((n) => n && !knownId(n));
+  const unknown = rows.map((r) => r.name.trim()).filter((n) => n && !knownId(n, items));
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,7 +54,7 @@ export function RecipeForm({ recipe, onDone }: { recipe?: OwnRecipe; onDone: () 
       <section className="card">
         <h2>Ingredients</h2>
         <p className="muted">Enter the amounts for the whole recipe, in metric or imperial.</p>
-        <datalist id="known-ingredients">{Object.values(INGREDIENTS).map((i) => <option key={i.id} value={i.name} />)}</datalist>
+        <datalist id="known-ingredients">{[...Object.values(INGREDIENTS), ...Object.values(items)].map((i) => <option key={i.id} value={i.name} />)}</datalist>
         <ul className="lines">
           {rows.map((r, i) => (
             <li key={r.key} className="ingredient">

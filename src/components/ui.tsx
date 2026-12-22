@@ -32,6 +32,8 @@ export function toMinor(v: unknown) {
   if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new Error("Enter an amount like 12.50");
   return Math.round(Number(s) * 100);
 }
+/** The same for a field that can be left blank, which counts as 0. */
+export const toMinorOrNil = (v: unknown) => (String(v ?? "").trim() ? toMinor(v) : 0);
 export const fromMinor = (n: number) => (n % 100 ? (n / 100).toFixed(2) : String(n / 100));
 
 export function Meter({ value, max, from = 0, label }: { value: number; max: number; /** marks the bottom of a range */ from?: number; label: string }) {

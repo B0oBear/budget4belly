@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 import { BudgetFields, readRange } from "../../components/BudgetFields";
-import { ErrorLine, fromMinor, toMinor, useRun } from "../../components/ui";
+import { ErrorLine, fromMinor, toMinorOrNil, useRun } from "../../components/ui";
 import { CURRENCIES, type Currency } from "../../lib/food";
 import { dayName, MONDAY, weekDays } from "../../lib/plan";
 import { getPlanner, saveSettings } from "../../server/planner";
@@ -23,11 +23,11 @@ function Setup() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const ok = await run(() => {
-      const m = (k: string) => toMinor(f.get(k));
-      const food = readRange(f);
+      const m = (k: string) => toMinorOrNil(f.get(k));
+      const food = readRange(f, true);
       return saveSettings({
         data: {
-          currency: f.get("currency"), people: Number(f.get("people")), weeklyFood: food.max, weeklyFoodMin: food.min,
+          currency: f.get("currency"), people: Number(f.get("people")) || 1, weeklyFood: food.max, weeklyFoodMin: food.min,
           monthlyIncome: m("monthlyIncome"), monthlySaving: m("monthlySaving"), goalName: f.get("goalName"), goalTarget: m("goalTarget"),
           weekStart: Number(f.get("weekStart")),
         },
@@ -38,18 +38,18 @@ function Setup() {
   const cash = (name: string, label: string, value: number | undefined) => (
     <label>
       {label}
-      <input name={name} inputMode="decimal" required defaultValue={value === undefined ? "" : fromMinor(value)} />
+      <input name={name} inputMode="decimal" placeholder="0" defaultValue={value ? fromMinor(value) : ""} />
     </label>
   );
   return (
     <main className="page narrow">
       <h1>{s ? "Settings" : "Set your budget"}</h1>
-      {!s && <p className="muted">Rough numbers are fine. You can change them whenever you like.</p>}
+      <p className="muted">Everything here is optional. Any amount you leave blank counts as 0{!s && ", and you can fill it in whenever you like"}.</p>
       <form className="form" onSubmit={onSubmit}>
         <fieldset className="card form">
           <legend>Usual weekly food budget</legend>
           <p className="muted">For everyone you're feeding. You can set a different budget for any week later.</p>
-          <BudgetFields value={s ? { min: s.weeklyFoodMin, max: s.weeklyFood } : undefined} />
+          <BudgetFields value={s ? { min: s.weeklyFoodMin, max: s.weeklyFood } : undefined} optional />
           <label>
             Week starts on
             <select name="weekStart" defaultValue={s?.weekStart ?? MONDAY}>
@@ -59,7 +59,7 @@ function Setup() {
           </label>
           <label>
             People to feed
-            <input name="people" type="number" min={1} max={12} required defaultValue={s?.people ?? 1} />
+            <input name="people" type="number" min={1} max={12} defaultValue={s?.people ?? 1} />
           </label>
           <label>
             Currency
@@ -75,7 +75,7 @@ function Setup() {
           {cash("monthlySaving", "Amount to save each month", s?.monthlySaving)}
           <label>
             What you're saving for
-            <input name="goalName" maxLength={60} required defaultValue={s?.goalName ?? ""} placeholder="Emergency fund" />
+            <input name="goalName" maxLength={60} defaultValue={s?.goalName ?? ""} placeholder="Emergency fund" />
           </label>
           {cash("goalTarget", "How much you need for it", s?.goalTarget)}
         </fieldset>

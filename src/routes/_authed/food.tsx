@@ -40,7 +40,7 @@ function Group(props: { legend: string; none: string; options: Pick[]; value: st
 }
 
 function Food() {
-  const { needs, settings, own } = Route.useLoaderData();
+  const { needs, settings, own, items } = Route.useLoaderData();
   const router = useRouter();
   const { run, busy, error } = useRun();
   const [missing, setMissing] = useState<string | null>(null);
@@ -50,7 +50,7 @@ function Food() {
   const [avoid, setAvoid] = useState<string[]>(needs?.avoid ?? []);
 
   const draft: FoodNeeds = { diet: diet ?? "any", allergies: allergies ?? [], intolerances: intolerances ?? [], avoid };
-  const menu = [...menuFor(draft, own).values()];
+  const menu = [...menuFor(draft, own, items).values()];
   const counts = SLOTS.map((slot) => ({ slot, n: menu.filter((x) => x.slot === slot).length }));
 
   async function onSubmit(e: FormEvent) {
@@ -65,7 +65,8 @@ function Food() {
   return (
     <main className="page medium">
       <h1>{needs ? "Your food needs" : "What can you eat?"}</h1>
-      <p>Answer for everyone you'll be cooking for. We only use this to choose your meals, and you can change it at any time.</p>
+      <p>Answer for everyone you'll be cooking for. We only use this to choose your meals, and you can change it at any time.
+        Allergies, intolerances and diet each need an answer.</p>
       <form className="stack" onSubmit={onSubmit}>
         <Group legend="Food allergies" none="No food allergies" options={ALLERGIES} value={allergies} onChange={setAllergies} />
         <Group legend="Intolerances and conditions" none="None of these" options={INTOLERANCES} value={intolerances} onChange={setIntolerances} />

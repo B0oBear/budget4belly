@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Range } from "../lib/budget";
 import { addDays, shortDate } from "../lib/plan";
 import { setWeekBudget } from "../server/planner";
-import { ErrorLine, fromMinor, toMinor, useRun } from "./ui";
+import { ErrorLine, fromMinor, toMinor, toMinorOrNil, useRun } from "./ui";
 
-/** One amount, or between two. Read the result with `readRange`. */
-export function BudgetFields({ value }: { value?: Range }) {
+/** One amount, or between two. Read the result with `readRange`. `optional` lets them be left blank, which means no budget. */
+export function BudgetFields({ value, optional = false }: { value?: Range; optional?: boolean }) {
   const [range, setRange] = useState(!!value?.min);
   return (
     <>
@@ -23,22 +23,23 @@ export function BudgetFields({ value }: { value?: Range }) {
         {range && (
           <label className="grow">
             From
-            <input name="budgetMin" inputMode="decimal" required defaultValue={value?.min ? fromMinor(value.min) : ""} />
+            <input name="budgetMin" inputMode="decimal" required={!optional} defaultValue={value?.min ? fromMinor(value.min) : ""} />
           </label>
         )}
         <label className="grow">
           {range ? "To" : "Most to spend"}
-          <input name="budgetMax" inputMode="decimal" required defaultValue={value ? fromMinor(value.max) : ""} />
+          <input name="budgetMax" inputMode="decimal" required={!optional} defaultValue={value?.max ? fromMinor(value.max) : ""} />
         </label>
       </div>
     </>
   );
 }
 
-export function readRange(f: FormData): Range {
-  const max = toMinor(f.get("budgetMax"));
-  const min = f.get("budgetKind") === "range" ? toMinor(f.get("budgetMin")) : 0;
-  if (max < 1) throw new Error("Enter a budget above zero");
+export function readRange(f: FormData, optional = false): Range {
+  const read = optional ? toMinorOrNil : toMinor;
+  const max = read(f.get("budgetMax"));
+  const min = f.get("budgetKind") === "range" ? read(f.get("budgetMin")) : 0;
+  if (max < 1 && !optional) throw new Error("Enter a budget above zero");
   if (min > max) throw new Error("The first amount should be lower than the second");
   return { min: min === max ? 0 : min, max };
 }

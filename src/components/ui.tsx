@@ -45,17 +45,25 @@ export function ErrorLine({ error }: { error: string | null }) {
   return error ? <p className="error" role="alert">{error}</p> : null;
 }
 
-type Theme = "system" | "light" | "dark";
-export function ThemePicker() {
-  const [theme, setTheme] = useState<Theme>("system");
+const isDark = () =>
+  document.documentElement.dataset.theme === "dark" ||
+  (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+
+/** Sun in light mode, moon in dark mode; a click switches and remembers. Starts from the device's setting. */
+export function ThemeToggle() {
+  // the icons switch by CSS, so the first paint is right before React knows the theme
+  const [dark, setDark] = useState(false);
   useEffect(() => {
-    const t = document.documentElement.dataset.theme;
-    if (t === "light" || t === "dark") setTheme(t);
+    setDark(isDark());
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => setDark(isDark());
+    mq.addEventListener("change", follow);
+    return () => mq.removeEventListener("change", follow);
   }, []);
-  function pick(t: Theme) {
-    setTheme(t);
-    if (t === "system") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = t;
+  function toggle() {
+    const t = isDark() ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+    setDark(t === "dark");
     try {
       localStorage.setItem("theme", t);
     } catch {
@@ -63,13 +71,14 @@ export function ThemePicker() {
     }
   }
   return (
-    <label className="theme">
-      <span>Theme</span>
-      <select value={theme} onChange={(e) => pick(e.target.value as Theme)}>
-        <option value="system">Match device</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
-    </label>
+    <button type="button" className="theme-toggle" onClick={toggle} aria-label="Dark mode" aria-pressed={dark} title={dark ? "Switch to light mode" : "Switch to dark mode"}>
+      <svg className="sun" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <circle cx="12" cy="12" r="4.5" />
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+      </svg>
+      <svg className="moon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
+      </svg>
+    </button>
   );
 }

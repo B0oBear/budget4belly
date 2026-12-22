@@ -1,0 +1,189 @@
+// Recipes people add themselves: checking what they typed, and turning it into a Recipe the planner can use.
+// Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
+// allergens; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
+import { customId, INGREDIENTS, SLOTS, type Recipe, type Slot } from "./food";
+
+export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
+export type Line = { qty: number; unit: Unit; name: string };
+export type RecipeInput = {
+  name: string; slot: Slot; servings: number;
+  /** Grams in one portion, when they gave it. */
+  portion: number | null;
+  mins: number | null;
+  /** For the whole recipe, not one person. */
+  ingredients: Line[]; steps: string[];
+};
+export type OwnRecipe = RecipeInput & { id: number };
+
+export const LIMITS = { recipes: 200, name: 80, servings: 50, ingredients: 40, ingredient: 60, steps: 30, step: 500 };
+
+/** Grams or ml in one of each. Fluid ounces and pints are UK ones. */
+const UNITS: Record<Unit, { kind: "g" | "ml" | "item"; size: number }> = {
+  g: { kind: "g", size: 1 }, kg: { kind: "g", size: 1000 }, oz: { kind: "g", size: 28.35 }, lb: { kind: "g", size: 453.6 },
+  ml: { kind: "ml", size: 1 }, l: { kind: "ml", size: 1000 }, "fl oz": { kind: "ml", size: 28.41 }, pint: { kind: "ml", size: 568.3 },
+  tsp: { kind: "ml", size: 5 }, tbsp: { kind: "ml", size: 15 }, cup: { kind: "ml", size: 240 },
+  item: { kind: "item", size: 1 }, slice: { kind: "item", size: 1 }, clove: { kind: "item", size: 1 }, tin: { kind: "item", size: 1 }, pack: { kind: "item", size: 1 },
+};
+export const UNIT_GROUPS: { label: string; units: [Unit, string][] }[] = [
+  { label: "Metric", units: [["g", "g"], ["kg", "kg"], ["ml", "ml"], ["l", "litres"]] },
+  { label: "Imperial", units: [["oz", "oz"], ["lb", "lb"], ["fl oz", "fl oz"], ["pint", "pints"]] },
+  { label: "Spoons and cups", units: [["tsp", "tsp"], ["tbsp", "tbsp"], ["cup", "cups"]] },
+  { label: "Count", units: [["item", "whole"], ["slice", "slices"], ["clove", "cloves"], ["tin", "tins"], ["pack", "packs"]] },
+];
+const UNIT_WORDS: Record<string, Unit> = {};
+for (const [unit, words] of Object.entries({
+  g: "g gram grams gramme grammes gm gms", kg: "kg kgs kilo kilos kilogram kilograms", oz: "oz ounce ounces", lb: "lb lbs pound pounds",
+  ml: "ml mls millilitre millilitres milliliter milliliters", l: "l ltr litre litres liter liters", pint: "pint pints pt",
+  tsp: "tsp tsps teaspoon teaspoons", tbsp: "tbsp tbsps tbs tablespoon tablespoons", cup: "cup cups",
+  item: "item items whole piece pieces fillet fillets", slice: "slice slices", clove: "clove cloves", tin: "tin tins can cans", pack: "pack packs packet packets",
+} satisfies Partial<Record<Unit, string>>)) for (const w of words.split(" ")) UNIT_WORDS[w] = unit as Unit;
+for (const w of ["fl oz", "floz", "fluid ounce", "fluid ounces"]) UNIT_WORDS[w] = "fl oz";
+
+/** "Grams" → "g", "" → "item". Undefined when it isn't a unit we know. */
+export const parseUnit = (v: unknown): Unit | undefined => {
+  const s = String(v ?? "").toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
+  return s ? (Object.hasOwn(UNIT_WORDS, s) ? UNIT_WORDS[s] : undefined) : "item";
+};
+
+const FRACTIONS: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8" };
+const plainFractions = (s: string) => s.replace(/[½¼¾⅓⅔⅛]/g, (c) => ` ${FRACTIONS[c]}`).trim();
+/** 250, "1.5", "1/2", "1 1/2" or "1½" as a number; NaN for anything else. */
+export function parseQty(v: unknown): number {
+  if (typeof v === "number") return v;
+  const m = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(plainFractions(String(v ?? "")));
+  if (m) return +(m[1] ?? 0) + +m[2] / +m[3];
+  const s = plainFractions(String(v ?? ""));
+  return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+}
+/** "500g beef mince", "1 1/2 tbsp of oil" or "2 eggs" as a line. Throws a message fit to show. */
+export function parseLine(s: string): Line {
+  const m = /^(\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+\.?\d*|\.\d+)\s*(.*)$/.exec(plainFractions(s));
+  if (!m) throw new Error(`"${s}" needs an amount first, like "1 tsp ${s}"`);
+  const rest = m[2].trim();
+  // the longest unit first, so "fl oz" isn't read as something else
+  const word = Object.keys(UNIT_WORDS).sort((a, b) => b.length - a.length)
+    .find((w) => new RegExp(`^${w.replace(" ", "\\.?\\s*")}\\.?\\s`, "i").test(`${rest} `));
+  const name = word ? rest.replace(new RegExp(`^${word.replace(" ", "\\.?\\s*")}\\.?(\\s+of\\s+|\\s+|$)`, "i"), "") : rest;
+  return { qty: parseQty(m[1]), unit: word ? UNIT_WORDS[word] : "item", name };
+}
+
+const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+const whole = (v: unknown, max: number) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= max;
+
+/** Checks a recipe from the form, a file or a request. Throws a message fit to show. */
+export function checkRecipe(d: unknown): RecipeInput {
+  const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+  const name = clean(x.name);
+  if (!name) throw new Error("Give the meal a name");
+  if (name.length > LIMITS.name) throw new Error(`Keep the meal name under ${LIMITS.name} characters`);
+  if (!SLOTS.includes(x.slot as Slot)) throw new Error("Choose breakfast, lunch or dinner");
+  if (!whole(x.servings, LIMITS.servings)) throw new Error(`Servings should be a whole number from 1 to ${LIMITS.servings}`);
+  const portion = x.portion ?? null;
+  if (portion !== null && !whole(portion, 5000)) throw new Error("Portion weight should be between 1g and 5kg");
+  const mins = x.mins ?? null;
+  if (mins !== null && !whole(mins, 1440)) throw new Error("Minutes should be a whole number from 1 to 1440");
+
+  const list = (v: unknown, what: string, max: number) => {
+    if (!Array.isArray(v) || !v.length) throw new Error(`Add at least one ${what}`);
+    if (v.length > max) throw new Error(`That's more than ${max} ${what}s`);
+    return v as unknown[];
+  };
+  const ingredients = list(x.ingredients, "ingredient", LIMITS.ingredients).map((v, i): Line => {
+    const l = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+    const ing = clean(l.name);
+    if (!ing) throw new Error(`Ingredient ${i + 1} needs a name`);
+    if (ing.length > LIMITS.ingredient) throw new Error(`Keep ingredient ${i + 1} under ${LIMITS.ingredient} characters`);
+    if (typeof l.qty !== "number" || !(l.qty > 0 && l.qty <= 20_000)) throw new Error(`Check the quantity of ${ing}. Use a number like 250, 1.5 or 1/2`);
+    if (typeof l.unit !== "string" || !Object.hasOwn(UNITS, l.unit)) throw new Error(`Check the unit for ${ing}`);
+    return { qty: l.qty, unit: l.unit as Unit, name: ing };
+  });
+  const steps = list(x.steps, "step", LIMITS.steps).map((v, i) => {
+    const s = clean(v);
+    if (!s) throw new Error(`Step ${i + 1} is empty`);
+    if (s.length > LIMITS.step) throw new Error(`Keep step ${i + 1} under ${LIMITS.step} characters`);
+    return s;
+  });
+  return { name, slot: x.slot as Slot, servings: x.servings as number, portion: portion as number | null, mins: mins as number | null, ingredients, steps };
+}
+
+// Only true synonyms: "almond milk" must never count as milk, nor "egg noodles" as noodles.
+const SYNONYMS: Record<string, string> = {
+  onion: "onion, brown onion, brown onions, white onion, white onions", garlic: "garlic clove, garlic cloves, clove garlic, cloves garlic",
+  carrot: "carrot", potato: "potato", sweetpotato: "sweet potato", cabbage: "white cabbage, green cabbage", banana: "banana", apple: "apple",
+  bread: "bread, wholemeal toast, brown bread, white bread", wraps: "wraps, wrap, tortilla wraps, flour tortillas", milk: "milk, whole milk, skimmed milk",
+  yogurt: "yogurt, yoghurt, natural yoghurt, plain yogurt, plain yoghurt", cheese: "cheese, cheddar, cheddar cheese, grated cheddar", eggs: "egg",
+  tofu: "tofu", chicken: "chicken thighs, chicken thigh, boneless chicken thigh", mince: "minced turkey", peas: "peas, garden peas", spinach: "spinach",
+  corn: "sweetcorn", broccoli: "broccoli", peppers: "sliced peppers", berries: "mixed berries, berries", fish: "white fish, white fish fillets, white fish fillet",
+  oats: "oats, rolled oats", rice: "rice, white rice, long grain rice", pasta: "pasta, wholemeal pasta", noodles: "wholemeal noodles",
+  lentils: "red lentils, lentils", chickpeas: "chickpeas, canned chickpeas", kidney: "kidney beans, canned kidney beans",
+  tomatoes: "chopped tomatoes, tinned tomatoes, canned tomatoes, canned chopped tomatoes", coconut: "coconut milk", tuna: "tuna, canned tuna",
+  sardines: "tinned sardines", stock: "stock cube, stock cubes, vegetable stock cube", soy: "soya sauce", oil: "sunflower oil, cooking oil, oil",
+  paprika: "paprika", herbs: "mixed herbs", cumin: "cumin", soyadrink: "soya milk, soy milk", ricedrink: "rice milk", oatdrink: "oat milk",
+};
+const key = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, "").replace(/-/g, " ").replace(/\b(large|medium|small)\b/g, "").replace(/\s+/g, " ").trim();
+const KNOWN = new Map(Object.values(INGREDIENTS).map((i) => [key(i.name), i.id]));
+for (const [id, names] of Object.entries(SYNONYMS)) for (const n of names.split(",")) KNOWN.set(key(n), id);
+/** The id of one of our ingredients, if that's what this name is. */
+export const knownId = (name: string) => KNOWN.get(key(name));
+
+/** Grams in one of something. One of a weighed food that isn't listed counts as a whole pack. */
+const EACH: Record<string, number> = {
+  onion: 150, garlic: 4, carrot: 80, potato: 180, sweetpotato: 200, banana: 120, apple: 150, bread: 40, wraps: 60, eggs: 55, chicken: 100, fish: 130,
+  broccoli: 350, stock: 10, gfbread: 35, gfveganbread: 35, corntortillas: 40,
+};
+/** Grams in one ml, for spoons and cups. Solids not listed are about 0.6. */
+const DENSITY: Record<string, number> = {
+  oats: 0.4, gfoats: 0.4, rice: 0.8, lentils: 0.8, pb: 1.05, yogurt: 1, lfyogurt: 1, soyayogurt: 1, coconutyogurt: 1, tomatoes: 1, beans: 1,
+  cheese: 0.45, lfcheese: 0.45, dfcheese: 0.45, curry: 0.45, paprika: 0.45, cumin: 0.45, herbs: 0.2, garlic: 1,
+};
+
+/** What a line uses of one of our ingredients (in that one's unit), or of a custom one. */
+function use(line: Line): [id: string, qty: number] {
+  const { kind, size } = UNITS[line.unit];
+  const n = line.qty * size;
+  const id = knownId(line.name);
+  if (!id) return [customId(kind, line.name), n];
+  const { unit, pack } = INGREDIENTS[id];
+  if (line.unit === "tin" || line.unit === "pack") return [id, n * pack];
+  if (unit === "ml") return [id, kind === "item" ? n * pack : n];
+  const grams = kind === "item" ? n * (EACH[id] ?? pack) : kind === "ml" ? n * (DENSITY[id] ?? 0.6) : n;
+  return [id, unit === "g" ? grams : kind === "item" ? n : grams / (EACH[id] ?? 1)];
+}
+
+export const ownId = (id: number) => `own-${id}`;
+/** The planner's version of someone's own recipe: amounts for one person. */
+export function toRecipe(x: OwnRecipe): Recipe {
+  const uses: Recipe["uses"] = {};
+  const lines = x.ingredients.map((l) => {
+    const [id, q] = use(l);
+    uses[id] = (uses[id] ?? 0) + q / x.servings;
+    return { id, name: l.name, unit: l.unit, qty: l.qty / x.servings };
+  });
+  return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: true, portion: x.portion ?? undefined, lines };
+}
+
+const num = (n: number) => String(+n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0));
+/** "8 oz (227g)", "500g (1.1 lb)", "2 tbsp", "3": the amount as typed, with the other system after it. */
+export function showQty(qty: number, unit: Unit): string {
+  const { kind, size } = UNITS[unit];
+  const n = qty * size;
+  const word = unit === "l" ? "litre" : unit;
+  const plural = qty > 1 && ["litre", "pint", "cup", "slice", "clove", "tin", "pack"].includes(word) ? "s" : "";
+  const shown = unit === "item" ? num(qty) : `${num(qty)}${["g", "kg", "ml"].includes(unit) ? "" : " "}${word}${plural}`;
+  if (unit === "oz" || unit === "lb") return `${shown} (${num(Math.round(n))}g)`;
+  if (unit === "fl oz" || unit === "pint" || unit === "cup") return `${shown} (${num(Math.round(n))}ml)`;
+  if (kind === "g" && n >= 10) return `${shown} (${n < 450 ? `${+(n / 28.35).toFixed(1)} oz` : `${+(n / 453.6).toFixed(1)} lb`})`;
+  if ((unit === "ml" || unit === "l") && n >= 25) return `${shown} (${n < 568 ? `${+(n / 28.41).toFixed(1)} fl oz` : `${+(n / 568.3).toFixed(1)} pints`})`;
+  return shown;
+}
+
+/** "350g", "12 oz" or 350 (grams) as whole grams; null when empty, NaN when it isn't a weight. */
+export function parseWeight(v: unknown): number | null {
+  const s = plainFractions(String(v ?? ""));
+  if (!s) return null;
+  const m = /^([\d./\s]*\d)\s*([a-z.]*)$/i.exec(s);
+  const unit = m && (m[2] ? parseUnit(m[2]) : "g");
+  return m && unit && UNITS[unit].kind === "g" ? Math.round(parseQty(m[1]) * UNITS[unit].size) : NaN;
+}
+/** An optional whole number: null when empty, NaN when it isn't a number. */
+export const parseCount = (v: unknown) => (String(v ?? "").trim() ? parseQty(v) : null);

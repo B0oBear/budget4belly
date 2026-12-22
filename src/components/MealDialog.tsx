@@ -1,5 +1,8 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { amount, costPerPerson, INGREDIENTS, money, nutrition, recipesFor, type Menu, type Pricing, type Slot } from "../lib/food";
+import { amount, costPerPerson, customIn, ingredient, INGREDIENTS, money, nutrition, recipesFor, type Menu, type Pricing, type Slot, unpriced } from "../lib/food";
+import { showQty } from "../lib/recipes";
+import { list } from "./ui";
 import type { FoodNeeds } from "../lib/needs";
 import { LabelNote } from "./LabelNote";
 import { dayName } from "../lib/plan";
@@ -16,6 +19,9 @@ export function MealDialog(props: {
   const { people, pricing } = props;
   const recipe = props.recipeId ? props.menu.get(props.recipeId) : undefined;
   const n = recipe && nutrition([recipe]);
+  const names = (ids: string[]) => list(ids.map((i) => ingredient(i).name.toLowerCase()));
+  const custom = recipe ? customIn(recipe) : [];
+  const noPrice = unpriced(custom, pricing);
   const others = recipesFor(props.slot, props.menu).filter((x) => x.id !== props.recipeId)
     .map((x) => ({ x, cost: costPerPerson(x, pricing) })).sort((a, b) => a.cost - b.cost);
   return (
@@ -28,8 +34,16 @@ export function MealDialog(props: {
       {recipe && n && (
         <>
           <p className="muted">
-            {recipe.mins} min. About {money(costPerPerson(recipe, pricing), pricing.currency)}, {n.kcal} kcal, {n.protein}g protein and {n.portions} fruit and veg {n.portions === 1 ? "portion" : "portions"} per person.
+            {recipe.mins && `${recipe.mins} min. `}{recipe.portion && `${amount(recipe.portion, "g")} portion. `}About {money(costPerPerson(recipe, pricing), pricing.currency)}, {n.kcal} kcal, {n.protein}g protein and {n.portions} fruit and veg {n.portions === 1 ? "portion" : "portions"} per person.
           </p>
+          {custom.length > 0 && (
+            <p className="muted small">
+              The nutrition leaves out {names(custom)}{noPrice.length > 0 && <>, and the cost leaves out {names(noPrice)} until you <Link to="/recipes">add a price</Link></>}.
+            </p>
+          )}
+          {recipe.unchecked && (
+            <p className="note"><strong>We can't check this one fully.</strong> We don't know if {list(recipe.unchecked)} {recipe.unchecked.length === 1 ? "suits" : "suit"} your food needs, so check the label.</p>
+          )}
           {recipe.changes && (
             <div className="note">
               <strong>Changed for your food needs</strong>
@@ -39,7 +53,7 @@ export function MealDialog(props: {
           <LabelNote needs={props.needs} />
           <h3>Ingredients for {people}</h3>
           <ul className="plain">
-            {Object.entries(recipe.uses).map(([i, q]) => {
+            {recipe.lines ? recipe.lines.map((l, i) => <li key={i}>{showQty(l.qty * people, l.unit)} {l.name}</li>) : Object.entries(recipe.uses).map(([i, q]) => {
               const { unit, name } = INGREDIENTS[i];
               // "2 eggs" already says what it is; "150g" and "2 slices" don't
               const named = unit.length > 2 && name.toLowerCase().includes(unit);
@@ -47,20 +61,24 @@ export function MealDialog(props: {
             })}
           </ul>
           <h3>Method</h3>
-          <ol className="plain">{recipe.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+          <ol className="plain">{recipe.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <button className="secondary" disabled={props.busy} onClick={() => props.onPick(null)}>Take off the plan</button>
         </>
       )}
       <h3>{others.length === 0 ? `No other ${props.slot} recipes fit your food needs.` : recipe ? "Swap for" : "Cheapest first"}</h3>
       <ul className="picks">
-        {others.map(({ x, cost }) => (
+        {others.map(({ x, cost }) => {
+          const missing = unpriced(Object.keys(x.uses), pricing).length > 0;
+          const notes = [x.mins && `${x.mins} min`, x.own && "your recipe", x.unchecked && "check the label"].filter(Boolean).join(", ");
+          return (
           <li key={x.id}>
             <button className="pick" disabled={props.busy} onClick={() => props.onPick(x.id)}>
-              <span>{x.name}<small>{x.mins} min</small></span>
-              <span>{money(cost, pricing.currency)}</span>
+              <span>{x.name}<small>{notes}</small></span>
+              <span>{missing ? (cost ? `${money(cost, pricing.currency)} or more` : "No price yet") : money(cost, pricing.currency)}</span>
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </dialog>
   );

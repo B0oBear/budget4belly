@@ -3,7 +3,9 @@
   "routes": [
     "/*",
     "!/assets/*",
-    "!/favicon.svg"
+    "!/favicon.svg",
+    "!/meal-template.xlsx",
+    "!/meal-template.txt"
   ],
   "build": {
     "command": "vite build",

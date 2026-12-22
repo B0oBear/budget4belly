@@ -1,14 +1,15 @@
 // Planner server functions: food needs, settings, budget, savings, meals and shopping marks. All run as the signed-in user.
 import { createServerFn } from "@tanstack/react-start";
-import { and, desc, eq, gte, lte, notInArray, sum } from "drizzle-orm";
+import { and, desc, eq, gte, lte, sql, sum } from "drizzle-orm";
 import type { WeekBudgets } from "../lib/budget";
 import { budgetFor } from "../lib/budget";
-import { CURRENCIES, INGREDIENTS, SLOTS, type Currency, type Slot } from "../lib/food";
+import { CURRENCIES, isIngredient, SLOTS, type Currency, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, pickMeals, today, weekFromKey, weekKey, weekOf, type Meal } from "../lib/plan";
+import { checkRecipe, LIMITS, ownId, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { authed } from "./auth";
 import { orm } from "./db.server";
-import { bills, expenses, foodNeeds, marks, meals, prices, savings, settings, todos, weekBudgets } from "./schema";
+import { bills, expenses, foodNeeds, marks, meals, prices, recipes, savings, settings, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
 export type Settings = {
@@ -52,6 +53,22 @@ const readNeeds = async (userId: number) => {
   const { userId: _, ...needs } = row;
   return needs as FoodNeeds;
 };
+const readOwn = (userId: number): Promise<OwnRecipe[]> =>
+  orm.select({
+    id: recipes.id, name: recipes.name, slot: recipes.slot, servings: recipes.servings, portion: recipes.portion, mins: recipes.mins,
+    ingredients: recipes.ingredients, steps: recipes.steps,
+  }).from(recipes).where(eq(recipes.userId, userId)).orderBy(recipes.name);
+/** Takes planned meals that aren't on the menu, or are now for another time of day, off the plan from this week on. */
+const pruneMeals = async (userId: number) => {
+  const [needs, own, start] = await Promise.all([readNeeds(userId), readOwn(userId), readWeekStart(userId)]);
+  if (!needs) return;
+  // one JSON parameter, because a long recipe list would run past SQLite's limit on them
+  const ok = JSON.stringify([...menuFor(needs, own).values()].map((x) => `${x.slot} ${x.id}`));
+  await orm.delete(meals).where(and(
+    eq(meals.userId, userId), gte(meals.date, weekOf(today(), start)),
+    sql`${meals.slot} || ' ' || ${meals.recipeId} not in (select value from json_each(${ok}))`,
+  ));
+};
 const readBudgets = async (userId: number, start: number): Promise<WeekBudgets> =>
   Object.fromEntries((await orm.select().from(weekBudgets).where(eq(weekBudgets.userId, userId))).map((b) => [weekFromKey(b.week, start), { min: b.min, max: b.max }]));
 const readMeals = async (userId: number, wk: string) =>
@@ -78,8 +95,9 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: expenses.id, date: expenses.date, category: expenses.category, note: expenses.note, amount: expenses.amount })
         .from(expenses).where(and(eq(expenses.userId, me), gte(expenses.date, from), lte(expenses.date, to)))
         .orderBy(desc(expenses.date), desc(expenses.id));
-    const [needs, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, extras] = await Promise.all([
+    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, extras] = await Promise.all([
       readNeeds(me),
+      readOwn(me),
       readBudgets(me, start),
       orm.select({ id: bills.id, name: bills.name, amount: bills.amount }).from(bills).where(eq(bills.userId, me)).orderBy(desc(bills.amount)),
       spent(`${data.month}-01`, `${data.month}-31`),
@@ -94,7 +112,7 @@ export const getPlanner = createServerFn({ method: "GET" })
     ]);
     const banked = await orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, weekKey(week)))).get();
     return {
-      week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, budgets, settings: set as Settings | null, bills: billRows, expenses: monthSpend,
+      week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as Settings | null, bills: billRows, expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved: Number(saved?.total ?? 0), weekBanked: !!banked,
       meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, extras,
@@ -119,11 +137,65 @@ export const saveFood = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
-    const ok = [...menuFor(data).keys()];
-    const ahead = and(eq(meals.userId, me), gte(meals.date, weekOf(today(), await readWeekStart(me))));
+    await orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data });
+    await pruneMeals(me);
+  });
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Adds one of the user's own recipes, or changes it when `id` is set. */
+export const saveRecipe = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ id: rec(d).id == null ? null : rowId(d).id, recipe: checkRecipe(rec(d).recipe) }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const { id, recipe } = data;
+    const own = await readOwn(me);
+    if (own.some((x) => x.id !== id && sameName(x.name, recipe.name))) throw new Error(`You already have a recipe called ${recipe.name}`);
+    if (id === null) {
+      if (own.length >= LIMITS.recipes) throw new Error(`You can keep up to ${LIMITS.recipes} recipes. Delete one to make room`);
+      await orm.insert(recipes).values({ ...recipe, userId: me });
+    } else {
+      await orm.update(recipes).set(recipe).where(and(eq(recipes.id, id), eq(recipes.userId, me)));
+      await pruneMeals(me);
+    }
+  });
+
+/** Saves a file's worth of recipes, all or none. One with the name of a recipe they already have replaces it. */
+export const importRecipes = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown): RecipeInput[] => {
+    const list = rec(d).recipes;
+    if (!Array.isArray(list) || !list.length || list.length > LIMITS.recipes) throw new Error(`Import between 1 and ${LIMITS.recipes} meals at a time`);
+    const checked = list.map(checkRecipe);
+    if (new Set(checked.map((x) => x.name.toLowerCase())).size < checked.length) throw new Error("Two meals in the file have the same name");
+    return checked;
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const own = await readOwn(me);
+    const writes = data.map((recipe) => {
+      const old = own.find((x) => sameName(x.name, recipe.name));
+      return { old, write: old
+        ? orm.update(recipes).set(recipe).where(and(eq(recipes.id, old.id), eq(recipes.userId, me)))
+        : orm.insert(recipes).values({ ...recipe, userId: me }) };
+    });
+    if (own.length + writes.filter((w) => !w.old).length > LIMITS.recipes) {
+      throw new Error(`You can keep up to ${LIMITS.recipes} recipes, and you have ${own.length}. Delete some or import fewer`);
+    }
+    const [first, ...rest] = writes.map((w) => w.write);
+    await orm.batch([first, ...rest]);
+    await pruneMeals(me);
+  });
+
+/** Deletes a recipe and takes it off every plan. */
+export const deleteRecipe = createServerFn({ method: "POST" })
+  .middleware([authed]).validator(rowId)
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
     await orm.batch([
-      orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data }),
-      orm.delete(meals).where(ok.length ? and(ahead, notInArray(meals.recipeId, ok)) : ahead),
+      orm.delete(recipes).where(and(eq(recipes.id, data.id), eq(recipes.userId, me))),
+      orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.recipeId, ownId(data.id)))),
     ]);
   });
 
@@ -219,14 +291,14 @@ export const planWeek = createServerFn({ method: "POST" })
   .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
-    const [set, needs] = await Promise.all([readSettings(me), readNeeds(me)]);
+    const [set, needs, own] = await Promise.all([readSettings(me), readNeeds(me), readOwn(me)]);
     if (!set || !needs) throw new Error("Finish your setup first");
     const week = weekOf(data.day, set.weekStart);
     const [budgets, current, markRows, priceMap] = await Promise.all([
       readBudgets(me, set.weekStart), readMeals(me, week), readMarks(me, week), readPrices(me),
     ]);
     const picked = pickMeals({
-      week, keep: data.replace ? [] : current, menu: menuFor(needs), people: set.people, budget: budgetFor({ settings: set, budgets }, week),
+      week, keep: data.replace ? [] : current, menu: menuFor(needs, own), people: set.people, budget: budgetFor({ settings: set, budgets }, week),
       pricing: { currency: set.currency, prices: priceMap },
       have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
     });
@@ -252,15 +324,15 @@ export const setMeal = createServerFn({ method: "POST" })
     if (recipeId === null) {
       await orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, at.date), eq(meals.slot, at.slot)));
     } else {
-      const needs = await readNeeds(me);
-      if (!needs || menuFor(needs).get(recipeId)?.slot !== at.slot) throw new Error("That recipe doesn't fit your food needs");
+      const [needs, own] = await Promise.all([readNeeds(me), readOwn(me)]);
+      if (!needs || menuFor(needs, own).get(recipeId)?.slot !== at.slot) throw new Error("That recipe doesn't fit your food needs");
       await orm.insert(meals).values({ ...at, recipeId, userId: me })
         .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId } });
     }
   });
 
 const item = (v: unknown) => {
-  if (typeof v !== "string" || !Object.hasOwn(INGREDIENTS, v)) throw new Error("Unknown item");
+  if (typeof v !== "string" || !isIngredient(v)) throw new Error("Unknown item");
   return v;
 };
 export const markItem = createServerFn({ method: "POST" })

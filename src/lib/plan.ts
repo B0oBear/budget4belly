@@ -41,6 +41,10 @@ const show = (date: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 export const dayName = (date: string) => show(date, { weekday: "long" });
 export const shortDate = (date: string) => show(date, { day: "numeric", month: "short" });
+/** "Thu 24 Dec" */
+export const dayDate = (date: string) => show(date, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+/** "24 Dec 2026" */
+export const fullDate = (date: string) => show(date, { day: "numeric", month: "short", year: "numeric" });
 export const monthOnly = (month: string) => show(`${month}-01`, { month: "long" });
 export const monthName = (month: string) => show(`${month}-01`, { month: "long", year: "numeric" });
 

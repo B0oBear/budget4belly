@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { BudgetDialog } from "../../components/BudgetFields";
+import { RegularCosts } from "../../components/RegularCosts";
 import { SpendForm } from "../../components/SpendForm";
 import { ErrorLine, Meter, toMinor, useRun } from "../../components/ui";
 import { budgetFor, budgetInMonth, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
 import { addDays, addMonths, monthName, monthOnly, shortDate, weekMonths, weeksIn } from "../../lib/plan";
-import { addBill, addSaving, deleteBill, deleteExpense, deleteSaving, getMonthFood } from "../../server/planner";
+import { addSaving, deleteExpense, deleteSaving, getMonthFood } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/budget")({
   validateSearch: (s: Record<string, unknown>): { month?: string } => (typeof s.month === "string" ? { month: s.month } : {}),
@@ -33,12 +34,6 @@ function Budget() {
   const toGo = s.goalTarget - d.saved;
   const months = s.monthlySaving > 0 ? Math.ceil(toGo / s.monthlySaving) : 0;
 
-  async function onBill(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const f = new FormData(form);
-    if (await run(() => addBill({ data: { name: f.get("name"), amount: toMinor(f.get("amount")) } }))) form.reset();
-  }
   async function onSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -63,12 +58,12 @@ function Budget() {
             <h2>Monthly plan</h2>
             <dl className="sum">
               <div><dt>Income</dt><dd>{fmt(s.monthlyIncome)}</dd></div>
-              <div><dt>Bills</dt><dd>−{fmt(p.bills)}</dd></div>
+              <div><dt>Regular costs</dt><dd>−{fmt(p.bills)}</dd></div>
               <div><dt>Food</dt><dd>−{fmt(p.food)}</dd></div>
               <div><dt>Saving</dt><dd>−{fmt(s.monthlySaving)}</dd></div>
               <div className="total"><dt>Everything else</dt><dd>{p.other < 0 ? `−${fmt(-p.other)}` : fmt(p.other)}</dd></div>
             </dl>
-            {!s.monthlyIncome ? <p className="muted">Add your income to see what's left for everything else.</p> : p.other < 0 && <p className="error">Your plan is {fmt(-p.other)} more than you earn. Lower the food or saving amount, or check your bills.</p>}
+            {!s.monthlyIncome ? <p className="muted">Add your income to see what's left for everything else.</p> : p.other < 0 && <p className="error">Your plan is {fmt(-p.other)} more than you earn. Lower the food or saving amount, or check your regular costs.</p>}
             <p><Link to="/setup">Change these amounts</Link></p>
           </section>
           <section className="card">
@@ -115,22 +110,7 @@ function Budget() {
               <BudgetDialog key={budgetWeek} week={budgetWeek} value={budgetFor(d, budgetWeek)} own={!!d.budgets[budgetWeek]} period={s.foodPeriod} onClose={() => setBudgetWeek(null)} />
             )}
           </section>
-          <section className="card">
-            <h2>Bills each month</h2>
-            <ul className="lines">
-              {d.bills.map((b) => (
-                <li key={b.id}>
-                  <span>{b.name}</span><span>{fmt(b.amount)}</span>
-                  <button className="link quiet" onClick={() => run(() => deleteBill({ data: { id: b.id } }))} aria-label={`Remove ${b.name}`}>Remove</button>
-                </li>
-              ))}
-            </ul>
-            <form className="row" onSubmit={onBill}>
-              <input name="name" required maxLength={60} placeholder="Rent" aria-label="Bill name" />
-              <input name="amount" required inputMode="decimal" placeholder="600" aria-label="Monthly amount" className="short" />
-              <button className="secondary" disabled={busy}>Add bill</button>
-            </form>
-          </section>
+          <RegularCosts bills={d.bills} month={d.month} today={d.today} currency={s.currency} />
           <section className="card">
             <h2>{goalLabel(s)}</h2>
             <p className="figure"><strong>{fmt(d.saved)}</strong> of {fmt(s.goalTarget)}</p>
@@ -172,7 +152,7 @@ function Budget() {
                 </li>
               ))}
             </ul>
-            {d.expenses.length === 0 && <p className="muted">Nothing logged for this month. Bills are already counted, so leave those out.</p>}
+            {d.expenses.length === 0 && <p className="muted">Nothing logged for this month. Regular costs are already counted, so leave those out.</p>}
           </section>
         </div>
       </div>

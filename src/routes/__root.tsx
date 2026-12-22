@@ -93,6 +93,7 @@ function Layout() {
           <div className="row">
             <Link to="/food">Food needs</Link>
             <Link to="/setup">Settings</Link>
+            {user.owner && <Link to="/prices">Prices</Link>}
             <button
               className="link"
               onClick={async () => {

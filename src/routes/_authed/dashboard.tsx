@@ -22,7 +22,7 @@ function Dashboard() {
   const menu = menuFor(d.needs, d.own);
   const budget = budgetFor(d, d.week);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
-  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices }), have);
+  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices, base: d.base }), have);
   const shopped = d.weekGroceries > 0;
   const food = shopped ? d.weekGroceries : planned;
   const toGo = s.goalTarget - d.saved;

@@ -19,7 +19,7 @@ function Recipes() {
   const d = Route.useLoaderData();
   const { run, busy, error } = useRun();
   const [view, setView] = useState<"list" | "add" | "import" | OwnRecipe>("list");
-  const pricing = { currency: d.settings.currency, prices: d.prices };
+  const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base };
   const show = (v: typeof view) => {
     setView(v);
     window.scrollTo(0, 0);

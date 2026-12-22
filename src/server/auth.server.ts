@@ -1,14 +1,15 @@
 // Email + password auth. Users live in `db` (the `users` table, through Drizzle); sessions and rate-limit counters in `kv` (both from "cresslet").
 // A session is a random token in an HttpOnly cookie; kv stores only its SHA-256, so a copy of the database holds no
 // live sessions. Passwords: PBKDF2-SHA256 via Web Crypto (100k iterations is the most workerd allows).
-import { kv } from "cresslet";
+import { kv, secrets } from "cresslet";
 import { eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
 import { orm } from "./db.server";
 import { users } from "./schema";
 
-export type User = { id: number; email: string; name: string };
+/** `owner`: runs the app, and may change the shared prices. */
+export type User = { id: number; email: string; name: string; owner: boolean };
 
 const COOKIE = "sid";
 const SESSION_DAYS = 30;
@@ -69,7 +70,10 @@ export async function currentUser(): Promise<User | null> {
   if (!session) return null;
   const user = await orm.select({ id: users.id, email: users.email, name: users.name }).from(users)
     .where(eq(users.id, session.userId)).get();
-  return user ?? null;
+  if (!user) return null;
+  // sign-up doesn't check that people own their email: only set OWNER_EMAIL once the owner's account exists
+  const owner = secrets.optional("OWNER_EMAIL")?.trim().toLowerCase();
+  return { ...user, owner: !!owner && user.email === owner };
 }
 
 /** An error whose message is safe to show the user. */

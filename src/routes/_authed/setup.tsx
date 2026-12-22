@@ -3,7 +3,11 @@ import type { FormEvent } from "react";
 import { BudgetFields, readRange } from "../../components/BudgetFields";
 import { ErrorLine, fromMinor, toMinor, useRun } from "../../components/ui";
 import { CURRENCIES, type Currency } from "../../lib/food";
+import { dayName, MONDAY, weekDays } from "../../lib/plan";
 import { getPlanner, saveSettings } from "../../server/planner";
+
+/** The days of the week, Monday first, as [weekStart value, name]. 2024-01-01 was a Monday. */
+const DAYS = weekDays("2024-01-01").map((d, i) => [(i + 1) % 7, dayName(d)] as const);
 
 export const Route = createFileRoute("/_authed/setup")({
   loader: () => getPlanner({ data: {} }),
@@ -25,6 +29,7 @@ function Setup() {
         data: {
           currency: f.get("currency"), people: Number(f.get("people")), weeklyFood: food.max, weeklyFoodMin: food.min,
           monthlyIncome: m("monthlyIncome"), monthlySaving: m("monthlySaving"), goalName: f.get("goalName"), goalTarget: m("goalTarget"),
+          weekStart: Number(f.get("weekStart")),
         },
       });
     });
@@ -45,6 +50,13 @@ function Setup() {
           <legend>Usual weekly food budget</legend>
           <p className="muted">For everyone you're feeding. You can set a different budget for any week later.</p>
           <BudgetFields value={s ? { min: s.weeklyFoodMin, max: s.weeklyFood } : undefined} />
+          <label>
+            Week starts on
+            <select name="weekStart" defaultValue={s?.weekStart ?? MONDAY}>
+              {DAYS.map(([n, name]) => <option key={n} value={n}>{name}</option>)}
+            </select>
+            <small>Your meal plan, shopping list and weekly budget all run from this day.</small>
+          </label>
           <label>
             People to feed
             <input name="people" type="number" min={1} max={12} required defaultValue={s?.people ?? 1} />

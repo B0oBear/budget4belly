@@ -105,12 +105,22 @@ export const marks = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
 );
 
-/** The user's own pack prices, over the estimates in lib/food.ts. */
+/** The user's own pack prices, over basePrices and the estimates in lib/food.ts. */
 export const prices = sqliteTable(
   "prices",
   { userId: owner(), item: text().notNull(), price: integer().notNull() },
   (t) => [primaryKey({ columns: [t.userId, t.item] })],
 );
+
+/** Pack prices everyone sees, in pence, over the estimates in lib/food.ts. The owner sets them (basePrices.ts). */
+export const basePrices = sqliteTable("base_prices", {
+  item: text().primaryKey(),
+  price: integer().notNull(),
+  /** An ONS average, or typed in by the owner. */
+  source: text().$type<"ons" | "manual">().notNull(),
+  /** The first of the month for an average, or the day it was typed in. */
+  pricedOn: text("priced_on").notNull(),
+});
 
 /** Extra shopping list items that no recipe needs (washing-up liquid and so on). */
 export const todos = sqliteTable(

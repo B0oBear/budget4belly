@@ -1,6 +1,8 @@
 // Ingredients, recipes and the sums on them. Shared by server functions and pages, so no server imports here.
-// Prices are rough UK supermarket own-brand estimates in pence; users overwrite them on the shopping list.
+// Prices are rough UK supermarket own-brand estimates in pence. The shared list (server/basePrices.ts) overrides them, and
+// users override both on the shopping list.
 
+import type { BasePrice } from "./averages";
 import type { Unit } from "./recipes";
 
 export type Slot = "breakfast" | "lunch" | "dinner";
@@ -213,9 +215,10 @@ export const RECIPES: Recipe[] = [
 ];
 export const recipesFor = (slot: Slot, menu: Menu) => [...menu.values()].filter((x) => x.slot === slot);
 
-export type Pricing = { currency: Currency; prices: Record<string, number> };
+/** `prices` are the user's own, in their currency; `base` is the shared list, in pence, over the estimates above. */
+export type Pricing = { currency: Currency; prices: Record<string, number>; base: Record<string, BasePrice> };
 export const packPrice = (id: string, p: Pricing) =>
-  p.prices[id] ?? Math.round(ingredient(id).price * CURRENCIES[p.currency].rate);
+  p.prices[id] ?? Math.round((p.base[id]?.price ?? ingredient(id).price) * CURRENCIES[p.currency].rate);
 /** Custom ingredients with no price yet. Sums count them as nothing, so say so wherever a sum is shown. */
 export const unpriced = (ids: string[], p: Pricing) => ids.filter((id) => isCustom(id) && p.prices[id] === undefined);
 /** The recipes a plan may pick by itself: not ones with a cost or contents we don't know. */

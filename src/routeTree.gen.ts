@@ -17,6 +17,7 @@ import { Route as AuthedBudgetRouteImport } from './routes/_authed/budget'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedFoodRouteImport } from './routes/_authed/food'
 import { Route as AuthedMealsRouteImport } from './routes/_authed/meals'
+import { Route as AuthedPricesRouteImport } from './routes/_authed/prices'
 import { Route as AuthedRecipesRouteImport } from './routes/_authed/recipes'
 import { Route as AuthedSetupRouteImport } from './routes/_authed/setup'
 import { Route as AuthedShoppingRouteImport } from './routes/_authed/shopping'
@@ -61,6 +62,11 @@ const AuthedMealsRoute = AuthedMealsRouteImport.update({
   path: '/meals',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedPricesRoute = AuthedPricesRouteImport.update({
+  id: '/prices',
+  path: '/prices',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedRecipesRoute = AuthedRecipesRouteImport.update({
   id: '/recipes',
   path: '/recipes',
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/food': typeof AuthedFoodRoute
   '/meals': typeof AuthedMealsRoute
+  '/prices': typeof AuthedPricesRoute
   '/recipes': typeof AuthedRecipesRoute
   '/setup': typeof AuthedSetupRoute
   '/shopping': typeof AuthedShoppingRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/food': typeof AuthedFoodRoute
   '/meals': typeof AuthedMealsRoute
+  '/prices': typeof AuthedPricesRoute
   '/recipes': typeof AuthedRecipesRoute
   '/setup': typeof AuthedSetupRoute
   '/shopping': typeof AuthedShoppingRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/food': typeof AuthedFoodRoute
   '/_authed/meals': typeof AuthedMealsRoute
+  '/_authed/prices': typeof AuthedPricesRoute
   '/_authed/recipes': typeof AuthedRecipesRoute
   '/_authed/setup': typeof AuthedSetupRoute
   '/_authed/shopping': typeof AuthedShoppingRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/food'
     | '/meals'
+    | '/prices'
     | '/recipes'
     | '/setup'
     | '/shopping'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/food'
     | '/meals'
+    | '/prices'
     | '/recipes'
     | '/setup'
     | '/shopping'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/_authed/food'
     | '/_authed/meals'
+    | '/_authed/prices'
     | '/_authed/recipes'
     | '/_authed/setup'
     | '/_authed/shopping'
@@ -232,6 +244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedMealsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/prices': {
+      id: '/_authed/prices'
+      path: '/prices'
+      fullPath: '/prices'
+      preLoaderRoute: typeof AuthedPricesRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/recipes': {
       id: '/_authed/recipes'
       path: '/recipes'
@@ -268,6 +287,7 @@ interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedFoodRoute: typeof AuthedFoodRoute
   AuthedMealsRoute: typeof AuthedMealsRoute
+  AuthedPricesRoute: typeof AuthedPricesRoute
   AuthedRecipesRoute: typeof AuthedRecipesRoute
   AuthedSetupRoute: typeof AuthedSetupRoute
   AuthedShoppingRoute: typeof AuthedShoppingRoute
@@ -278,6 +298,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedFoodRoute: AuthedFoodRoute,
   AuthedMealsRoute: AuthedMealsRoute,
+  AuthedPricesRoute: AuthedPricesRoute,
   AuthedRecipesRoute: AuthedRecipesRoute,
   AuthedSetupRoute: AuthedSetupRoute,
   AuthedShoppingRoute: AuthedShoppingRoute,

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { BudgetDialog } from "../../components/BudgetFields";
 import { MealDialog } from "../../components/MealDialog";
 import { ErrorLine, Meter, useRun } from "../../components/ui";
+import { PriceCredit } from "../../components/PriceCredit";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { costPerPerson, money, nutrition, planPool, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
 import { budgetFor, showRange } from "../../lib/budget";
@@ -27,7 +28,7 @@ function Meals() {
   const [budgeting, setBudgeting] = useState(false);
   const menu = useMemo(() => menuFor(d.needs, d.own), [d.needs, d.own]);
   const budget = budgetFor(d, week);
-  const pricing = { currency: s.currency, prices: d.prices };
+  const pricing = { currency: s.currency, prices: d.prices, base: d.base };
   const fmt = (n: number) => money(n, s.currency);
   const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
@@ -99,6 +100,7 @@ function Meals() {
         })}
       </div>
       <p className="muted small">Nutrition is a rough estimate per person for these three meals. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted. Most adults need around 2,000 to 2,500 kcal a day, so have bigger portions, snacks and drinks on top.</p>
+      <PriceCredit base={d.base} />
 
       {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} onClose={() => setBudgeting(false)} />}
       {open && (

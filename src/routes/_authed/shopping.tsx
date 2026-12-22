@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { LabelNote } from "../../components/LabelNote";
+import { PriceCredit } from "../../components/PriceCredit";
 import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
+import { priceNote } from "../../lib/averages";
 import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
@@ -24,7 +26,7 @@ function Shopping() {
   const { run, busy, error } = useRun();
   const [editing, setEditing] = useState<string | null>(null);
   const fmt = (n: number) => money(n, s.currency);
-  const pricing = { currency: s.currency, prices: d.prices };
+  const pricing = { currency: s.currency, prices: d.prices, base: d.base };
   const items = shoppingList(menuFor(d.needs, d.own), d.meals.map((m) => m.recipeId), s.people, pricing);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const total = shopTotal(items, have);
@@ -52,12 +54,14 @@ function Shopping() {
   const line = (i: ShopItem) => {
     const { id, name, pack, unit } = i.ing;
     const custom = isCustom(id);
+    // abroad, a UK price is only a starting point
+    const note = d.prices[id] !== undefined ? "your price" : priceNote(s.currency === "GBP" ? d.base[id] : undefined);
     const per = custom ? (unit ? `${pack}${unit}` : "one") : "one pack";
     return (
       <li key={id} className={d.marks[id] === "bought" ? "done" : ""}>
         <label>
           <input type="checkbox" checked={d.marks[id] === "bought"} onChange={(e) => mark(id, e.target.checked ? "bought" : null)} />
-          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}, uses ${amount(i.need, unit)}`}</small></span>
+          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}, uses ${amount(i.need, unit)}. Price: ${note}`}</small></span>
         </label>
         {editing === id ? (
           <form
@@ -68,7 +72,7 @@ function Shopping() {
               if (await run(() => setPrice({ data: { item: id, price: v ? toMinor(v) : null } }))) setEditing(null);
             }}
           >
-            <input name="price" inputMode="decimal" autoFocus defaultValue={noPrice.includes(id) ? "" : fromMinor(i.each)} aria-label={`Price of ${per} of ${name}. Leave empty to ${custom ? "clear it" : "use the estimate"}.`} />
+            <input name="price" inputMode="decimal" autoFocus defaultValue={noPrice.includes(id) ? "" : fromMinor(i.each)} aria-label={`Price of ${per} of ${name}. Leave empty to ${custom ? "clear it" : "go back to ours"}.`} />
             {custom && <small>{unit ? `per ${per}` : "each"}</small>}
             <button className="small" disabled={busy}>Save</button>
           </form>
@@ -125,6 +129,7 @@ function Shopping() {
           )}
         </>
       )}
+      {items.length > 0 && <PriceCredit base={d.base} />}
       <section>
         <h2>Anything else</h2>
         <ul className="lines">

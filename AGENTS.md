@@ -16,6 +16,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `db.server.ts` — `orm` (Drizzle on `db`) for queries, and `migrate()`, which `src/start.ts` runs before every
     request: the tables exist from the app's first request, so queries don't call `migrate()` themselves.
   - `todos.ts` — example CRUD server functions scoped to the user.
+  - `basePrices.ts` — the shared price list, changed only by the owner on `/prices` (the account whose email is the
+    `OWNER_EMAIL` secret; set it after that account exists). ONS averages are fetched on request, reviewed, then saved.
+- `src/lib/averages.ts` — which ONS product matches each ingredient, and pack conversions. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it
   by themselves until it's priced, nor when the household has food needs.

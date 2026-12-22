@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `weekly_food_min` integer DEFAULT 0 NOT NULL;

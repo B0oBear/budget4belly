@@ -1,0 +1,163 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { LabelNote } from "../../components/LabelNote";
+import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
+import { WeekNav, weekSearch } from "../../components/WeekNav";
+import { AISLES, amount, money, shoppingList, shopTotal, type ShopItem } from "../../lib/food";
+import { budgetFor, showRange } from "../../lib/budget";
+import { loadPlanner } from "../../lib/load";
+import { menuFor } from "../../lib/needs";
+import { weekOf } from "../../lib/plan";
+import { addExpense, addSaving, markItem, setPrice } from "../../server/planner";
+import { addTodo, deleteTodo, toggleTodo } from "../../server/todos";
+
+export const Route = createFileRoute("/_authed/shopping")({
+  validateSearch: weekSearch,
+  loaderDeps: ({ search }) => ({ week: search.week }),
+  loader: ({ deps }) => loadPlanner(deps),
+  head: () => ({ meta: [{ title: "Shopping | Budget for Your Belly" }] }),
+  component: Shopping,
+});
+
+function Shopping() {
+  const d = Route.useLoaderData();
+  const { settings: s, week } = d;
+  const { run, busy, error } = useRun();
+  const [editing, setEditing] = useState<string | null>(null);
+  const fmt = (n: number) => money(n, s.currency);
+  const items = shoppingList(menuFor(d.needs), d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices });
+  const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
+  const total = shopTotal(items, have);
+  const toBuy = items.filter((i) => !have.has(i.ing.id));
+  const bought = toBuy.filter((i) => d.marks[i.ing.id] === "bought");
+  const budget = budgetFor(d, week);
+  const left = budget.max - d.weekGroceries;
+  const mark = (item: string, state: "bought" | "have" | null) => run(() => markItem({ data: { week, item, state } }));
+
+  async function onLog(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const value = new FormData(e.currentTarget).get("amount");
+    // a shop for another week still belongs to that week's budget
+    const date = weekOf(d.today) === week ? d.today : week;
+    await run(() => addExpense({ data: { date, category: "Groceries", note: "Weekly shop", amount: toMinor(value) } }));
+  }
+  async function onExtra(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const title = new FormData(form).get("title");
+    if (await run(() => addTodo({ data: { title } }))) form.reset();
+  }
+
+  const line = (i: ShopItem) => {
+    const { id, name, pack, unit } = i.ing;
+    return (
+      <li key={id} className={d.marks[id] === "bought" ? "done" : ""}>
+        <label>
+          <input type="checkbox" checked={d.marks[id] === "bought"} onChange={(e) => mark(id, e.target.checked ? "bought" : null)} />
+          <span>{name}<small>{i.packs} × {amount(pack, unit)}, uses {amount(i.need, unit)}</small></span>
+        </label>
+        {editing === id ? (
+          <form
+            className="row price"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const v = String(new FormData(e.currentTarget).get("price") ?? "").trim();
+              if (await run(() => setPrice({ data: { item: id, price: v ? toMinor(v) : null } }))) setEditing(null);
+            }}
+          >
+            <input name="price" inputMode="decimal" autoFocus defaultValue={fromMinor(i.each)} aria-label={`Price of one pack of ${name}. Leave empty to use the estimate.`} />
+            <button className="small" disabled={busy}>Save</button>
+          </form>
+        ) : (
+          <button className="link" onClick={() => setEditing(id)} aria-label={`${name} ${fmt(i.cost)}. Change the pack price`}>{fmt(i.cost)}</button>
+        )}
+        <button className="link quiet" onClick={() => mark(id, "have")} aria-label={`I already have ${name}`}>Have it</button>
+      </li>
+    );
+  };
+
+  return (
+    <main className="page medium">
+      <div className="split">
+        <h1>Shopping</h1>
+        <WeekNav week={week} today={d.today} to="/shopping" />
+      </div>
+      <ErrorLine error={error} />
+      {items.length === 0 ? (
+        <section className="card">
+          <p>There are no meals planned for this week, so there's nothing to buy.</p>
+          <p><Link to="/meals" search={{ week }} className="button">Plan the meals</Link></p>
+        </section>
+      ) : (
+        <>
+          <section className="card">
+            <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget</p>
+            <Meter value={total} max={budget.max} from={budget.min} label="Shopping list against food budget" />
+            <p className="muted">{bought.length} of {toBuy.length} in the trolley. Tap a price to change it to what your shop charges.</p>
+          </section>
+          <LabelNote needs={d.needs} />
+          {AISLES.map((aisle) => {
+            const here = toBuy.filter((i) => i.ing.aisle === aisle);
+            return here.length > 0 && (
+              <section key={aisle}>
+                <h2>{aisle}</h2>
+                <ul className="lines">{here.map(line)}</ul>
+              </section>
+            );
+          })}
+          {have.size > 0 && (
+            <section>
+              <h2>Already at home</h2>
+              <ul className="lines">
+                {items.filter((i) => have.has(i.ing.id)).map((i) => (
+                  <li key={i.ing.id}>
+                    <span>{i.ing.name}<small>uses {amount(i.need, i.ing.unit)}</small></span>
+                    <button className="link" onClick={() => mark(i.ing.id, null)}>Need to buy</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      <section>
+        <h2>Anything else</h2>
+        <ul className="lines">
+          {d.extras.map((t) => (
+            <li key={t.id} className={t.done ? "done" : ""}>
+              <label>
+                <input type="checkbox" checked={t.done} onChange={() => run(() => toggleTodo({ data: { id: t.id } }))} />
+                <span>{t.title}</span>
+              </label>
+              <button className="link quiet" onClick={() => run(() => deleteTodo({ data: { id: t.id } }))} aria-label={`Remove ${t.title}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+        <form className="row" onSubmit={onExtra}>
+          <input name="title" required maxLength={100} aria-label="Extra item" placeholder="Washing-up liquid" />
+          <button className="secondary" disabled={busy}>Add item</button>
+        </form>
+      </section>
+      <section className="card">
+        <h2>After the shop</h2>
+        {d.weekGroceries > 0 && (
+          <p>
+            You've spent {fmt(d.weekGroceries)} on groceries this week, {left >= 0 ? `${fmt(left)} under` : `${fmt(-left)} over`} budget.
+          </p>
+        )}
+        {d.weekGroceries > 0 && left > 0 && (d.weekBanked ? (
+          <p className="muted">You've already moved this week's leftover to {s.goalName}.</p>
+        ) : (
+          <p><button disabled={busy} onClick={() => run(() => addSaving({ data: { amount: left, week } }))}>Move {fmt(left)} to {s.goalName}</button></p>
+        ))}
+        <form className="row" onSubmit={onLog}>
+          <label className="grow">
+            {d.weekGroceries > 0 ? "Add another receipt" : "What did the shop cost?"}
+            <input name="amount" inputMode="decimal" required placeholder={fromMinor(total)} />
+          </label>
+          <button className={d.weekGroceries > 0 ? "secondary" : ""} disabled={busy}>Log the shop</button>
+        </form>
+      </section>
+    </main>
+  );
+}

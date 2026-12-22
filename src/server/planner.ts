@@ -1,0 +1,280 @@
+// Planner server functions: food needs, settings, budget, savings, meals and shopping marks. All run as the signed-in user.
+import { createServerFn } from "@tanstack/react-start";
+import { and, desc, eq, gte, lte, notInArray, sum } from "drizzle-orm";
+import type { WeekBudgets } from "../lib/budget";
+import { budgetFor } from "../lib/budget";
+import { CURRENCIES, INGREDIENTS, SLOTS, type Currency, type Slot } from "../lib/food";
+import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
+import { addDays, isDate, isMonth, pickMeals, today, weekOf, type Meal } from "../lib/plan";
+import { authed } from "./auth";
+import { orm } from "./db.server";
+import { bills, expenses, foodNeeds, marks, meals, prices, savings, settings, todos, weekBudgets } from "./schema";
+
+export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
+export type Settings = {
+  currency: Currency; people: number; weeklyFood: number; weeklyFoodMin: number;
+  monthlyIncome: number; monthlySaving: number; goalName: string; goalTarget: number;
+};
+
+const rec = (d: unknown) => (d && typeof d === "object" ? (d as Record<string, unknown>) : {});
+const int = (v: unknown, name: string, min: number, max = 100_000_000) => {
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min || v > max) throw new Error(`Check the ${name}`);
+  return v;
+};
+const text = (v: unknown, name: string, max: number, optional = false) => {
+  const s = typeof v === "string" ? v.trim() : "";
+  if ((!s && !optional) || s.length > max) throw new Error(`Check the ${name}`);
+  return s;
+};
+const oneOf = <T extends string>(v: unknown, list: readonly T[], name: string) => {
+  if (!list.includes(v as T)) throw new Error(`Check the ${name}`);
+  return v as T;
+};
+const date = (v: unknown) => {
+  if (!isDate(v)) throw new Error("Check the date");
+  return v;
+};
+const week = (v: unknown) => weekOf(date(v));
+const rowId = (d: unknown) => ({ id: int(rec(d).id, "item", 1, Number.MAX_SAFE_INTEGER) });
+
+const readSettings = async (userId: number) => {
+  const row = await orm.select().from(settings).where(eq(settings.userId, userId)).get();
+  return row ? { ...row, currency: row.currency as Currency } : null;
+};
+const readNeeds = async (userId: number) => {
+  const row = await orm.select().from(foodNeeds).where(eq(foodNeeds.userId, userId)).get();
+  if (!row) return null;
+  const { userId: _, ...needs } = row;
+  return needs as FoodNeeds;
+};
+const readBudgets = async (userId: number): Promise<WeekBudgets> =>
+  Object.fromEntries((await orm.select().from(weekBudgets).where(eq(weekBudgets.userId, userId))).map((b) => [b.week, { min: b.min, max: b.max }]));
+const readMeals = async (userId: number, wk: string) =>
+  (await orm.select({ date: meals.date, slot: meals.slot, recipeId: meals.recipeId }).from(meals)
+    .where(and(eq(meals.userId, userId), gte(meals.date, wk), lte(meals.date, addDays(wk, 6))))) as Meal[];
+const readMarks = (userId: number, wk: string) =>
+  orm.select({ item: marks.item, state: marks.state }).from(marks).where(and(eq(marks.userId, userId), eq(marks.week, wk)));
+const readPrices = async (userId: number) =>
+  Object.fromEntries((await orm.select().from(prices).where(eq(prices.userId, userId))).map((p) => [p.item, p.price]));
+
+/** Everything the pages show for one week and one month. */
+export const getPlanner = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    return { week: isDate(x.week) ? weekOf(x.week) : weekOf(today()), month: isMonth(x.month) ? x.month : today().slice(0, 7) };
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const spent = (from: string, to: string) =>
+      orm.select({ id: expenses.id, date: expenses.date, category: expenses.category, note: expenses.note, amount: expenses.amount })
+        .from(expenses).where(and(eq(expenses.userId, me), gte(expenses.date, from), lte(expenses.date, to)))
+        .orderBy(desc(expenses.date), desc(expenses.id));
+    const [needs, budgets, set, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, extras] = await Promise.all([
+      readNeeds(me),
+      readBudgets(me),
+      readSettings(me),
+      orm.select({ id: bills.id, name: bills.name, amount: bills.amount }).from(bills).where(eq(bills.userId, me)).orderBy(desc(bills.amount)),
+      spent(`${data.month}-01`, `${data.month}-31`),
+      spent(data.week, addDays(data.week, 6)),
+      orm.select({ id: savings.id, date: savings.date, amount: savings.amount, week: savings.week }).from(savings)
+        .where(eq(savings.userId, me)).orderBy(desc(savings.date), desc(savings.id)).limit(20),
+      orm.select({ total: sum(savings.amount) }).from(savings).where(eq(savings.userId, me)).get(),
+      readMeals(me, data.week),
+      readMarks(me, data.week),
+      readPrices(me),
+      orm.select({ id: todos.id, title: todos.title, done: todos.done }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
+    ]);
+    const banked = await orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, data.week))).get();
+    return {
+      ...data, today: today(), needs, budgets, settings: set as Settings | null, bills: billRows, expenses: monthSpend,
+      weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
+      savings: pots, saved: Number(saved?.total ?? 0), weekBanked: !!banked,
+      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, extras,
+    };
+  });
+
+/** Saves the food form, and takes meals that no longer fit off the plan from this week on. */
+export const saveFood = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown): FoodNeeds => {
+    const x = rec(d);
+    const ids = (v: unknown, options: { id: string }[], name: string) => {
+      if (!Array.isArray(v) || !v.every((i) => options.some((o) => o.id === i))) throw new Error(`Check the ${name}`);
+      return [...new Set(v as string[])];
+    };
+    return {
+      diet: oneOf(x.diet, DIETS.map((o) => o.id), "diet"),
+      allergies: ids(x.allergies, ALLERGIES, "allergies"),
+      intolerances: ids(x.intolerances, INTOLERANCES, "intolerances"),
+      avoid: ids(x.avoid, FOODS, "foods to leave out"),
+    };
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const ok = [...menuFor(data).keys()];
+    const ahead = and(eq(meals.userId, me), gte(meals.date, weekOf(today())));
+    await orm.batch([
+      orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data }),
+      orm.delete(meals).where(ok.length ? and(ahead, notInArray(meals.recipeId, ok)) : ahead),
+    ]);
+  });
+
+/** Sets one week's food budget, or the usual one (`every`), or drops a week back to the usual one (`clear`). */
+export const setWeekBudget = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    const wk = week(x.week);
+    if (x.clear === true) return { week: wk, range: null, every: false };
+    const max = int(x.max, "budget", 1);
+    return { week: wk, range: { min: int(x.min, "budget", 0, max), max }, every: x.every === true };
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const { range } = data;
+    if (range && !data.every) {
+      await orm.insert(weekBudgets).values({ userId: me, week: data.week, ...range })
+        .onConflictDoUpdate({ target: [weekBudgets.userId, weekBudgets.week], set: range });
+      return;
+    }
+    const drop = orm.delete(weekBudgets).where(and(eq(weekBudgets.userId, me), eq(weekBudgets.week, data.week)));
+    if (!range) await drop;
+    else await orm.batch([drop, orm.update(settings).set({ weeklyFood: range.max, weeklyFoodMin: range.min }).where(eq(settings.userId, me))]);
+  });
+
+export const saveSettings = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown): Settings => {
+    const x = rec(d);
+    const weeklyFood = int(x.weeklyFood, "weekly food budget", 1);
+    return {
+      currency: oneOf(x.currency, Object.keys(CURRENCIES) as Currency[], "currency"),
+      people: int(x.people, "number of people", 1, 12),
+      weeklyFood,
+      weeklyFoodMin: int(x.weeklyFoodMin, "weekly food budget", 0, weeklyFood),
+      monthlyIncome: int(x.monthlyIncome, "monthly income", 0),
+      monthlySaving: int(x.monthlySaving, "monthly saving", 0),
+      goalName: text(x.goalName, "goal name", 60),
+      goalTarget: int(x.goalTarget, "goal amount", 1),
+    };
+  })
+  .handler(async ({ data, context }) => {
+    await orm.insert(settings).values({ ...data, userId: context.user.id }).onConflictDoUpdate({ target: settings.userId, set: data });
+  });
+
+export const addBill = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ name: text(rec(d).name, "bill name", 60), amount: int(rec(d).amount, "amount", 1) }))
+  .handler(async ({ data, context }) => {
+    await orm.insert(bills).values({ ...data, userId: context.user.id });
+  });
+export const deleteBill = createServerFn({ method: "POST" })
+  .middleware([authed]).validator(rowId)
+  .handler(async ({ data, context }) => {
+    await orm.delete(bills).where(and(eq(bills.id, data.id), eq(bills.userId, context.user.id)));
+  });
+
+export const addExpense = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    return { date: date(x.date), category: oneOf(x.category, CATEGORIES, "category"), note: text(x.note, "note", 100, true), amount: int(x.amount, "amount", 1) };
+  })
+  .handler(async ({ data, context }) => {
+    await orm.insert(expenses).values({ ...data, userId: context.user.id });
+  });
+export const deleteExpense = createServerFn({ method: "POST" })
+  .middleware([authed]).validator(rowId)
+  .handler(async ({ data, context }) => {
+    await orm.delete(expenses).where(and(eq(expenses.id, data.id), eq(expenses.userId, context.user.id)));
+  });
+
+export const addSaving = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ amount: int(rec(d).amount, "amount", 1), week: rec(d).week == null ? null : week(rec(d).week) }))
+  .handler(async ({ data, context }) => {
+    await orm.insert(savings).values({ ...data, date: today(), userId: context.user.id }).onConflictDoNothing();
+  });
+export const deleteSaving = createServerFn({ method: "POST" })
+  .middleware([authed]).validator(rowId)
+  .handler(async ({ data, context }) => {
+    await orm.delete(savings).where(and(eq(savings.id, data.id), eq(savings.userId, context.user.id)));
+  });
+
+/** Plans the week to fit the food budget. `replace` starts again; otherwise only empty slots are filled. */
+export const planWeek = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ week: week(rec(d).week), replace: rec(d).replace === true }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const [set, needs, budgets] = await Promise.all([readSettings(me), readNeeds(me), readBudgets(me)]);
+    if (!set || !needs) throw new Error("Finish your setup first");
+    const [current, markRows, priceMap] = await Promise.all([readMeals(me, data.week), readMarks(me, data.week), readPrices(me)]);
+    const picked = pickMeals({
+      week: data.week, keep: data.replace ? [] : current, menu: menuFor(needs), people: set.people, budget: budgetFor({ settings: set, budgets }, data.week),
+      pricing: { currency: set.currency, prices: priceMap },
+      have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
+    });
+    if (!picked.length) return;
+    const write = (m: Meal) => orm.insert(meals).values({ ...m, userId: me })
+      .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId: m.recipeId } });
+    const [first, ...rest] = picked.map(write);
+    await orm.batch([first, ...rest]);
+  });
+
+/** Sets one meal, or clears it when `recipeId` is null. */
+export const setMeal = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    const slot = oneOf<Slot>(x.slot, SLOTS, "meal");
+    if (x.recipeId !== null && typeof x.recipeId !== "string") throw new Error("Unknown recipe");
+    return { date: date(x.date), slot, recipeId: x.recipeId as string | null };
+  })
+  .handler(async ({ data, context }) => {
+    const { recipeId, ...at } = data;
+    const me = context.user.id;
+    if (recipeId === null) {
+      await orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, at.date), eq(meals.slot, at.slot)));
+    } else {
+      const needs = await readNeeds(me);
+      if (!needs || menuFor(needs).get(recipeId)?.slot !== at.slot) throw new Error("That recipe doesn't fit your food needs");
+      await orm.insert(meals).values({ ...at, recipeId, userId: me })
+        .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId } });
+    }
+  });
+
+const item = (v: unknown) => {
+  if (typeof v !== "string" || !Object.hasOwn(INGREDIENTS, v)) throw new Error("Unknown item");
+  return v;
+};
+export const markItem = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    return { week: week(x.week), item: item(x.item), state: x.state === null ? null : oneOf(x.state, ["bought", "have"] as const, "item") };
+  })
+  .handler(async ({ data, context }) => {
+    const { state, ...at } = data;
+    const me = context.user.id;
+    if (state === null) {
+      await orm.delete(marks).where(and(eq(marks.userId, me), eq(marks.week, at.week), eq(marks.item, at.item)));
+    } else {
+      await orm.insert(marks).values({ ...at, state, userId: me })
+        .onConflictDoUpdate({ target: [marks.userId, marks.week, marks.item], set: { state } });
+    }
+  });
+
+/** Saves the user's own price for a pack; null goes back to the estimate. */
+export const setPrice = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ item: item(rec(d).item), price: rec(d).price === null ? null : int(rec(d).price, "price", 0, 100_000) }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    if (data.price === null) await orm.delete(prices).where(and(eq(prices.userId, me), eq(prices.item, data.item)));
+    else {
+      await orm.insert(prices).values({ item: data.item, price: data.price, userId: me })
+        .onConflictDoUpdate({ target: [prices.userId, prices.item], set: { price: data.price } });
+    }
+  });

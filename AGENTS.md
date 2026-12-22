@@ -29,6 +29,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - `src/lib/advice.ts` — the suggestion cards on the Meals page (`components/MealAdvice.tsx`): swaps, cupboard, daily guide, cooking double and
   leftovers. New tins, drinks and anything else that goes off once opened need adding to `FREEZE` or `SOON` there, or leftovers of it get
   carried into next week. Built-in lunches and dinners that reheat well go in `REHEATS`. The `stock` table is what a week has left from the one before.
+- `src/lib/budget.ts` — food budgets are weekly or monthly (`settings.foodPeriod`). Always get a week's from `budgetFor`: a monthly one is shared out by day, so
+  a week in two months takes some from each. `shopByMonth` (`lib/advice.ts`) splits a week's shop the same way, and `logShop` logs it as one expense per month.
 - `src/lib/averages.ts` — which ONS product matches each ingredient, and pack conversions. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it

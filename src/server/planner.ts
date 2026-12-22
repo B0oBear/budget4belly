@@ -1,12 +1,12 @@
 // Planner server functions: food needs, settings, budget, savings, meals and shopping marks. All run as the signed-in user.
 import { createServerFn } from "@tanstack/react-start";
 import { and, desc, eq, gte, lte, sql, sum } from "drizzle-orm";
-import { leftovers } from "../lib/advice";
-import type { WeekBudgets } from "../lib/budget";
+import { leftovers, shopByMonth } from "../lib/advice";
+import type { FoodPeriod, WeekBudgets } from "../lib/budget";
 import { budgetFor } from "../lib/budget";
 import { CURRENCIES, isIngredient, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
-import { addDays, isDate, isMonth, MONDAY, pickMeals, today, weekFromKey, weekKey, weekOf, type Meal } from "../lib/plan";
+import { addDays, isDate, isMonth, MONDAY, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { authed } from "./auth";
 import { getBasePrices } from "./basePrices";
@@ -17,6 +17,7 @@ import { bills, expenses, foodNeeds, marks, meals, prices, ratings, recipes, sav
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
 export type Settings = {
   currency: Currency; people: number; weeklyFood: number; weeklyFoodMin: number;
+  foodPeriod: FoodPeriod; monthlyFood: number; monthlyFoodMin: number;
   monthlyIncome: number; monthlySaving: number; goalName: string; goalTarget: number;
   /** 0 is Sunday, 6 is Saturday. */
   weekStart: number;
@@ -262,11 +263,15 @@ export const saveSettings = createServerFn({ method: "POST" })
   .validator((d: unknown): Settings => {
     const x = rec(d);
     const weeklyFood = int(x.weeklyFood, "weekly food budget", 0);
+    const monthlyFood = int(x.monthlyFood, "monthly food budget", 0);
     return {
       currency: oneOf(x.currency, Object.keys(CURRENCIES) as Currency[], "currency"),
       people: int(x.people, "number of people", 1, 12),
       weeklyFood,
       weeklyFoodMin: int(x.weeklyFoodMin, "weekly food budget", 0, weeklyFood),
+      foodPeriod: oneOf<FoodPeriod>(x.foodPeriod, ["week", "month"], "kind of food budget"),
+      monthlyFood,
+      monthlyFoodMin: int(x.monthlyFoodMin, "monthly food budget", 0, monthlyFood),
       monthlyIncome: int(x.monthlyIncome, "monthly income", 0),
       monthlySaving: int(x.monthlySaving, "monthly saving", 0),
       goalName: text(x.goalName, "goal name", 60, true),
@@ -339,6 +344,44 @@ const readWeek = async (me: number, day: string) => {
     have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
   };
 };
+/** What the meals planned on days in this month add to the shop, by week. For the Budget page, when the food budget is monthly. */
+export const getMonthFood = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const { month } = rec(d);
+    if (!isMonth(month)) throw new Error("Check the month");
+    return { month };
+  })
+  .handler(async ({ data, context }): Promise<Record<string, number>> => {
+    const me = context.user.id;
+    const weeks = weeksIn(data.month, await readWeekStart(me));
+    return Object.fromEntries(await Promise.all(weeks.map(async (week) => [week, shopByMonth(await readWeek(me, week))[data.month] ?? 0] as const)));
+  });
+
+/** Logs what a week's shop cost. With a monthly budget, a week in two months counts towards each for the meals planned in it. */
+export const logShop = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ day: date(rec(d).week), amount: int(rec(d).amount, "amount", 1) }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const w = await readWeek(me, data.day);
+    const months = weekMonths(w.week);
+    // a shop for another week still belongs to that week's budget
+    const on = (days: string[]) => (days.includes(w.today) ? w.today : days[0]);
+    const row = (day: string, amount: number, note: string) => orm.insert(expenses).values({ userId: me, date: day, category: "Groceries", note, amount });
+    if (w.set.foodPeriod === "week" || months.length === 1) {
+      await row(on(months.flatMap((m) => m.days)), data.amount, "Weekly shop");
+      return;
+    }
+    const planned = shopByMonth(w);
+    const total = months.reduce((n, m) => n + planned[m.month], 0);
+    // with nothing planned, go by the days
+    const first = Math.round(data.amount * (total ? planned[months[0].month] / total : months[0].days.length / 7));
+    const parts = months.map((m, i) => ({ ...m, amount: i === 0 ? first : data.amount - first })).filter((p) => p.amount > 0)
+      .map((p) => row(on(p.days), p.amount, `Weekly shop, food for ${shortDate(p.days[0])}${p.days.length > 1 ? ` to ${shortDate(p.days[p.days.length - 1])}` : ""}`));
+    const [one, ...rest] = parts;
+    await orm.batch([one, ...rest]);
+  });
 const writeMeal = (me: number, { date, slot, recipeId, leftover = false }: Meal) =>
   orm.insert(meals).values({ date, slot, recipeId, leftover, userId: me })
     .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId, leftover } });

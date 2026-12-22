@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Range } from "../lib/budget";
+import type { FoodPeriod, Range } from "../lib/budget";
 import { addDays, shortDate } from "../lib/plan";
 import { setWeekBudget } from "../server/planner";
 import { ErrorLine, fromMinor, toMinor, toMinorOrNil, useRun } from "./ui";
@@ -44,13 +44,14 @@ export function readRange(f: FormData, optional = false): Range {
   return { min: min === max ? 0 : min, max };
 }
 
-export function BudgetDialog(props: { week: string; value: Range; own: boolean; onClose: () => void }) {
+export function BudgetDialog(props: { week: string; value: Range; own: boolean; period: FoodPeriod; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { run, busy, error } = useRun();
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
   }, []);
   const { week } = props;
+  const monthly = props.period === "month";
   return (
     <dialog ref={ref} onClose={props.onClose} aria-labelledby="budget-title">
       <form
@@ -67,10 +68,10 @@ export function BudgetDialog(props: { week: string; value: Range; own: boolean; 
         </div>
         <p className="muted">Food for {shortDate(week)} to {shortDate(addDays(week, 6))}</p>
         <BudgetFields value={props.value} />
-        <div className="choices" role="radiogroup" aria-label="Which weeks">
+        {monthly ? <p className="muted">Just for this week. Your monthly budget stays the same, so the other weeks get a bit more or less.</p> : <div className="choices" role="radiogroup" aria-label="Which weeks">
           <label className="choice"><input type="radio" name="scope" value="week" defaultChecked /><span>Just this week</span></label>
           <label className="choice"><input type="radio" name="scope" value="every" /><span>My usual week<small>Used for every week you haven't set separately</small></span></label>
-        </div>
+        </div>}
         <ErrorLine error={error} />
         <div className="row">
           <button disabled={busy}>{busy ? "Saving…" : "Save budget"}</button>
@@ -81,7 +82,7 @@ export function BudgetDialog(props: { week: string; value: Range; own: boolean; 
                 if (await run(() => setWeekBudget({ data: { week, clear: true } }))) ref.current?.close();
               }}
             >
-              Go back to my usual budget
+              {monthly ? "Go back to an even share of the month" : "Go back to my usual budget"}
             </button>
           )}
         </div>

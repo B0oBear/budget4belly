@@ -188,7 +188,7 @@ export function cookDouble(w: PlannedWeek): Double[] {
     }
     const next = free.find((o) => o.slot === m.slot && o.date === addDays(m.date, 1));
     const instead = next && w.menu.get(next.recipeId);
-    if (!next || !instead || recipe.unchecked || !known(recipe, w.pricing.items) || !known(instead, w.pricing.items) || unpriced(Object.keys(recipe.uses), w.pricing).length) continue;
+    if (!next || !instead || recipe.rating === "no" || recipe.unchecked || !known(recipe, w.pricing.items) || !known(instead, w.pricing.items) || unpriced(Object.keys(recipe.uses), w.pricing).length) continue;
     const after = w.meals.map((o) => (o === next ? { ...o, recipeId: recipe.id } : o));
     const save = total - totalFor(w, after);
     if (save >= 0 && dayChange(w, w.meals, after, next.date)) all.push({ recipe, slot: m.slot, cook: m.date, eat: next.date, instead, mins: instead.mins ?? 0, save });

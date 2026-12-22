@@ -3,10 +3,11 @@ import { useMemo, useState } from "react";
 import { BudgetDialog } from "../../components/BudgetFields";
 import { CookDoubleCard, CupboardCard, DayGuideCard, LeftoversCard, SaveInsteadCard, SwapsCard } from "../../components/MealAdvice";
 import { MealDialog } from "../../components/MealDialog";
+import { RatingIcon } from "../../components/Rating";
 import { ErrorLine, list, Meter, useRun } from "../../components/ui";
 import { PriceCredit } from "../../components/PriceCredit";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
-import { costPerPerson, money, nutrition, PLANNED_SLOTS, planPool, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
+import { costPerPerson, money, nutrition, plannable, PLANNED_SLOTS, planPool, recipesFor, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
 import { batches, mealKey, stockWorth, type PlannedWeek } from "../../lib/advice";
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
@@ -28,7 +29,7 @@ function Meals() {
   const { run, busy, error } = useRun();
   const [open, setOpen] = useState<{ date: string; slot: Slot } | null>(null);
   const [budgeting, setBudgeting] = useState(false);
-  const menu = useMemo(() => menuFor(d.needs, d.own, d.items), [d.needs, d.own, d.items]);
+  const menu = useMemo(() => menuFor(d.needs, d.own, d.items, d.ratings), [d.needs, d.own, d.items, d.ratings]);
   const budget = budgetFor(d, week);
   const fmt = (n: number) => money(n, s.currency);
   const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
@@ -44,6 +45,9 @@ function Meals() {
   const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;
   const none = PLANNED_SLOTS.filter((slot) => planPool(slot, menu, pricing).length === 0);
+  // of those, the ones that only their ratings leave empty
+  const disliked = none.filter((slot) => recipesFor(slot, menu).some((x) => plannable(x, pricing)));
+  const unfit = none.filter((slot) => !disliked.includes(slot));
   // slots a plan could still fill
   const empty = (PLANNED_SLOTS.length - none.length) * 7 - d.meals.filter((m) => m.slot !== "snack" && !none.includes(m.slot)).length;
   const snacks = d.meals.some((m) => m.slot === "snack");
@@ -86,7 +90,8 @@ function Meals() {
         </p>
         {carried > 0 && <p>You have about {fmt(carried)} of food left from last week, so the shop doesn't buy it again. <Link to="/shopping" search={{ week }}>Check it's still there</Link></p>}
         {noPrice > 0 && <p>That doesn't count {noPrice} {noPrice === 1 ? "ingredient" : "ingredients"} with no price yet. <Link to="/recipes">Add prices</Link></p>}
-        {none.length > 0 && <p className="error">We have no {none.join(" or ")} recipes we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
+        {disliked.length > 0 && <p className="error">You've given every {disliked.join(" and ")} we could plan a thumbs down, so plans leave those empty. You can <Link to="/recipes" hash="meals-list">change your ratings</Link>.</p>}
+        {unfit.length > 0 && <p className="error">We have no {unfit.join(" or ")} recipes we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
         <ErrorLine error={error} />
       </section>
 
@@ -121,6 +126,8 @@ function Meals() {
                     <span>{recipe?.name ?? (slot === "snack" ? "Add a snack" : "Add a meal")}</span>
                     {recipe && <small>{unpriced(Object.keys(recipe.uses), pricing).length ? "Needs a price" : `${fmt(costPerPerson(recipe, pricing))} each`}{batch?.from ? ", already cooked" : recipe.mins && `, ${recipe.mins} min`}</small>}
                     {batch && <small className="batch">{batch.from ? `Leftovers from ${dayName(batch.from)}` : `Cook extra for ${list(batch.feeds!.map(dayName))}`}</small>}
+                    {recipe?.rating === "ok" && <small className="rated"><RatingIcon rating="ok" /> You rated this just OK. Swap it?</small>}
+                    {recipe?.rating === "no" && <small className="rated"><RatingIcon rating="no" /> You gave this a thumbs down</small>}
                   </button>
                 );
               })}

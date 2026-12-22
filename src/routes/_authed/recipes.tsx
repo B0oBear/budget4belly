@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { MealsList } from "../../components/MealsList";
 import { RecipeForm } from "../../components/RecipeForm";
 import { RecipeImport } from "../../components/RecipeImport";
 import { ErrorLine, fromMinor, list, toMinor, useRun } from "../../components/ui";
@@ -11,7 +12,7 @@ import { deleteRecipe, setPrice } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/recipes")({
   loader: () => loadPlanner(),
-  head: () => ({ meta: [{ title: "Your recipes | Budget for Your Belly" }] }),
+  head: () => ({ meta: [{ title: "Recipes | Budget for Your Belly" }] }),
   component: Recipes,
 });
 
@@ -50,14 +51,16 @@ function Recipes() {
   return (
     <main className="page medium">
       <div className="split">
-        <h1>Your recipes</h1>
+        <h1>Recipes</h1>
         <div className="row">
           <button onClick={() => show("add")}>Add a recipe</button>
           <button className="secondary" onClick={() => show("import")}>Import from a file</button>
+          <a className="button secondary" href="#meals-list">Rate meals</a>
         </div>
       </div>
       <ErrorLine error={error} />
       <section className="card">
+        <h2>Your recipes</h2>
         {mine.length === 0 ? (
           <p>Nothing here yet. Recipes you add join ours when you plan a week, and go on the shopping list like any other.</p>
         ) : (
@@ -110,6 +113,7 @@ function Recipes() {
           </ul>
         </section>
       )}
+      <MealsList own={mine.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} />
     </main>
   );
 }

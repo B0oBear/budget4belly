@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { amount, costPerPerson, ingredient, INGREDIENTS, money, noNutrition, nutrition, recipesFor, type Menu, type Pricing, type Slot, unpriced } from "../lib/food";
 import { showQty } from "../lib/recipes";
+import { RATING_LABELS, RatingIcon } from "./Rating";
 import { list } from "./ui";
 import type { FoodNeeds } from "../lib/needs";
 import { LabelNote } from "./LabelNote";
@@ -45,6 +46,11 @@ export function MealDialog(props: {
               The nutrition leaves out {names(uncounted)}{noPrice.length > 0 && <>, and the cost leaves out {names(noPrice)} until you <Link to="/recipes">add a price</Link></>}.
             </p>
           )}
+          {(recipe.rating === "ok" || recipe.rating === "no") && (
+            <p className="note">
+              <RatingIcon rating={recipe.rating} /> <strong>{recipe.rating === "ok" ? "You rated this just OK before." : "You gave this a thumbs down."}</strong> You may want to swap it for one below, or <Link to="/recipes" hash="meals-list">change your rating</Link>.
+            </p>
+          )}
           {recipe.unchecked && (
             <p className="note"><strong>We can't check this one fully.</strong> We don't know if {list(recipe.unchecked)} {recipe.unchecked.length === 1 ? "suits" : "suit"} your food needs, so check the label.</p>
           )}
@@ -81,7 +87,7 @@ export function MealDialog(props: {
       <ul className="picks">
         {others.map(({ x, cost }) => {
           const missing = unpriced(Object.keys(x.uses), pricing).length > 0;
-          const notes = [x.mins && `${x.mins} min`, x.own && "your recipe", x.unchecked && "check the label"].filter(Boolean).join(", ");
+          const notes = [x.mins && `${x.mins} min`, x.own && "your recipe", x.unchecked && "check the label", x.rating && `you rated it "${RATING_LABELS[x.rating].toLowerCase()}"`].filter(Boolean).join(", ");
           return (
           <li key={x.id}>
             <button className="pick" disabled={props.busy} onClick={() => props.onPick(x.id)}>

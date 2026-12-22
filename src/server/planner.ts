@@ -9,6 +9,7 @@ import { CURRENCIES, isIngredient, RATINGS, RECIPES, SLOTS, type Currency, type 
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, type OwnRecipe, type RecipeInput } from "../lib/recipes";
+import { titleCase } from "../lib/titleCase";
 import { authed } from "./auth";
 import { getBasePrices } from "./basePrices";
 import { orm } from "./db.server";
@@ -59,11 +60,13 @@ const readNeeds = async (userId: number) => {
   const { userId: _, ...needs } = row;
   return needs as FoodNeeds;
 };
-const readOwn = (userId: number): Promise<OwnRecipe[]> =>
-  orm.select({
+const readOwn = async (userId: number): Promise<OwnRecipe[]> =>
+  (await orm.select({
     id: recipes.id, name: recipes.name, slot: recipes.slot, servings: recipes.servings, portion: recipes.portion, mins: recipes.mins,
     ingredients: recipes.ingredients, steps: recipes.steps,
-  }).from(recipes).where(eq(recipes.userId, userId)).orderBy(recipes.name);
+  }).from(recipes).where(eq(recipes.userId, userId)).orderBy(recipes.name))
+    // for ones saved before checkRecipe did this
+    .map((x) => ({ ...x, name: titleCase(x.name) }));
 /** Takes planned meals that aren't on the menu, or are now for another time of day, off the plan from this week on. */
 const pruneMeals = async (userId: number) => {
   const [needs, own, start, items] = await Promise.all([readNeeds(userId), readOwn(userId), readWeekStart(userId), getItems()]);

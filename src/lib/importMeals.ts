@@ -91,7 +91,7 @@ export function readText(text: string): Imported {
       return;
     }
     const d = drafts.at(-1);
-    if (!d) throw new Error(`Line ${i + 1} comes before any meal. Start each meal with a line like "MEAL: Beef chilli"`);
+    if (!d) throw new Error(`Line ${i + 1} comes before any meal. Start each meal with a line like "MEAL: Beef Chilli"`);
     if (field && key !== "ingredients" && key !== "steps") {
       d[({ type: "type", servings: "servings", "portion weight": "portion", minutes: "mins" } as const)[key as "type"]] = field[2];
       part = null;

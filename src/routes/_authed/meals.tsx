@@ -8,11 +8,11 @@ import { ErrorLine, list, Meter, useRun } from "../../components/ui";
 import { PriceCredit } from "../../components/PriceCredit";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { costPerPerson, money, nutrition, plannable, PLANNED_SLOTS, planPool, recipesFor, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
-import { batches, mealKey, stockWorth, type PlannedWeek } from "../../lib/advice";
+import { batches, mealKey, shopByMonth, stockWorth, type PlannedWeek } from "../../lib/advice";
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
-import { addDays, dayName, shortDate, weekDays } from "../../lib/plan";
+import { addDays, dayName, monthOnly, shortDate, weekDays, weekMonths } from "../../lib/plan";
 import { planWeek, setMeal, setMeals } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/meals")({
@@ -44,6 +44,8 @@ function Meals() {
   const total = shopTotal(items, have);
   const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;
+  const months = weekMonths(week);
+  const byMonth = s.foodPeriod === "month" && months.length > 1 && total > 0 ? shopByMonth(w) : null;
   const none = PLANNED_SLOTS.filter((slot) => planPool(slot, menu, pricing).length === 0);
   // of those, the ones that only their ratings leave empty
   const disliked = none.filter((slot) => recipesFor(slot, menu).some((x) => plannable(x, pricing)));
@@ -88,6 +90,7 @@ function Meals() {
                 : `${fmt(left)} left. This counts whole packs, so some food will carry over to next week.`}{" "}
           {d.meals.length > 0 && <Link to="/shopping" search={{ week }}>See the shopping list</Link>}
         </p>
+        {byMonth && <p>This week is in two months: {months.map((m) => `${fmt(byMonth[m.month])} counts towards ${monthOnly(m.month)}'s budget`).join(" and ")}.</p>}
         {carried > 0 && <p>You have about {fmt(carried)} of food left from last week, so the shop doesn't buy it again. <Link to="/shopping" search={{ week }}>Check it's still there</Link></p>}
         {noPrice > 0 && <p>That doesn't count {noPrice} {noPrice === 1 ? "ingredient" : "ingredients"} with no price yet. <Link to="/recipes">Add prices</Link></p>}
         {disliked.length > 0 && <p className="error">You've given every {disliked.join(" and ")} we could plan a thumbs down, so plans leave those empty. You can <Link to="/recipes" hash="meals-list">change your ratings</Link>.</p>}
@@ -154,7 +157,7 @@ function Meals() {
       )}
       <PriceCredit base={d.base} />
 
-      {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} onClose={() => setBudgeting(false)} />}
+      {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} period={s.foodPeriod} onClose={() => setBudgeting(false)} />}
       {open && (
         <MealDialog
           key={`${open.date} ${open.slot}`} {...open} recipeId={at(open.date, open.slot)} people={s.people} menu={menu} needs={d.needs} pricing={pricing} busy={busy}

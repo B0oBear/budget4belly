@@ -105,6 +105,7 @@ legend { font-size: 1.25rem; float: left; }
 .lines li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lines label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .lines small, .pick small { display: block; }
+.lines .planned { flex: none; text-align: right; }
 .lines li.done label > span { text-decoration: line-through; color: var(--muted); }
 .lines .price { flex-wrap: nowrap; align-items: center; }
 .lines .price input { flex: none; width: 84px; min-height: 38px; }

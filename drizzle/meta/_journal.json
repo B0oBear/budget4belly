@@ -71,6 +71,13 @@
       "when": 1797976277776,
       "tag": "0009_perpetual_the_twelve",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797978376825,
+      "tag": "0010_cheerful_lifeguard",
+      "breakpoints": true
     }
   ]
 }

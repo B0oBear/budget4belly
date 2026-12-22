@@ -11,8 +11,8 @@ import { budgetFor, goalLabel, showRange } from "../../lib/budget";
 import { takeAway } from "../../lib/exportList";
 import { loadPlanner } from "../../lib/load";
 import { menuFor, mustCheckLabels } from "../../lib/needs";
-import { addDays, shortDate } from "../../lib/plan";
-import { addExpense, addSaving, dropStock, markItem, setPrice } from "../../server/planner";
+import { addDays, monthOnly, shortDate, weekMonths } from "../../lib/plan";
+import { addSaving, dropStock, logShop, markItem, setPrice } from "../../server/planner";
 import { addTodo, deleteTodo, toggleTodo } from "../../server/todos";
 
 export const Route = createFileRoute("/_authed/shopping")({
@@ -47,14 +47,13 @@ function Shopping() {
   });
   const budget = budgetFor(d, week);
   const left = budget.max - d.weekGroceries;
+  const months = weekMonths(week);
   const mark = (item: string, state: "bought" | "have" | null) => run(() => markItem({ data: { week, item, state } }));
 
   async function onLog(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const value = new FormData(e.currentTarget).get("amount");
-    // a shop for another week still belongs to that week's budget
-    const date = d.thisWeek === week ? d.today : week;
-    await run(() => addExpense({ data: { date, category: "Groceries", note: "Weekly shop", amount: toMinor(value) } }));
+    await run(() => logShop({ data: { week, amount: toMinor(value) } }));
   }
   async function onExtra(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -181,6 +180,7 @@ function Shopping() {
           </label>
           <button className={d.weekGroceries > 0 ? "secondary" : ""} disabled={busy}>Log the shop</button>
         </form>
+        {s.foodPeriod === "month" && months.length > 1 && <p className="muted small">This week is in two months, so we'll split the cost between {monthOnly(months[0].month)} and {monthOnly(months[1].month)} by the meals planned in each.</p>}
       </section>
     </main>
   );

@@ -1,5 +1,7 @@
 // The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
+import type { Slot } from "../lib/food";
+import type { Line } from "../lib/recipes";
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
@@ -76,6 +78,24 @@ export const meals = sqliteTable(
   "meals",
   { userId: owner(), date: text().notNull(), slot: text().notNull(), recipeId: text("recipe_id").notNull() },
   (t) => [primaryKey({ columns: [t.userId, t.date, t.slot] })],
+);
+
+/** Recipes people added themselves. Plans refer to one as "own-<id>" (ownId in lib/recipes.ts). */
+export const recipes = sqliteTable(
+  "recipes",
+  {
+    id: integer().primaryKey(),
+    userId: owner(),
+    name: text().notNull(),
+    slot: text().$type<Slot>().notNull(),
+    servings: integer().notNull(),
+    /** Grams in one portion. */
+    portion: integer(),
+    mins: integer(),
+    ingredients: text({ mode: "json" }).$type<Line[]>().notNull(),
+    steps: text({ mode: "json" }).$type<string[]>().notNull(),
+  },
+  (t) => [index("recipes_user").on(t.userId)],
 );
 
 /** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */

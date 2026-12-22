@@ -23,6 +23,9 @@ export function useRun() {
   return { run, busy, error };
 }
 
+/** ["a", "b", "c"] → "a, b and c" */
+export const list = (words: string[]) => words.join(", ").replace(/, ([^,]*)$/, " and $1");
+
 /** "12.50" → 1250. Throws a message fit to show. */
 export function toMinor(v: unknown) {
   const s = String(v ?? "").replace(/[\s,£$€]/g, "");

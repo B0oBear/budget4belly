@@ -19,7 +19,7 @@ function Dashboard() {
   const { settings: s } = d;
   const fmt = (n: number) => money(n, s.currency);
   const p = monthPlan(d);
-  const menu = menuFor(d.needs);
+  const menu = menuFor(d.needs, d.own);
   const budget = budgetFor(d, d.week);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices }), have);
@@ -41,7 +41,7 @@ function Dashboard() {
           <ul className="lines">
             {SLOTS.map((slot) => {
               const x = menu.get(d.meals.find((m) => m.date === d.today && m.slot === slot)?.recipeId ?? "");
-              return <li key={slot}><span><small className="cap">{slot}</small>{x?.name ?? "Nothing planned"}</span>{x && <span className="muted">{x.mins} min</span>}</li>;
+              return <li key={slot}><span><small className="cap">{slot}</small>{x?.name ?? "Nothing planned"}</span>{x?.mins && <span className="muted">{x.mins} min</span>}</li>;
             })}
           </ul>
         )}

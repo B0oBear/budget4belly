@@ -1,0 +1,98 @@
+import { useRef, useState, type FormEvent } from "react";
+import { INGREDIENTS, SLOTS, type Slot } from "../lib/food";
+import { checkRecipe, knownId, LIMITS, parseCount, parseQty, parseWeight, UNIT_GROUPS, type OwnRecipe, type RecipeInput, type Unit } from "../lib/recipes";
+import { saveRecipe } from "../server/planner";
+import { ErrorLine, list, useRun } from "./ui";
+
+type Row = { key: number; qty: string; unit: Unit; name: string };
+
+/** Adds a recipe, or changes `recipe`. */
+export function RecipeForm({ recipe, onDone }: { recipe?: OwnRecipe; onDone: () => void }) {
+  const { run, busy, error } = useRun();
+  const [wrong, setWrong] = useState<string | null>(null);
+  const next = useRef(1000);
+  const [rows, setRows] = useState<Row[]>(() =>
+    recipe ? recipe.ingredients.map((l, key) => ({ ...l, key, qty: String(+l.qty.toFixed(3)) })) : [0, 1, 2].map((key) => ({ key, qty: "", unit: "g", name: "" })));
+  const [steps, setSteps] = useState(() => (recipe?.steps ?? ["", ""]).map((text, key) => ({ key, text })));
+  const setRow = (key: number, change: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  const unknown = rows.map((r) => r.name.trim()).filter((n) => n && !knownId(n));
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    let checked: RecipeInput;
+    try {
+      checked = checkRecipe({
+        name: f.get("name"), slot: f.get("slot"), servings: parseCount(f.get("servings")), portion: parseWeight(f.get("portion")), mins: parseCount(f.get("mins")),
+        // rows left empty are spare
+        ingredients: rows.filter((r) => r.name.trim() || r.qty.trim()).map((r) => ({ qty: parseQty(r.qty), unit: r.unit, name: r.name })),
+        steps: steps.map((s) => s.text).filter((s) => s.trim()),
+      });
+    } catch (err) {
+      return setWrong(err instanceof Error ? err.message : String(err));
+    }
+    setWrong(null);
+    if (await run(() => saveRecipe({ data: { id: recipe?.id ?? null, recipe: checked } }))) onDone();
+  }
+
+  return (
+    <form className="stack" onSubmit={onSubmit}>
+      <section className="card form">
+        <label>Meal name<input name="name" required maxLength={LIMITS.name} defaultValue={recipe?.name} autoFocus /></label>
+        <div className="fields">
+          <label>Meal type
+            <select name="slot" required defaultValue={recipe?.slot ?? "dinner"}>
+              {SLOTS.map((s: Slot) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+            </select>
+          </label>
+          <label>Servings<input name="servings" required inputMode="numeric" defaultValue={recipe?.servings} placeholder="4" /></label>
+          <label>Portion weight (optional)<input name="portion" defaultValue={recipe?.portion ? `${recipe.portion}g` : ""} placeholder="350g or 12 oz" /></label>
+          <label>Minutes (optional)<input name="mins" inputMode="numeric" defaultValue={recipe?.mins ?? ""} placeholder="30" /></label>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Ingredients</h2>
+        <p className="muted">Enter the amounts for the whole recipe, in metric or imperial.</p>
+        <datalist id="known-ingredients">{Object.values(INGREDIENTS).map((i) => <option key={i.id} value={i.name} />)}</datalist>
+        <ul className="lines">
+          {rows.map((r, i) => (
+            <li key={r.key} className="ingredient">
+              <input className="name" value={r.name} onChange={(e) => setRow(r.key, { name: e.target.value })} maxLength={LIMITS.ingredient} list="known-ingredients" aria-label={`Ingredient ${i + 1}`} placeholder="Ingredient" />
+              <input className="qty" value={r.qty} onChange={(e) => setRow(r.key, { qty: e.target.value })} aria-label={`Quantity of ingredient ${i + 1}`} placeholder="Amount" />
+              <select value={r.unit} onChange={(e) => setRow(r.key, { unit: e.target.value as Unit })} aria-label={`Unit for ingredient ${i + 1}`}>
+                {UNIT_GROUPS.map((g) => (
+                  <optgroup key={g.label} label={g.label}>{g.units.map(([u, label]) => <option key={u} value={u}>{label}</option>)}</optgroup>
+                ))}
+              </select>
+              <button type="button" className="link quiet" disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label={`Remove ingredient ${i + 1}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+        <div><button type="button" className="secondary small" disabled={rows.length >= LIMITS.ingredients} onClick={() => setRows([...rows, { key: next.current++, qty: "", unit: "g", name: "" }])}>Add an ingredient</button></div>
+        {unknown.length > 0 && (
+          <p className="note">We don't have a price or allergy details for {list(unknown)}. You can add {unknown.length === 1 ? "a price" : "prices"} once the recipe is saved.</p>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Steps</h2>
+        <ol className="lines steps">
+          {steps.map((s, i) => (
+            <li key={s.key}>
+              <textarea rows={2} value={s.text} maxLength={LIMITS.step} onChange={(e) => setSteps(steps.map((x) => (x.key === s.key ? { ...x, text: e.target.value } : x)))} aria-label={`Step ${i + 1}`} placeholder={`Step ${i + 1}`} />
+              <button type="button" className="link quiet" disabled={steps.length === 1} onClick={() => setSteps(steps.filter((x) => x.key !== s.key))} aria-label={`Remove step ${i + 1}`}>Remove</button>
+            </li>
+          ))}
+        </ol>
+        <div><button type="button" className="secondary small" disabled={steps.length >= LIMITS.steps} onClick={() => setSteps([...steps, { key: next.current++, text: "" }])}>Add a step</button></div>
+      </section>
+
+      <ErrorLine error={wrong ?? error} />
+      <div className="row">
+        <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save recipe"}</button>
+        <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
+  );
+}

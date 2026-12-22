@@ -1,0 +1,56 @@
+# MEAL TEMPLATE for Budget for Your Belly
+#
+# Lines that start with # are ignored, so you can leave these notes in.
+#
+# Copy the blank meal at the bottom once for every meal you want to add.
+#
+#   MEAL            The meal's name.
+#   TYPE            breakfast, lunch or dinner.
+#   SERVINGS        How many people the whole recipe feeds.
+#   PORTION WEIGHT  Optional. One person's portion, like 350g or 12 oz.
+#   MINUTES         Optional. How long it takes.
+#   INGREDIENTS     One on each line: the amount, the unit, then the ingredient.
+#                   Give the amounts for the whole recipe.
+#   STEPS           One on each line.
+#
+# Units you can use:
+#   Metric    g, kg, ml, l
+#   Imperial  oz, lb, fl oz, pint (UK sizes)
+#   Spoons    tsp, tbsp, cup
+#   Count     slice, clove, tin, pack, or no unit at all ("2 eggs")
+# Amounts can be 250, 1.5 or 1/2.
+#
+# EXAMPLE
+#
+#   MEAL: Beef chilli
+#   TYPE: dinner
+#   SERVINGS: 4
+#   PORTION WEIGHT: 350g
+#   MINUTES: 40
+#   INGREDIENTS:
+#   - 1 lb beef mince
+#   - 2 onions
+#   - 2 cloves garlic
+#   - 1 tin chopped tomatoes
+#   - 1 1/2 tsp ground cumin
+#   - 300g rice
+#   STEPS:
+#   1. Brown the mince with the chopped onions.
+#   2. Add the garlic, cumin and tomatoes and simmer for 25 minutes.
+#   3. Cook the rice and serve.
+#
+# YOUR MEALS START HERE
+
+MEAL:
+TYPE:
+SERVINGS:
+PORTION WEIGHT:
+MINUTES:
+INGREDIENTS:
+-
+-
+-
+STEPS:
+1.
+2.
+3.

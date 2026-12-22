@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { LabelNote } from "../../components/LabelNote";
 import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
-import { AISLES, amount, money, shoppingList, shopTotal, type ShopItem } from "../../lib/food";
+import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
@@ -24,11 +24,13 @@ function Shopping() {
   const { run, busy, error } = useRun();
   const [editing, setEditing] = useState<string | null>(null);
   const fmt = (n: number) => money(n, s.currency);
-  const items = shoppingList(menuFor(d.needs), d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices });
+  const pricing = { currency: s.currency, prices: d.prices };
+  const items = shoppingList(menuFor(d.needs, d.own), d.meals.map((m) => m.recipeId), s.people, pricing);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const total = shopTotal(items, have);
   const toBuy = items.filter((i) => !have.has(i.ing.id));
   const bought = toBuy.filter((i) => d.marks[i.ing.id] === "bought");
+  const noPrice = unpriced(toBuy.map((i) => i.ing.id), pricing);
   const budget = budgetFor(d, week);
   const left = budget.max - d.weekGroceries;
   const mark = (item: string, state: "bought" | "have" | null) => run(() => markItem({ data: { week, item, state } }));
@@ -49,11 +51,13 @@ function Shopping() {
 
   const line = (i: ShopItem) => {
     const { id, name, pack, unit } = i.ing;
+    const custom = isCustom(id);
+    const per = custom ? (unit ? `${pack}${unit}` : "one") : "one pack";
     return (
       <li key={id} className={d.marks[id] === "bought" ? "done" : ""}>
         <label>
           <input type="checkbox" checked={d.marks[id] === "bought"} onChange={(e) => mark(id, e.target.checked ? "bought" : null)} />
-          <span>{name}<small>{i.packs} × {amount(pack, unit)}, uses {amount(i.need, unit)}</small></span>
+          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}, uses ${amount(i.need, unit)}`}</small></span>
         </label>
         {editing === id ? (
           <form
@@ -64,11 +68,12 @@ function Shopping() {
               if (await run(() => setPrice({ data: { item: id, price: v ? toMinor(v) : null } }))) setEditing(null);
             }}
           >
-            <input name="price" inputMode="decimal" autoFocus defaultValue={fromMinor(i.each)} aria-label={`Price of one pack of ${name}. Leave empty to use the estimate.`} />
+            <input name="price" inputMode="decimal" autoFocus defaultValue={noPrice.includes(id) ? "" : fromMinor(i.each)} aria-label={`Price of ${per} of ${name}. Leave empty to ${custom ? "clear it" : "use the estimate"}.`} />
+            {custom && <small>{unit ? `per ${per}` : "each"}</small>}
             <button className="small" disabled={busy}>Save</button>
           </form>
         ) : (
-          <button className="link" onClick={() => setEditing(id)} aria-label={`${name} ${fmt(i.cost)}. Change the pack price`}>{fmt(i.cost)}</button>
+          <button className="link" onClick={() => setEditing(id)} aria-label={noPrice.includes(id) ? `Add a price for ${name}` : `${name} ${fmt(i.cost)}. Change the price`}>{noPrice.includes(id) ? "Add price" : fmt(i.cost)}</button>
         )}
         <button className="link quiet" onClick={() => mark(id, "have")} aria-label={`I already have ${name}`}>Have it</button>
       </li>
@@ -93,6 +98,7 @@ function Shopping() {
             <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget</p>
             <Meter value={total} max={budget.max} from={budget.min} label="Shopping list against food budget" />
             <p className="muted">{bought.length} of {toBuy.length} in the trolley. Tap a price to change it to what your shop charges.</p>
+            {noPrice.length > 0 && <p>The total doesn't count {noPrice.length} {noPrice.length === 1 ? "item" : "items"} with no price yet.</p>}
           </section>
           <LabelNote needs={d.needs} />
           {AISLES.map((aisle) => {

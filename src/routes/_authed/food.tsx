@@ -40,7 +40,7 @@ function Group(props: { legend: string; none: string; options: Pick[]; value: st
 }
 
 function Food() {
-  const { needs, settings } = Route.useLoaderData();
+  const { needs, settings, own } = Route.useLoaderData();
   const router = useRouter();
   const { run, busy, error } = useRun();
   const [missing, setMissing] = useState<string | null>(null);
@@ -50,7 +50,7 @@ function Food() {
   const [avoid, setAvoid] = useState<string[]>(needs?.avoid ?? []);
 
   const draft: FoodNeeds = { diet: diet ?? "any", allergies: allergies ?? [], intolerances: intolerances ?? [], avoid };
-  const menu = [...menuFor(draft).values()];
+  const menu = [...menuFor(draft, own).values()];
   const counts = SLOTS.map((slot) => ({ slot, n: menu.filter((x) => x.slot === slot).length }));
 
   async function onSubmit(e: FormEvent) {

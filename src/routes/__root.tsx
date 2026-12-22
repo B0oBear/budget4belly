@@ -75,6 +75,7 @@ function Layout() {
           <nav aria-label="Main">
             <Link to="/dashboard" {...active}>This week</Link>
             <Link to="/meals" {...active}>Meals</Link>
+            <Link to="/recipes" {...active}>Recipes</Link>
             <Link to="/shopping" {...active}>Shopping</Link>
             <Link to="/budget" {...active}>Budget</Link>
           </nav>

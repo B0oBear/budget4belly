@@ -1,5 +1,5 @@
 // Dates (plain YYYY-MM-DD strings, weeks start on the day the user picks) and the weekly meal picker.
-import { recipesFor, shoppingList, shopTotal, SLOTS, type Menu, type Pricing, type Slot } from "./food";
+import { planPool, shoppingList, shopTotal, SLOTS, type Menu, type Pricing, type Slot } from "./food";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, n: number) => {
@@ -43,7 +43,7 @@ export function pickMeals(o: {
 }): Meal[] {
   const cost = (meals: Meal[]) => shopTotal(shoppingList(o.menu, meals.map((m) => m.recipeId), o.people, o.pricing), o.have);
   const taken = new Set(o.keep.map((m) => `${m.date} ${m.slot}`));
-  const pools = Object.fromEntries(SLOTS.map((s) => [s, recipesFor(s, o.menu).map((x) => x.id)])) as Record<Slot, string[]>;
+  const pools = Object.fromEntries(SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Slot, string[]>;
   // how often one recipe may appear in the week: dinners vary most
   const varied = { breakfast: 3, lunch: 2, dinner: Math.ceil(7 / Math.max(1, pools.dinner.length)) };
   // going over is far worse than not reaching the bottom of the range

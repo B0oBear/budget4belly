@@ -156,3 +156,16 @@ dialog::backdrop { background: rgb(31 11 13 / 0.6); }
 input[type="radio"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: #e4565a; }
 summary { font-family: "Fredoka Variable", system-ui, sans-serif; font-weight: 600; font-size: 1.15rem; cursor: pointer; }
 details > p { margin: 12px 0; }
+
+.topbar nav { flex-wrap: wrap; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+textarea { font: inherit; width: 100%; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--muted); background: var(--bg); color: var(--text); resize: vertical; }
+textarea::placeholder { color: var(--muted); opacity: 0.8; }
+input[type="file"] { width: 100%; height: auto; }
+.lines li.ingredient .qty { flex: none; width: 92px; }
+.lines li.ingredient select { flex: none; width: 104px; }
+@media (max-width: 760px) {
+  .lines li.ingredient { flex-wrap: wrap; }
+  .lines li.ingredient .name { flex: 1 0 100%; }
+  .lines li.ingredient .qty { flex: 1 1 80px; }
+}

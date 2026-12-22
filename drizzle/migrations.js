@@ -4,6 +4,7 @@ import m0001 from './0001_planner.sql';
 import m0002 from './0002_food_needs.sql';
 import m0003 from './0003_budget_range.sql';
 import m0004 from './0004_week_start.sql';
+import m0005 from './0005_recipes.sql';
 
   export default {
     journal,
@@ -12,7 +13,8 @@ import m0004 from './0004_week_start.sql';
 m0001,
 m0002,
 m0003,
-m0004
+m0004,
+m0005
     }
   }
   

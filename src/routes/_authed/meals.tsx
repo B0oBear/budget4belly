@@ -4,7 +4,7 @@ import { BudgetDialog } from "../../components/BudgetFields";
 import { MealDialog } from "../../components/MealDialog";
 import { ErrorLine, Meter, useRun } from "../../components/ui";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
-import { costPerPerson, money, nutrition, recipesFor, shoppingList, shopTotal, SLOTS, type Slot } from "../../lib/food";
+import { costPerPerson, money, nutrition, planPool, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
@@ -25,17 +25,19 @@ function Meals() {
   const { run, busy, error } = useRun();
   const [open, setOpen] = useState<{ date: string; slot: Slot } | null>(null);
   const [budgeting, setBudgeting] = useState(false);
-  const menu = useMemo(() => menuFor(d.needs), [d.needs]);
+  const menu = useMemo(() => menuFor(d.needs, d.own), [d.needs, d.own]);
   const budget = budgetFor(d, week);
   const pricing = { currency: s.currency, prices: d.prices };
   const fmt = (n: number) => money(n, s.currency);
   const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
-  const total = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, pricing), have);
+  const items = shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, pricing);
+  const total = shopTotal(items, have);
+  const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;
-  const none = SLOTS.filter((slot) => recipesFor(slot, menu).length === 0);
+  const none = SLOTS.filter((slot) => planPool(slot, menu, pricing).length === 0);
   // slots a plan could still fill
-  const empty = (3 - none.length) * 7 - d.meals.length;
+  const empty = (3 - none.length) * 7 - d.meals.filter((m) => !none.includes(m.slot)).length;
   const plan = (replace: boolean) => run(() => planWeek({ data: { week, replace } }));
 
   return (
@@ -67,7 +69,8 @@ function Meals() {
                 : `${fmt(left)} left. This counts whole packs, so some food will carry over to next week.`}{" "}
           {d.meals.length > 0 && <Link to="/shopping" search={{ week }}>See the shopping list</Link>}
         </p>
-        {none.length > 0 && <p className="error">None of our {none.join(" or ")} recipes fit your <Link to="/food">food needs</Link>, so those stay empty.</p>}
+        {noPrice > 0 && <p>That doesn't count {noPrice} {noPrice === 1 ? "ingredient" : "ingredients"} with no price yet. <Link to="/recipes">Add prices</Link></p>}
+        {none.length > 0 && <p className="error">We have no {none.join(" or ")} recipes we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
         <ErrorLine error={error} />
       </section>
 
@@ -87,7 +90,7 @@ function Meals() {
                   <button key={slot} className={recipe ? "meal" : "meal empty"} onClick={() => setOpen({ date, slot })}>
                     <small>{slot}</small>
                     <span>{recipe?.name ?? "Add a meal"}</span>
-                    {recipe && <small>{fmt(costPerPerson(recipe, pricing))} each, {recipe.mins} min</small>}
+                    {recipe && <small>{unpriced(Object.keys(recipe.uses), pricing).length ? "Needs a price" : `${fmt(costPerPerson(recipe, pricing))} each`}{recipe.mins && `, ${recipe.mins} min`}</small>}
                   </button>
                 );
               })}
@@ -95,7 +98,7 @@ function Meals() {
           );
         })}
       </div>
-      <p className="muted small">Nutrition is a rough estimate per person for these three meals. Fruit and veg is in portions: aim for at least 5. Most adults need around 2,000 to 2,500 kcal a day, so have bigger portions, snacks and drinks on top.</p>
+      <p className="muted small">Nutrition is a rough estimate per person for these three meals. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted. Most adults need around 2,000 to 2,500 kcal a day, so have bigger portions, snacks and drinks on top.</p>
 
       {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} onClose={() => setBudgeting(false)} />}
       {open && (

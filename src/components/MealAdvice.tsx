@@ -117,7 +117,7 @@ export function DayGuideCard({ w, show }: Props & { show: boolean }) {
               </div>
               {d.snack && (
                 <button className="secondary small" disabled={busy} onClick={() => run(() => setMeals({ data: { meals: [{ date: d.date, slot: "snack", recipeId: d.snack!.recipe.id }] } }))}>
-                  <span>Add {d.snack.recipe.name.toLowerCase()}<small>{d.snack.adds ? `${fmt(d.snack.adds)} on the shop` : "Nothing extra to buy"}</small></span>
+                  <span>Add {d.snack.recipe.name}<small>{d.snack.adds ? `${fmt(d.snack.adds)} on the shop` : "Nothing extra to buy"}</small></span>
                 </button>
               )}
             </li>
@@ -144,7 +144,7 @@ export function CookDoubleCard({ w }: Props) {
             <span>
               <strong>{d.recipe.name}</strong>
               <small>
-                Cook {w.people * 2} portions for {dayName(d.cook)} {d.slot} and eat the rest on {dayName(d.eat)}{d.instead && `, instead of ${d.instead.name.toLowerCase()}`}.
+                Cook {w.people * 2} portions for {dayName(d.cook)} {d.slot} and eat the rest on {dayName(d.eat)}{d.instead && `, instead of ${d.instead.name}`}.
                 {keepsDays(d.recipe) === 1 && " It has rice in, so eat it by the next day."}
               </small>
               <small>{[d.mins > 0 && `About ${d.mins} minutes less cooking`, d.save > 0 && `${fmt(d.save)} off the shop`].filter(Boolean).join(", ")}</small>

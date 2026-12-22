@@ -22,6 +22,15 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     allergens. Built-in recipes can't use them: they're only in the database.
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
   it's safe for everyone. Recipes are in `RECIPES` (`lib/food.ts`), which ends with the 126 from a 52-week 1,500 kcal plan (`lib/planRecipes.ts`). A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
+- Recipe names are always in title case, ours and people's own: `titleCase` (`src/lib/titleCase.ts`) holds the rules. `r()` applies it to built-in ones and `checkRecipe`
+  to anything typed or imported, before it's saved. Write new names that way in the source too, never lowercase a recipe name to show it, and use `titleCase` for
+  any new way to add one. It only changes capitals: keep the wording, punctuation and UK spelling. The rules:
+  1. Capitalize the first and last word, and the first word after a colon, em dash, question mark or exclamation mark.
+  2. Capitalize nouns, pronouns, verbs (Is, Be, Do too), adjectives and adverbs.
+  3. Lowercase articles, coordinating conjunctions (and, but, for, nor, or, so, yet), "to", and prepositions of 1 to 3 letters. Capitalize longer ones (With, From, Into).
+  4. Capitalize a short word that's an adverb or part of a phrasal verb (Set Up, Log In). Verbs it knows are in `PHRASAL`: add any that are missing.
+  5. Hyphenated words: capitalize the first part, and the others by rule 3 (One-Pot, Out-of-the-Box, Two-Thirds).
+  6. Keep brands, acronyms, units and URLs as typed (iPhone, UK, kWh).
 - Snacks are a meal slot people fill themselves: plans only fill `PLANNED_SLOTS` (`lib/food.ts`), and keep the snacks already there.
 - Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the Meals list on `/recipes`. `menuFor` puts them on the menu when
   it's given them, and `planPool` leaves out thumbs down ("no"), so pick anything automatic from `planPool`. People can still add those themselves.

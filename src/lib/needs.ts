@@ -1,7 +1,7 @@
 // What a household can't or won't eat, and the recipes that leaves.
 // Allergies: the 14 regulated allergens listed by Allergy UK. Intolerances: the foods the NHS page names, plus coeliac
 // disease. The tags are about typical UK own-brand products, and lean towards leaving food out. Labels still decide.
-import { customIn, ingredient, INGREDIENTS, isCustom, RECIPES, type Menu, type Recipe } from "./food";
+import { customIn, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Recipe } from "./food";
 import { toRecipe, type OwnRecipe } from "./recipes";
 
 export type Diet = "any" | "pescatarian" | "vegetarian" | "lacto" | "ovo" | "vegan";
@@ -83,8 +83,23 @@ export const FOODS = [...new Set(RECIPES.flatMap((x) => Object.keys(x.uses)))].m
 /** True when anything on a label could matter to this household. */
 export const mustCheckLabels = (n: FoodNeeds) => n.allergies.length + n.intolerances.length > 0;
 
+/** Whether an item the owner added suits a household. Undefined when we can't tell. */
+function itemFits(n: FoodNeeds, { diet, levels }: Item): boolean | undefined {
+  const suits: Record<Diet, boolean> = {
+    any: true, pescatarian: diet !== "meat", vegetarian: diet === "vegan" || diet === "vegetarian", vegan: diet === "vegan",
+    lacto: diet === "vegan" || (diet === "vegetarian" && levels.eggs !== "yes"), ovo: diet === "vegan" || (diet === "vegetarian" && levels.milk !== "yes"),
+  };
+  if (!suits[n.diet]) return false;
+  // the owner isn't asked about lactose, and gluten covers coeliac disease
+  const known: Record<string, string> = { lactose: "milk", coeliac: "gluten" };
+  const all = [...n.allergies, ...n.intolerances].map((id) => levels[known[id] ?? id]);
+  if (all.some((l) => l === "yes" || l === "maybe")) return false;
+  // a food they've ruled out could be in anything
+  return all.includes(undefined as never) || n.avoid.length ? undefined : true;
+}
+
 /** What this household uses for an ingredient: itself, a swap, "" to leave it out, or undefined when nothing fits. */
-function swapper(n: FoodNeeds) {
+function swapper(n: FoodNeeds, items: Items) {
   const blocks = (options: Option[], ids: string[]) => options.filter((o) => ids.includes(o.id)).flatMap((o) => o.blocks);
   const diet = new Set(blocks(DIETS, [n.diet]));
   const strict = new Set([...blocks(ALLERGIES, n.allergies), ...blocks(INTOLERANCES, n.intolerances)]);
@@ -92,21 +107,21 @@ function swapper(n: FoodNeeds) {
   const fits = (id: string) =>
     !avoid.has(id) && !tags(CONTAINS, id).some((t) => diet.has(t) || strict.has(t)) && !tags(MAYBE, id).some((t) => strict.has(t));
   // nobody has checked a custom ingredient, so it passes here and menuFor marks the recipe
-  return (id: string) => (isCustom(id) || fits(id) ? id : SWAPS[id]?.find((s) => s === "" || fits(s)));
+  return (id: string) => Object.hasOwn(items, id) ? (itemFits(n, items[id]) === false ? undefined : id) : (isCustom(id) || fits(id) ? id : SWAPS[id]?.find((s) => s === "" || fits(s)));
 }
 
 /** The ingredients that keep a recipe off this household's menu. */
-export const clashes = (n: FoodNeeds, x: Recipe) => {
-  const swap = swapper(n);
-  return Object.keys(x.uses).filter((id) => swap(id) === undefined).map((id) => ingredient(id).name);
+export const clashes = (n: FoodNeeds, x: Recipe, items: Items) => {
+  const swap = swapper(n, items);
+  return Object.keys(x.uses).filter((id) => swap(id) === undefined).map((id) => ingredient(id, items).name);
 };
 
 /** The recipes this household can eat, ours and their own, with ingredients swapped where that's what makes one fit. */
-export function menuFor(n: FoodNeeds, own: OwnRecipe[]): Menu {
-  const swap = swapper(n);
+export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items): Menu {
+  const swap = swapper(n, items);
   const picky = n.diet !== "any" || n.allergies.length + n.intolerances.length + n.avoid.length > 0;
   const menu: Menu = new Map();
-  for (const recipe of [...RECIPES, ...own.map(toRecipe)]) {
+  for (const recipe of [...RECIPES, ...own.map((x) => toRecipe(x, items))]) {
     const uses: Recipe["uses"] = {};
     const changes: string[] = [];
     let ok = true;
@@ -127,11 +142,11 @@ export function menuFor(n: FoodNeeds, own: OwnRecipe[]): Menu {
     if (changes.length) {
       fitted.lines = recipe.lines?.flatMap((l) => {
         const to = swap(l.id);
-        return to === l.id ? l : to ? { ...l, id: to, name: ingredient(to).name.toLowerCase() } : [];
+        return to === l.id ? l : to ? { ...l, id: to, name: ingredient(to, items).name.toLowerCase() } : [];
       });
     }
-    const custom = customIn(recipe);
-    if (picky && custom.length) fitted.unchecked = custom.map((id) => ingredient(id).name.toLowerCase());
+    const unsure = [...(picky ? customIn(recipe) : []), ...Object.keys(recipe.uses).filter((id) => Object.hasOwn(items, id) && itemFits(n, items[id]) === undefined)];
+    if (unsure.length) fitted.unchecked = unsure.map((id) => ingredient(id, items).name.toLowerCase());
     menu.set(recipe.id, fitted);
   }
   return menu;

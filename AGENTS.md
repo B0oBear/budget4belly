@@ -18,6 +18,10 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `todos.ts` — example CRUD server functions scoped to the user.
   - `basePrices.ts` — the shared price list, changed only by the owner on `/prices` (the account whose email is the
     `OWNER_EMAIL` secret; set it after that account exists). ONS averages are fetched on request, reviewed, then saved.
+  - `items.ts` — items the owner adds on `/prices` for people's own recipes (checks in `src/lib/items.ts`), with diet and
+    allergens. Built-in recipes can't use them: they're only in the database.
+- New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
+  it's safe for everyone. A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
 - `src/lib/averages.ts` — which ONS product matches each ingredient, and pack conversions. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it

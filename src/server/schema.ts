@@ -1,8 +1,8 @@
 // The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
-import type { Slot } from "../lib/food";
+import type { ItemDiet, Level, Slot } from "../lib/food";
 import type { Line } from "../lib/recipes";
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   id: integer().primaryKey(),
@@ -21,7 +21,8 @@ export const settings = sqliteTable("settings", {
   userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   currency: text().notNull(),
   people: integer().notNull(),
-  /** The usual week's food budget: up to weeklyFood, and from weeklyFoodMin when it's a range (0 when it isn't). */
+  /** The usual week's food budget: up to weeklyFood, and from weeklyFoodMin when it's a range (0 when it isn't).
+   *  Money left blank on the form is 0, and a goal without a name is "". */
   weeklyFood: integer("weekly_food").notNull(),
   weeklyFoodMin: integer("weekly_food_min").notNull().default(0),
   monthlyIncome: integer("monthly_income").notNull(),
@@ -120,6 +121,24 @@ export const basePrices = sqliteTable("base_prices", {
   source: text().$type<"ons" | "manual">().notNull(),
   /** The first of the month for an average, or the day it was typed in. */
   pricedOn: text("priced_on").notNull(),
+});
+
+/** Items the owner added for people to use in their own recipes (items.ts). Each has its price in base_prices. */
+export const items = sqliteTable("items", {
+  /** "item-<8 hex digits>" */
+  id: text().primaryKey(),
+  name: text().notNull(),
+  pack: integer().notNull(),
+  unit: text().$type<"g" | "ml" | "items">().notNull(),
+  each: integer(),
+  aisle: text().notNull(),
+  diet: text().$type<ItemDiet>().notNull(),
+  levels: text({ mode: "json" }).$type<Record<string, Level>>().notNull(),
+  /** Per 100g or 100ml, or in one item. Both 0 when `hasNutrition` is false. */
+  kcal: real().notNull(),
+  protein: real().notNull(),
+  hasNutrition: integer("has_nutrition", { mode: "boolean" }).notNull(),
+  veg: text().$type<"v" | "">().notNull(),
 });
 
 /** Extra shopping list items that no recipe needs (washing-up liquid and so on). */

@@ -6,7 +6,7 @@ import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/u
 import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { priceNote } from "../../lib/averages";
 import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
-import { budgetFor, showRange } from "../../lib/budget";
+import { budgetFor, goalLabel, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
 import { addExpense, addSaving, markItem, setPrice } from "../../server/planner";
@@ -26,8 +26,8 @@ function Shopping() {
   const { run, busy, error } = useRun();
   const [editing, setEditing] = useState<string | null>(null);
   const fmt = (n: number) => money(n, s.currency);
-  const pricing = { currency: s.currency, prices: d.prices, base: d.base };
-  const items = shoppingList(menuFor(d.needs, d.own), d.meals.map((m) => m.recipeId), s.people, pricing);
+  const pricing = { currency: s.currency, prices: d.prices, base: d.base, items: d.items };
+  const items = shoppingList(menuFor(d.needs, d.own, d.items), d.meals.map((m) => m.recipeId), s.people, pricing);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const total = shopTotal(items, have);
   const toBuy = items.filter((i) => !have.has(i.ing.id));
@@ -152,13 +152,13 @@ function Shopping() {
         <h2>After the shop</h2>
         {d.weekGroceries > 0 && (
           <p>
-            You've spent {fmt(d.weekGroceries)} on groceries this week, {left >= 0 ? `${fmt(left)} under` : `${fmt(-left)} over`} budget.
+            You've spent {fmt(d.weekGroceries)} on groceries this week{budget.max > 0 && `, ${left >= 0 ? `${fmt(left)} under` : `${fmt(-left)} over`} budget`}.
           </p>
         )}
         {d.weekGroceries > 0 && left > 0 && (d.weekBanked ? (
-          <p className="muted">You've already moved this week's leftover to {s.goalName}.</p>
+          <p className="muted">You've already moved this week's leftover to {goalLabel(s)}.</p>
         ) : (
-          <p><button disabled={busy} onClick={() => run(() => addSaving({ data: { amount: left, week } }))}>Move {fmt(left)} to {s.goalName}</button></p>
+          <p><button disabled={busy} onClick={() => run(() => addSaving({ data: { amount: left, week } }))}>Move {fmt(left)} to {goalLabel(s)}</button></p>
         ))}
         <form className="row" onSubmit={onLog}>
           <label className="grow">

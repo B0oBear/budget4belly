@@ -35,7 +35,7 @@ export type Meal = { date: string; slot: Slot; recipeId: string };
 
 /**
  * Fills the empty slots of a week. Starts from a varied random week, then swaps meals for ones that bring the whole
- * shop closer to the budget (between min and max). Several tries, the later ones allowing more repeats; the first that
+ * shop closer to the budget (between min and max; a max of 0 is no budget, so anything fits). Several tries, the later ones allowing more repeats; the first that
  * fits wins, else the closest found. A slot no recipe suits stays empty.
  */
 export function pickMeals(o: {
@@ -47,7 +47,7 @@ export function pickMeals(o: {
   // how often one recipe may appear in the week: dinners vary most
   const varied = { breakfast: 3, lunch: 2, dinner: Math.ceil(7 / Math.max(1, pools.dinner.length)) };
   // going over is far worse than not reaching the bottom of the range
-  const miss = (total: number) => (total > o.budget.max ? (total - o.budget.max) * 100 : Math.max(0, o.budget.min - total));
+  const miss = (total: number) => (!o.budget.max ? 0 : total > o.budget.max ? (total - o.budget.max) * 100 : Math.max(0, o.budget.min - total));
   // tight budgets: cook once, eat it again, so fewer part-used packs
   const repeats = { breakfast: 7, lunch: 4, dinner: 3 };
   const any = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];

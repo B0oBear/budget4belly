@@ -26,9 +26,9 @@ function Meals() {
   const { run, busy, error } = useRun();
   const [open, setOpen] = useState<{ date: string; slot: Slot } | null>(null);
   const [budgeting, setBudgeting] = useState(false);
-  const menu = useMemo(() => menuFor(d.needs, d.own), [d.needs, d.own]);
+  const menu = useMemo(() => menuFor(d.needs, d.own, d.items), [d.needs, d.own, d.items]);
   const budget = budgetFor(d, week);
-  const pricing = { currency: s.currency, prices: d.prices, base: d.base };
+  const pricing = { currency: s.currency, prices: d.prices, base: d.base, items: d.items };
   const fmt = (n: number) => money(n, s.currency);
   const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
@@ -60,9 +60,10 @@ function Meals() {
           </div>
         </div>
         <Meter value={total} max={budget.max} from={budget.min} label="Planned shop against food budget" />
-        <p className={left < 0 ? "error" : "muted"}>
+        <p className={budget.max && left < 0 ? "error" : "muted"}>
           {d.meals.length === 0
-            ? "Nothing planned yet. The plan picks meals whose whole shop fits your budget."
+            ? `Nothing planned yet. ${budget.max ? "The plan picks meals whose whole shop fits your budget." : "Set a budget if you'd like the plan to keep to one."}`
+            : !budget.max ? "You haven't set a food budget, so the plan doesn't limit the cost."
             : left < 0
               ? `${fmt(-left)} over. Swap a meal for a cheaper one, or mark food you already have on the shopping list.`
               : total < budget.min
@@ -77,7 +78,7 @@ function Meals() {
 
       <div className="week">
         {weekDays(week).map((date) => {
-          const n = nutrition(SLOTS.flatMap((slot) => menu.get(at(date, slot) ?? "") ?? []));
+          const n = nutrition(SLOTS.flatMap((slot) => menu.get(at(date, slot) ?? "") ?? []), d.items);
           return (
             <section key={date} className={date === d.today ? "day today" : "day"}>
               <header>

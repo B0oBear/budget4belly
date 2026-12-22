@@ -43,7 +43,7 @@ function Recipes() {
     const fitted = menu.get(x.id);
     if (!fitted) return `Off the menu: ${list(clashes(d.needs, x, d.items)).toLowerCase()} doesn't fit your food needs.`;
     if (fitted.unchecked) return `We can't check ${list(fitted.unchecked)} against your food needs, so only you can add this to a week.`;
-    if (unpriced(Object.keys(x.uses), pricing).length) return "Needs prices before we can plan it for you. You can still add it to a week yourself.";
+    if (unpriced(Object.keys(x.uses), pricing).length) return x.slot === "snack" ? "Needs prices before we can count what it costs." : "Needs prices before we can plan it for you. You can still add it to a week yourself.";
     return null;
   };
 

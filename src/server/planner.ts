@@ -289,7 +289,7 @@ export const deleteSaving = createServerFn({ method: "POST" })
     await orm.delete(savings).where(and(eq(savings.id, data.id), eq(savings.userId, context.user.id)));
   });
 
-/** Plans the week to fit the food budget. `replace` starts again; otherwise only empty slots are filled. */
+/** Plans the week to fit the food budget. `replace` starts again, keeping the snacks; otherwise only empty slots are filled. */
 export const planWeek = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true }))
@@ -302,7 +302,7 @@ export const planWeek = createServerFn({ method: "POST" })
       readBudgets(me, set.weekStart), readMeals(me, week), readMarks(me, week), readPrices(me), getBasePrices(), getItems(),
     ]);
     const picked = pickMeals({
-      week, keep: data.replace ? [] : current, menu: menuFor(needs, own, items), people: set.people, budget: budgetFor({ settings: set, budgets }, week),
+      week, keep: data.replace ? current.filter((m) => m.slot === "snack") : current, menu: menuFor(needs, own, items), people: set.people, budget: budgetFor({ settings: set, budgets }, week),
       pricing: { currency: set.currency, prices: priceMap, base, items },
       have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
     });

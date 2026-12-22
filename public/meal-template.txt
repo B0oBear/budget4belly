@@ -5,7 +5,7 @@
 # Copy the blank meal at the bottom once for every meal you want to add.
 #
 #   MEAL            The meal's name.
-#   TYPE            breakfast, lunch or dinner.
+#   TYPE            breakfast, lunch, dinner or snack.
 #   SERVINGS        How many people the whole recipe feeds.
 #   PORTION WEIGHT  Optional. One person's portion, like 350g or 12 oz.
 #   MINUTES         Optional. How long it takes.

@@ -30,7 +30,7 @@ export function MealDialog(props: {
         <p className="muted">{dayName(props.date)} {props.slot}</p>
         <button className="link" onClick={() => ref.current?.close()}>Close</button>
       </div>
-      <h2 id="meal-title">{recipe?.name ?? "Pick a meal"}</h2>
+      <h2 id="meal-title">{recipe?.name ?? `Pick a ${props.slot === "snack" ? "snack" : "meal"}`}</h2>
       {recipe && n && (
         <>
           <p className="muted">

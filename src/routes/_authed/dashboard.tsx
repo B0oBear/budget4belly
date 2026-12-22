@@ -41,6 +41,7 @@ function Dashboard() {
           <ul className="lines">
             {SLOTS.map((slot) => {
               const x = menu.get(d.meals.find((m) => m.date === d.today && m.slot === slot)?.recipeId ?? "");
+              if (slot === "snack" && !x) return null;
               return <li key={slot}><span><small className="cap">{slot}</small>{x?.name ?? "Nothing planned"}</span>{x?.mins && <span className="muted">{x.mins} min</span>}</li>;
             })}
           </ul>

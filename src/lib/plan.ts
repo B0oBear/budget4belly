@@ -1,5 +1,5 @@
 // Dates (plain YYYY-MM-DD strings, weeks start on the day the user picks) and the weekly meal picker.
-import { planPool, shoppingList, shopTotal, SLOTS, type Menu, type Pricing, type Slot } from "./food";
+import { planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Slot } from "./food";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, n: number) => {
@@ -32,9 +32,10 @@ export const shortDate = (date: string) => show(date, { day: "numeric", month: "
 export const monthName = (month: string) => show(`${month}-01`, { month: "long", year: "numeric" });
 
 export type Meal = { date: string; slot: Slot; recipeId: string };
+type Planned = (typeof PLANNED_SLOTS)[number];
 
 /**
- * Fills the empty slots of a week. Starts from a varied random week, then swaps meals for ones that bring the whole
+ * Fills the empty slots of a week, apart from snacks. Starts from a varied random week, then swaps meals for ones that bring the whole
  * shop closer to the budget (between min and max; a max of 0 is no budget, so anything fits). Several tries, the later ones allowing more repeats; the first that
  * fits wins, else the closest found. A slot no recipe suits stays empty.
  */
@@ -43,7 +44,7 @@ export function pickMeals(o: {
 }): Meal[] {
   const cost = (meals: Meal[]) => shopTotal(shoppingList(o.menu, meals.map((m) => m.recipeId), o.people, o.pricing), o.have);
   const taken = new Set(o.keep.map((m) => `${m.date} ${m.slot}`));
-  const pools = Object.fromEntries(SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Slot, string[]>;
+  const pools = Object.fromEntries(PLANNED_SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Planned, string[]>;
   // how often one recipe may appear in the week: dinners vary most
   const varied = { breakfast: 3, lunch: 2, dinner: Math.ceil(7 / Math.max(1, pools.dinner.length)) };
   // going over is far worse than not reaching the bottom of the range
@@ -57,14 +58,14 @@ export function pickMeals(o: {
   for (let attempt = 0; attempt < 12; attempt++) {
     const limit = attempt < 5 ? varied : repeats;
     const all = [...o.keep];
-    const allowed = (slot: Slot, except?: Meal) => {
+    const allowed = (slot: Planned, except?: Meal) => {
       const used = (id: string) => all.filter((m) => m !== except && m.slot === slot && m.recipeId === id).length;
       const free = pools[slot].filter((id) => used(id) < limit[slot]);
       return free.length ? free : pools[slot];
     };
-    const added: Meal[] = [];
+    const added: (Meal & { slot: Planned })[] = [];
     for (const date of weekDays(o.week)) {
-      for (const slot of SLOTS) {
+      for (const slot of PLANNED_SLOTS) {
         if (taken.has(`${date} ${slot}`) || !pools[slot].length) continue;
         const meal = { date, slot, recipeId: any(allowed(slot)) };
         all.push(meal);

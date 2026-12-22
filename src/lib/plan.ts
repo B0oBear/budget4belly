@@ -1,5 +1,5 @@
 // Dates (plain YYYY-MM-DD strings, weeks start on the day the user picks) and the weekly meal picker.
-import { ingredient, packPrice, planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Slot } from "./food";
+import { ingredient, packPrice, planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Rating, type Slot } from "./food";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, n: number) => {
@@ -34,12 +34,14 @@ export const monthName = (month: string) => show(`${month}-01`, { month: "long",
 /** `leftover` is a meal cooked with an earlier one (batches in lib/advice.ts). */
 export type Meal = { date: string; slot: Slot; recipeId: string; leftover?: boolean };
 type Planned = (typeof PLANNED_SLOTS)[number];
+/** How many times likelier than an unrated meal a plan is to try one. The limits on repeats still hold, so weeks stay varied. */
+const LIKELIER: Partial<Record<Rating, number>> = { love: 4, like: 2 };
 
 /**
  * Fills the empty slots of a week, apart from snacks. Starts from a varied random week, then swaps meals for ones that bring the whole
  * shop closer to the budget (between min and max; a max of 0 is no budget, so anything fits). Several tries, the later ones allowing more repeats; the first that
  * fits wins, else the closest found. A slot no recipe suits stays empty. With `stock` left from last week, the plan also tries to use it up,
- * and doesn't mind coming in under the budget.
+ * and doesn't mind coming in under the budget. Meals rated thumbs up come up more often, as far as the budget allows.
  */
 export function pickMeals(o: {
   week: string; keep: Meal[]; menu: Menu; people: number; budget: { min: number; max: number }; pricing: Pricing; have: Set<string>; stock: Record<string, number>;
@@ -65,6 +67,12 @@ export function pickMeals(o: {
   const repeats = { breakfast: 7, lunch: 4, dinner: 3 };
   const any = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
+  const weight = (id: string) => LIKELIER[o.menu.get(id)?.rating ?? "ok"] ?? 1;
+  const pick = (ids: string[]) => {
+    let at = Math.random() * ids.reduce((sum, id) => sum + weight(id), 0);
+    return ids.find((id) => (at -= weight(id)) < 0) ?? ids[ids.length - 1];
+  };
+
   let best: Meal[] = [];
   let bestMiss = Infinity;
   for (let attempt = 0; attempt < (saved.length ? 6 : 12); attempt++) {
@@ -79,7 +87,7 @@ export function pickMeals(o: {
     for (const date of weekDays(o.week)) {
       for (const slot of PLANNED_SLOTS) {
         if (taken.has(`${date} ${slot}`) || !pools[slot].length) continue;
-        const meal = { date, slot, recipeId: any(allowed(slot)) };
+        const meal = { date, slot, recipeId: pick(allowed(slot)) };
         all.push(meal);
         added.push(meal);
       }
@@ -89,7 +97,7 @@ export function pickMeals(o: {
     for (let i = 0; i < 350 && off > 0; i++) {
       const meal = any(added);
       const before = meal.recipeId;
-      meal.recipeId = any(allowed(meal.slot, meal));
+      meal.recipeId = pick(allowed(meal.slot, meal));
       const next = miss(all);
       if (next <= off) off = next;
       else meal.recipeId = before;

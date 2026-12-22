@@ -4,7 +4,7 @@ import { and, desc, eq, gte, lte, sql, sum } from "drizzle-orm";
 import { leftovers } from "../lib/advice";
 import type { WeekBudgets } from "../lib/budget";
 import { budgetFor } from "../lib/budget";
-import { CURRENCIES, isIngredient, SLOTS, type Currency, type Slot } from "../lib/food";
+import { CURRENCIES, isIngredient, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, pickMeals, today, weekFromKey, weekKey, weekOf, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, type OwnRecipe, type RecipeInput } from "../lib/recipes";
@@ -12,7 +12,7 @@ import { authed } from "./auth";
 import { getBasePrices } from "./basePrices";
 import { orm } from "./db.server";
 import { getItems } from "./items";
-import { bills, expenses, foodNeeds, marks, meals, prices, recipes, savings, settings, stock, todos, weekBudgets } from "./schema";
+import { bills, expenses, foodNeeds, marks, meals, prices, ratings, recipes, savings, settings, stock, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
 export type Settings = {
@@ -85,6 +85,9 @@ const readStock = async (userId: number, wk: string) =>
 const readPrices = async (userId: number) =>
   Object.fromEntries((await orm.select().from(prices).where(eq(prices.userId, userId))).map((p) => [p.item, p.price]));
 
+const readRatings = async (userId: number): Promise<Ratings> =>
+  Object.fromEntries((await orm.select().from(ratings).where(eq(ratings.userId, userId))).map((r) => [r.recipeId, r.rating]));
+
 /** Everything the pages show for one week and one month. */
 export const getPlanner = createServerFn({ method: "GET" })
   .middleware([authed])
@@ -101,7 +104,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: expenses.id, date: expenses.date, category: expenses.category, note: expenses.note, amount: expenses.amount })
         .from(expenses).where(and(eq(expenses.userId, me), gte(expenses.date, from), lte(expenses.date, to)))
         .orderBy(desc(expenses.date), desc(expenses.id));
-    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, base, items, stockMap, extras] = await Promise.all([
+    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, base, items, stockMap, extras, ratingMap] = await Promise.all([
       readNeeds(me),
       readOwn(me),
       readBudgets(me, start),
@@ -118,13 +121,14 @@ export const getPlanner = createServerFn({ method: "GET" })
       getItems(),
       readStock(me, week),
       orm.select({ id: todos.id, title: todos.title, done: todos.done }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
+      readRatings(me),
     ]);
     const banked = await orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, weekKey(week)))).get();
     return {
       week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null, bills: billRows, expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved: Number(saved?.total ?? 0), weekBanked: !!banked,
-      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, base, items, stock: stockMap, extras,
+      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, base, items, stock: stockMap, extras, ratings: ratingMap,
     };
   });
 
@@ -197,7 +201,26 @@ export const importRecipes = createServerFn({ method: "POST" })
     await pruneMeals(me);
   });
 
-/** Deletes a recipe and takes it off every plan. */
+/** Rates a meal, or forgets its rating when `rating` is null. Meals already planned stay where they are. */
+export const setRating = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    return { recipeId: text(x.recipeId, "meal", 60), rating: x.rating === null ? null : oneOf(x.rating, RATINGS, "rating") };
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const { recipeId, rating } = data;
+    if (rating === null) {
+      await orm.delete(ratings).where(and(eq(ratings.userId, me), eq(ratings.recipeId, recipeId)));
+      return;
+    }
+    if (!RECIPES.some((x) => x.id === recipeId) && !(await readOwn(me)).some((x) => ownId(x.id) === recipeId)) throw new Error("Unknown recipe");
+    await orm.insert(ratings).values({ userId: me, recipeId, rating })
+      .onConflictDoUpdate({ target: [ratings.userId, ratings.recipeId], set: { rating } });
+  });
+
+/** Deletes a recipe with its rating, and takes it off every plan. */
 export const deleteRecipe = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)
   .handler(async ({ data, context }) => {
@@ -205,6 +228,8 @@ export const deleteRecipe = createServerFn({ method: "POST" })
     await orm.batch([
       orm.delete(recipes).where(and(eq(recipes.id, data.id), eq(recipes.userId, me))),
       orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.recipeId, ownId(data.id)))),
+      // SQLite can give a deleted recipe's id to the next one
+      orm.delete(ratings).where(and(eq(ratings.userId, me), eq(ratings.recipeId, ownId(data.id)))),
     ]);
   });
 
@@ -305,11 +330,11 @@ const readWeek = async (me: number, day: string) => {
   const [set, needs, own] = await Promise.all([readSettings(me), readNeeds(me), readOwn(me)]);
   if (!set || !needs) throw new Error("Finish your setup first");
   const week = weekOf(day, set.weekStart);
-  const [current, markRows, stockMap, priceMap, base, items] = await Promise.all([
-    readMeals(me, week), readMarks(me, week), readStock(me, week), readPrices(me), getBasePrices(), getItems(),
+  const [current, markRows, stockMap, priceMap, base, items, ratingMap] = await Promise.all([
+    readMeals(me, week), readMarks(me, week), readStock(me, week), readPrices(me), getBasePrices(), getItems(), readRatings(me),
   ]);
   return {
-    set, week, today: today(), meals: current, menu: menuFor(needs, own, items), people: set.people, stock: stockMap,
+    set, week, today: today(), meals: current, menu: menuFor(needs, own, items, ratingMap), people: set.people, stock: stockMap,
     pricing: { currency: set.currency, prices: priceMap, base, items },
     have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
   };
@@ -321,9 +346,14 @@ async function fillWeek(me: number, day: string, replace: boolean) {
   const { set, meals: current, ...w } = await readWeek(me, day);
   const budgets = await readBudgets(me, set.weekStart);
   const picked = pickMeals({ ...w, keep: replace ? current.filter((m) => m.slot === "snack") : current, budget: budgetFor({ settings: set, budgets }, w.week) });
-  if (!picked.length) return;
-  const [first, ...rest] = picked.map((m) => writeMeal(me, m));
-  await orm.batch([first, ...rest]);
+  // a new plan has nothing to put over a thumbs down meal when it's all there is for that slot, so it comes off
+  const filled = new Set(picked.map((m) => `${m.date} ${m.slot}`));
+  const drop = replace ? current.filter((m) => m.slot !== "snack" && w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];
+  const [first, ...rest] = [
+    ...picked.map((m) => writeMeal(me, m)),
+    ...drop.map((m) => orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, m.date), eq(meals.slot, m.slot)))),
+  ];
+  if (first) await orm.batch([first, ...rest]);
 }
 
 /** Counts what this week leaves in the packs as food for next week, then fills the gaps in next week's plan with meals that use it. */

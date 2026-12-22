@@ -1,7 +1,7 @@
 // What a household can't or won't eat, and the recipes that leaves.
 // Allergies: the 14 regulated allergens listed by Allergy UK. Intolerances: the foods the NHS page names, plus coeliac
 // disease. The tags are about typical UK own-brand products, and lean towards leaving food out. Labels still decide.
-import { customIn, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Recipe } from "./food";
+import { customIn, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Ratings, type Recipe } from "./food";
 import { toRecipe, type OwnRecipe } from "./recipes";
 
 export type Diet = "any" | "pescatarian" | "vegetarian" | "lacto" | "ovo" | "vegan";
@@ -116,8 +116,9 @@ export const clashes = (n: FoodNeeds, x: Recipe, items: Items) => {
   return Object.keys(x.uses).filter((id) => swap(id) === undefined).map((id) => ingredient(id, items).name);
 };
 
-/** The recipes this household can eat, ours and their own, with ingredients swapped where that's what makes one fit. */
-export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items): Menu {
+/** The recipes this household can eat, ours and their own, with ingredients swapped where that's what makes one fit.
+ *  Without `ratings`, planPool offers meals they've rated thumbs down. */
+export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items, ratings: Ratings = {}): Menu {
   const swap = swapper(n, items);
   const picky = n.diet !== "any" || n.allergies.length + n.intolerances.length + n.avoid.length > 0;
   const menu: Menu = new Map();
@@ -147,6 +148,7 @@ export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items): Menu {
     }
     const unsure = [...(picky ? customIn(recipe) : []), ...Object.keys(recipe.uses).filter((id) => Object.hasOwn(items, id) && itemFits(n, items[id]) === undefined)];
     if (unsure.length) fitted.unchecked = unsure.map((id) => ingredient(id, items).name.toLowerCase());
+    if (ratings[recipe.id]) fitted.rating = ratings[recipe.id];
     menu.set(recipe.id, fitted);
   }
   return menu;

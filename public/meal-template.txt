@@ -22,7 +22,7 @@
 #
 # EXAMPLE
 #
-#   MEAL: Beef chilli
+#   MEAL: Beef Chilli
 #   TYPE: dinner
 #   SERVINGS: 4
 #   PORTION WEIGHT: 350g

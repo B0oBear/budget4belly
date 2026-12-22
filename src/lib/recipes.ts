@@ -2,6 +2,7 @@
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
 // allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
 import { customId, ingredient, INGREDIENTS, SLOTS, type Items, type Recipe, type Slot } from "./food";
+import { titleCase } from "./titleCase";
 
 export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
 export type Line = { qty: number; unit: Unit; name: string };
@@ -73,7 +74,7 @@ const whole = (v: unknown, max: number) => typeof v === "number" && Number.isInt
 /** Checks a recipe from the form, a file or a request. Throws a message fit to show. */
 export function checkRecipe(d: unknown): RecipeInput {
   const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
-  const name = clean(x.name);
+  const name = titleCase(clean(x.name));
   if (!name) throw new Error("Give the meal a name");
   if (name.length > LIMITS.name) throw new Error(`Keep the meal name under ${LIMITS.name} characters`);
   if (!SLOTS.includes(x.slot as Slot)) throw new Error("Choose breakfast, lunch, dinner or snack");

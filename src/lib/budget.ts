@@ -1,3 +1,4 @@
+import { allPayments, totalOf, type Bill } from "./bills";
 import { monthOf, weekDays, weekMonths, weeksIn } from "./plan";
 
 export type FoodPeriod = "week" | "month";
@@ -64,16 +65,16 @@ export const goalLabel = (s: { goalName: string }) => s.goalName || "Savings";
 
 type Row = { category: string; amount: number };
 
-/** The month's plan: income, less bills, food and saving, leaves "everything else". Groceries only count against food. */
+/** The month's plan: income, less regular costs, food and saving, leaves "everything else". Groceries only count against food. */
 export function monthPlan(d: {
   settings: { monthlyIncome: number; monthlySaving: number; weeklyFood: number; foodPeriod: FoodPeriod; monthlyFood: number };
   month: string;
   budgets: WeekBudgets;
-  bills: { amount: number }[];
+  bills: Bill[];
   expenses: Row[];
 }) {
   const add = (rows: { amount: number }[]) => rows.reduce((n, x) => n + x.amount, 0);
-  const bills = add(d.bills);
+  const bills = totalOf(allPayments(d.bills, d.month));
   // the most each week may cost; weeks with their own budget move the month up or down
   const changed = Object.entries(d.budgets).filter(([week]) => week.startsWith(d.month)).reduce((n, [, b]) => n + b.max - d.settings.weeklyFood, 0);
   const food = d.settings.foodPeriod === "month" ? d.settings.monthlyFood : Math.max(0, Math.round((d.settings.weeklyFood * 52) / 12) + changed);

@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SpendForm } from "../../components/SpendForm";
-import { Meter } from "../../components/ui";
+import { list, Meter } from "../../components/ui";
 import { batches, mealKey } from "../../lib/advice";
+import { nextDue, totalOf } from "../../lib/bills";
 import { budgetFor, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money, shoppingList, shopTotal, SLOTS } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
-import { dayName } from "../../lib/plan";
+import { addDays, dayDate, dayName } from "../../lib/plan";
 
 export const Route = createFileRoute("/_authed/dashboard")({
   loader: () => loadPlanner(),
@@ -20,6 +21,9 @@ function Dashboard() {
   const { settings: s } = d;
   const fmt = (n: number) => money(n, s.currency);
   const p = monthPlan(d);
+  const next = nextDue(d.bills, d.today);
+  const nextOn = next[0]?.date;
+  const nextDay = nextOn && (nextOn === d.today ? "today" : nextOn === addDays(d.today, 1) ? "tomorrow" : `on ${nextOn < addDays(d.today, 7) ? dayName(nextOn) : dayDate(nextOn)}`);
   const menu = menuFor(d.needs, d.own, d.items);
   const budget = budgetFor(d, d.week);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
@@ -59,8 +63,9 @@ function Dashboard() {
         </section>
         <section className="card">
           <h2>Left to spend this month</h2>
-          <p className="figure"><strong>{!s.monthlyIncome ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after bills, food and saving</p>
+          <p className="figure"><strong>{!s.monthlyIncome ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and saving</p>
           <Meter value={p.otherSpent} max={Math.max(0, p.other)} label="Spending this month apart from groceries" />
+          {nextDay && <p className="muted">Next: {list(next.map((x) => x.bill.name))}, {fmt(totalOf(next))} {nextDay}</p>}
           <p>{s.monthlyIncome ? <Link to="/budget">See the budget</Link> : <Link to="/setup">Add your income to work this out</Link>}</p>
         </section>
         <section className="card">

@@ -1,6 +1,6 @@
 // The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
-import type { BillCategory, BillChange, Repeat } from "../lib/bills";
+import type { BillCategory, BillChange, BillKind, Repeat } from "../lib/bills";
 import type { FoodPeriod } from "../lib/budget";
 import type { ItemDiet, Level, Rating, Slot } from "../lib/food";
 import type { Line } from "../lib/recipes";
@@ -57,7 +57,7 @@ export const weekBudgets = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.week] })],
 );
 
-/** Regular costs. What each column means is on `Bill` in lib/bills.ts. */
+/** Regular costs and regular income. What each column means is on `Bill` in lib/bills.ts. */
 export const bills = sqliteTable(
   "bills",
   {
@@ -65,6 +65,7 @@ export const bills = sqliteTable(
     userId: owner(),
     name: text().notNull(),
     amount: integer().notNull(),
+    kind: text().$type<BillKind>().notNull().default("cost"),
     category: text().$type<BillCategory>().notNull().default("Other"),
     repeats: text().$type<Repeat>().notNull().default("month"),
     due: text(),
@@ -74,7 +75,7 @@ export const bills = sqliteTable(
   (t) => [index("bills_user").on(t.userId)],
 );
 
-/** New prices for a regular cost, and single payments with their own amount (`BillChange` in lib/bills.ts). */
+/** New amounts for a regular cost or income, and single payments with their own amount (`BillChange` in lib/bills.ts). */
 export const billChanges = sqliteTable(
   "bill_changes",
   {

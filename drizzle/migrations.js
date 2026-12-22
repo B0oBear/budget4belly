@@ -11,6 +11,7 @@ import m0008 from './0008_smooth_baron_strucker.sql';
 import m0009 from './0009_perpetual_the_twelve.sql';
 import m0010 from './0010_cheerful_lifeguard.sql';
 import m0011 from './0011_little_tomorrow_man.sql';
+import m0012 from './0012_young_sugar_man.sql';
 
   export default {
     journal,
@@ -26,7 +27,8 @@ m0007,
 m0008,
 m0009,
 m0010,
-m0011
+m0011,
+m0012
     }
   }
   

@@ -76,7 +76,7 @@ export function checkRecipe(d: unknown): RecipeInput {
   const name = clean(x.name);
   if (!name) throw new Error("Give the meal a name");
   if (name.length > LIMITS.name) throw new Error(`Keep the meal name under ${LIMITS.name} characters`);
-  if (!SLOTS.includes(x.slot as Slot)) throw new Error("Choose breakfast, lunch or dinner");
+  if (!SLOTS.includes(x.slot as Slot)) throw new Error("Choose breakfast, lunch, dinner or snack");
   if (!whole(x.servings, LIMITS.servings)) throw new Error(`Servings should be a whole number from 1 to ${LIMITS.servings}`);
   const portion = x.portion ?? null;
   if (portion !== null && !whole(portion, 5000)) throw new Error("Portion weight should be between 1g and 5kg");

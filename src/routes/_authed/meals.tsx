@@ -5,7 +5,7 @@ import { MealDialog } from "../../components/MealDialog";
 import { ErrorLine, Meter, useRun } from "../../components/ui";
 import { PriceCredit } from "../../components/PriceCredit";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
-import { costPerPerson, money, nutrition, planPool, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
+import { costPerPerson, money, nutrition, PLANNED_SLOTS, planPool, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
 import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
@@ -36,9 +36,11 @@ function Meals() {
   const total = shopTotal(items, have);
   const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;
-  const none = SLOTS.filter((slot) => planPool(slot, menu, pricing).length === 0);
+  const none = PLANNED_SLOTS.filter((slot) => planPool(slot, menu, pricing).length === 0);
   // slots a plan could still fill
-  const empty = (3 - none.length) * 7 - d.meals.filter((m) => !none.includes(m.slot)).length;
+  const empty = (PLANNED_SLOTS.length - none.length) * 7 - d.meals.filter((m) => m.slot !== "snack" && !none.includes(m.slot)).length;
+  const snacks = d.meals.some((m) => m.slot === "snack");
+  const planned = d.meals.some((m) => m.slot !== "snack");
   const plan = (replace: boolean) => run(() => planWeek({ data: { week, replace } }));
 
   return (
@@ -51,9 +53,9 @@ function Meals() {
         <div className="split">
           <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget <button className="link" onClick={() => setBudgeting(true)}>Set budget</button></p>
           <div className="row">
-            {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{busy ? "Planning…" : d.meals.length ? "Fill the gaps" : "Plan my week"}</button>}
-            {d.meals.length > 0 && (
-              <button className="secondary" disabled={busy} onClick={() => confirm("Replace every meal this week with a new plan?") && plan(true)}>
+            {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{busy ? "Planning…" : planned ? "Fill the gaps" : "Plan my week"}</button>}
+            {planned && (
+              <button className="secondary" disabled={busy} onClick={() => confirm(`Replace every meal this week with a new plan?${snacks ? " Your snacks will stay." : ""}`) && plan(true)}>
                 Start a new plan
               </button>
             )}
@@ -91,7 +93,7 @@ function Meals() {
                 return (
                   <button key={slot} className={recipe ? "meal" : "meal empty"} onClick={() => setOpen({ date, slot })}>
                     <small>{slot}</small>
-                    <span>{recipe?.name ?? "Add a meal"}</span>
+                    <span>{recipe?.name ?? (slot === "snack" ? "Add a snack" : "Add a meal")}</span>
                     {recipe && <small>{unpriced(Object.keys(recipe.uses), pricing).length ? "Needs a price" : `${fmt(costPerPerson(recipe, pricing))} each`}{recipe.mins && `, ${recipe.mins} min`}</small>}
                   </button>
                 );
@@ -100,7 +102,7 @@ function Meals() {
           );
         })}
       </div>
-      <p className="muted small">Nutrition is a rough estimate per person for these three meals. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted. Most adults need around 2,000 to 2,500 kcal a day, so have bigger portions, snacks and drinks on top.</p>
+      <p className="muted small">Nutrition is a rough estimate per person for the meals and snacks shown. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted. Most adults need around 2,000 to 2,500 kcal a day, so add snacks, bigger portions and drinks to make up the rest.</p>
       <PriceCredit base={d.base} />
 
       {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} onClose={() => setBudgeting(false)} />}

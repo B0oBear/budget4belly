@@ -1,5 +1,5 @@
 // Dates (plain YYYY-MM-DD strings, weeks start on the day the user picks) and the weekly meal picker.
-import { ingredient, packPrice, planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Rating, type Slot } from "./food";
+import { costPerPerson, ingredient, packPrice, planPool, shoppingList, shopTotal, PLANNED_SLOTS, type Menu, type Pricing, type Rating, type Slot } from "./food";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (date: string, n: number) => {
@@ -51,6 +51,15 @@ export function pickMeals(o: {
   const pools = Object.fromEntries(PLANNED_SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Planned, string[]>;
   // how often one recipe may appear in the week: dinners vary most
   const varied = { breakfast: 3, lunch: 2, dinner: Math.ceil(7 / Math.max(1, pools.dinner.length)) };
+  // when a week comes out over budget, the next tries pick from fewer, cheaper meals: random picks from them all rarely share packs
+  const cheapest = Object.fromEntries(PLANNED_SLOTS.map((s) => {
+    const cost = new Map(pools[s].map((id) => [id, costPerPerson(o.menu.get(id)!, o.pricing)]));
+    return [s, [...pools[s]].sort((a, b) => cost.get(a)! - cost.get(b)!)];
+  })) as Record<Planned, string[]>;
+  const FEWEST = 10;
+  let share = 1;
+  const tooDear = (meals: Meal[]) =>
+    o.budget.max > 0 && shopTotal(shoppingList(o.menu, meals.map((m) => m.recipeId), o.people, o.pricing, o.stock), o.have) > o.budget.max;
   // going over is far worse than not reaching the bottom of the range, or wasting what's left from last week
   const miss = (meals: Meal[]) => {
     const list = shoppingList(o.menu, meals.map((m) => m.recipeId), o.people, o.pricing, o.stock);
@@ -77,11 +86,12 @@ export function pickMeals(o: {
   let bestMiss = Infinity;
   for (let attempt = 0; attempt < (saved.length ? 6 : 12); attempt++) {
     const limit = attempt < (saved.length ? 3 : 5) ? varied : repeats;
+    const from = Object.fromEntries(PLANNED_SLOTS.map((s) => [s, share === 1 ? pools[s] : cheapest[s].slice(0, Math.max(FEWEST, Math.ceil(pools[s].length * share)))])) as Record<Planned, string[]>;
     const all = [...o.keep];
     const allowed = (slot: Planned, except?: Meal) => {
       const used = (id: string) => all.filter((m) => m !== except && m.slot === slot && m.recipeId === id).length;
-      const free = pools[slot].filter((id) => used(id) < limit[slot]);
-      return free.length ? free : pools[slot];
+      const free = from[slot].filter((id) => used(id) < limit[slot]);
+      return free.length ? free : from[slot];
     };
     const added: (Meal & { slot: Planned })[] = [];
     for (const date of weekDays(o.week)) {
@@ -104,6 +114,7 @@ export function pickMeals(o: {
     }
     if (off < bestMiss) [best, bestMiss] = [added, off];
     if (off === 0) break;
+    if (tooDear(all)) share /= 2;
   }
   return best;
 }

@@ -146,7 +146,13 @@ export type Recipe = {
   own?: boolean; portion?: number; lines?: { id: string; name: string; unit: Unit; qty: number }[];
   /** Ingredients we can't check against the household's food needs. */
   unchecked?: string[];
+  rating?: Rating;
 };
+/** What someone thinks of a meal, best first. Plans never pick a "no", and an "ok" is marked on the week in case they'd rather swap it. */
+export const RATINGS = ["love", "like", "ok", "no"] as const;
+export type Rating = (typeof RATINGS)[number];
+/** By recipe id. Meals nobody has rated aren't in it. */
+export type Ratings = Record<string, Rating>;
 /** The recipes one household can eat, by id, with ingredients already swapped (menuFor in lib/needs.ts). */
 export type Menu = Map<string, Recipe>;
 
@@ -257,9 +263,10 @@ export const packPrice = (id: string, p: Pricing) =>
   p.prices[id] ?? Math.round((p.base[id]?.price ?? ingredient(id, p.items).price) * CURRENCIES[p.currency].rate);
 /** Custom ingredients with no price yet. Sums count them as nothing, so say so wherever a sum is shown. */
 export const unpriced = (ids: string[], p: Pricing) => ids.filter((id) => isCustom(id) && p.prices[id] === undefined);
-/** The recipes a plan may pick by itself: not ones with a cost or contents we don't know. */
-export const planPool = (slot: Slot, menu: Menu, p: Pricing) =>
-  recipesFor(slot, menu).filter((x) => !x.unchecked && !unpriced(Object.keys(x.uses), p).length);
+/** Whether we know enough about a recipe's cost and contents to plan it. */
+export const plannable = (x: Recipe, p: Pricing) => !x.unchecked && !unpriced(Object.keys(x.uses), p).length;
+/** The recipes a plan or suggestion may pick by itself: plannable, and not rated thumbs down. */
+export const planPool = (slot: Slot, menu: Menu, p: Pricing) => recipesFor(slot, menu).filter((x) => x.rating !== "no" && plannable(x, p));
 
 /** One person's share of the packs: what the food they eat is worth, not what the shop costs. */
 export const costPerPerson = (x: Recipe, p: Pricing) =>

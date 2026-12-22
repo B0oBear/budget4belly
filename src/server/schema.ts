@@ -1,6 +1,6 @@
 // The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
-import type { ItemDiet, Level, Slot } from "../lib/food";
+import type { ItemDiet, Level, Rating, Slot } from "../lib/food";
 import type { Line } from "../lib/recipes";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -102,6 +102,13 @@ export const recipes = sqliteTable(
     steps: text({ mode: "json" }).$type<string[]>().notNull(),
   },
   (t) => [index("recipes_user").on(t.userId)],
+);
+
+/** What the user thinks of a meal, ours or their own ("own-<id>"). No row means not rated. */
+export const ratings = sqliteTable(
+  "ratings",
+  { userId: owner(), recipeId: text("recipe_id").notNull(), rating: text().$type<Rating>().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.recipeId] })],
 );
 
 /** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */

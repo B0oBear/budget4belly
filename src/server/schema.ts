@@ -13,7 +13,8 @@ export const users = sqliteTable("users", {
 
 const owner = () => integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" });
 
-// Money is whole pence/cents everywhere. Dates are YYYY-MM-DD text; a week is the date of its Monday.
+// Money is whole pence/cents everywhere. Dates are YYYY-MM-DD text; a week is the date of a Monday, whatever day
+// the user's weeks start on (weekKey in lib/plan.ts).
 export const settings = sqliteTable("settings", {
   userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   currency: text().notNull(),
@@ -25,6 +26,8 @@ export const settings = sqliteTable("settings", {
   monthlySaving: integer("monthly_saving").notNull(),
   goalName: text("goal_name").notNull(),
   goalTarget: integer("goal_target").notNull(),
+  /** The day the user's weeks start on: 0 is Sunday, 6 is Saturday. */
+  weekStart: integer("week_start").notNull().default(1),
 });
 
 /** The food form everyone fills in after signing up. Lists hold ids from lib/needs.ts. */

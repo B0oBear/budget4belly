@@ -1,4 +1,4 @@
-// Dates (plain YYYY-MM-DD strings, weeks start on Monday) and the weekly meal picker.
+// Dates (plain YYYY-MM-DD strings, weeks start on the day the user picks) and the weekly meal picker.
 import { recipesFor, shoppingList, shopTotal, SLOTS, type Menu, type Pricing, type Slot } from "./food";
 
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -10,7 +10,15 @@ export const addDays = (date: string, n: number) => {
 export const isDate = (s: unknown): s is string =>
   typeof s === "string" && /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(Date.parse(s)) && addDays(s, 0) === s;
 export const isMonth = (s: unknown): s is string => typeof s === "string" && isDate(`${s}-01`);
-export const weekOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+export const MONDAY = 1;
+/** The first day of the week `date` is in, for weeks that start on `start` (0 is Sunday, 6 is Saturday). */
+export const weekOf = (date: string, start: number) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() - start + 7) % 7));
+/**
+ * Weeks are stored under a Monday whatever day the user's start on, so changing that day keeps what was saved for them.
+ * A week's key is the Monday-to-Sunday week it shares most days with (at least 4). `weekFromKey` is the way back.
+ */
+export const weekKey = (week: string) => weekOf(addDays(week, 3), MONDAY);
+export const weekFromKey = (key: string, start: number) => weekOf(addDays(key, 3), start);
 export const weekDays = (week: string) => Array.from({ length: 7 }, (_, i) => addDays(week, i));
 export const addMonths = (month: string, n: number) => {
   const d = new Date(`${month}-01T00:00:00Z`);

@@ -6,7 +6,7 @@ import { ErrorLine, Meter, toMinor, useRun } from "../../components/ui";
 import { budgetFor, monthPlan, showRange } from "../../lib/budget";
 import { money } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
-import { addDays, addMonths, monthName, shortDate, weekOf } from "../../lib/plan";
+import { addDays, addMonths, monthName, shortDate } from "../../lib/plan";
 import { addBill, addSaving, deleteBill, deleteExpense, deleteSaving } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/budget")({
@@ -24,7 +24,7 @@ function Budget() {
   const fmt = (n: number) => money(n, s.currency);
   const p = monthPlan(d);
   const [budgetWeek, setBudgetWeek] = useState<string | null>(null);
-  const weeks = [0, 7, 14, 21].map((n) => addDays(weekOf(d.today), n));
+  const weeks = [0, 7, 14, 21].map((n) => addDays(d.thisWeek, n));
   const toGo = s.goalTarget - d.saved;
   const months = s.monthlySaving > 0 ? Math.ceil(toGo / s.monthlySaving) : 0;
 

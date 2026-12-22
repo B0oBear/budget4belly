@@ -20,6 +20,18 @@ export const weekOf = (date: string, start: number) => addDays(date, -((new Date
 export const weekKey = (week: string) => weekOf(addDays(week, 3), MONDAY);
 export const weekFromKey = (key: string, start: number) => weekOf(addDays(key, 3), start);
 export const weekDays = (week: string) => Array.from({ length: 7 }, (_, i) => addDays(week, i));
+export const monthOf = (date: string) => date.slice(0, 7);
+/** The days of a week by month, in order: one month, or two when the week runs from one into the next. */
+export function weekMonths(week: string): { month: string; days: string[] }[] {
+  const days = weekDays(week);
+  return [...new Set(days.map(monthOf))].map((month) => ({ month, days: days.filter((d) => monthOf(d) === month) }));
+}
+/** Every week with a day in the month, for weeks that start on `start`. */
+export function weeksIn(month: string, start: number): string[] {
+  const weeks: string[] = [];
+  for (let w = weekOf(`${month}-01`, start); w < `${addMonths(month, 1)}-01`; w = addDays(w, 7)) weeks.push(w);
+  return weeks;
+}
 export const addMonths = (month: string, n: number) => {
   const d = new Date(`${month}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + n);
@@ -29,6 +41,7 @@ const show = (date: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 export const dayName = (date: string) => show(date, { weekday: "long" });
 export const shortDate = (date: string) => show(date, { day: "numeric", month: "short" });
+export const monthOnly = (month: string) => show(`${month}-01`, { month: "long" });
 export const monthName = (month: string) => show(`${month}-01`, { month: "long", year: "numeric" });
 
 /** `leftover` is a meal cooked with an earlier one (batches in lib/advice.ts). */

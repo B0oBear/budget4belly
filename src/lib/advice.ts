@@ -1,6 +1,6 @@
 // The Meals page's suggestions: cheaper swaps, cupboard checks, leftovers, daily food and cooking double. All sums, no server imports.
 import { type Items, type Menu, type Pricing, type Recipe, type ShopItem, type Slot, INGREDIENTS, isCustom, ingredient, noNutrition, nutrition, packPrice, planPool, PLANNED_SLOTS, shoppingList, shopTotal, unpriced } from "./food";
-import { addDays, type Meal, weekDays } from "./plan";
+import { addDays, type Meal, monthOf, weekDays, weekMonths } from "./plan";
 
 /** One planned week, with everything the sums need. `stock` is what's left from the week before. */
 export type PlannedWeek = {
@@ -109,6 +109,23 @@ export function whereItGoes(w: PlannedWeek) {
   const total = bought.reduce((sum, i) => sum + i.cost, 0);
   const eaten = bought.reduce((sum, i) => sum + Math.round(((i.need - i.stock) / i.ing.pack) * i.each), 0);
   return { total, eaten: Math.min(eaten, total), left: Math.max(0, total - eaten) };
+}
+
+/**
+ * The planned shop by month, for a week that runs from one into the next. Each pack is split by how much of it the meals on each side use,
+ * so the parts add up to the whole shop.
+ */
+export function shopByMonth(w: PlannedWeek): Record<string, number> {
+  const bought = listFor(w).filter((i) => !w.have.has(i.ing.id));
+  const total = bought.reduce((sum, i) => sum + i.cost, 0);
+  const [first, second] = weekMonths(w.week);
+  if (!second) return { [first.month]: total };
+  const need: Record<string, number> = {};
+  for (const m of w.meals.filter((x) => monthOf(x.date) === first.month)) {
+    for (const [id, q] of Object.entries(w.menu.get(m.recipeId)?.uses ?? {})) need[id] = (need[id] ?? 0) + q * w.people;
+  }
+  const part = Math.round(bought.reduce((sum, i) => sum + (i.cost * (need[i.ing.id] ?? 0)) / i.need, 0));
+  return { [first.month]: part, [second.month]: total - part };
 }
 
 export const KCAL_GUIDE = 2000;

@@ -1,5 +1,6 @@
 // The app's tables (Drizzle). To change them: edit this file, run `npm run db:generate` (drizzle-kit writes the next
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
+import type { FoodPeriod } from "../lib/budget";
 import type { ItemDiet, Level, Rating, Slot } from "../lib/food";
 import type { Line } from "../lib/recipes";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -25,6 +26,10 @@ export const settings = sqliteTable("settings", {
    *  Money left blank on the form is 0, and a goal without a name is "". */
   weeklyFood: integer("weekly_food").notNull(),
   weeklyFoodMin: integer("weekly_food_min").notNull().default(0),
+  /** Which budget counts: the weekly one above, or the monthly one below. The other is kept in case they switch back. */
+  foodPeriod: text("food_period").$type<FoodPeriod>().notNull().default("week"),
+  monthlyFood: integer("monthly_food").notNull().default(0),
+  monthlyFoodMin: integer("monthly_food_min").notNull().default(0),
   monthlyIncome: integer("monthly_income").notNull(),
   monthlySaving: integer("monthly_saving").notNull(),
   goalName: text("goal_name").notNull(),

@@ -34,6 +34,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it
   by themselves until it's priced, nor when the household has food needs.
 - `src/lib/importMeals.ts` — reads the filled-in `public/meal-template.xlsx`/`.txt` in the browser. Change their headings together.
+- `src/lib/exportList.ts` — what "Export to…" on `/shopping` takes away (`components/ExportList.tsx`), as text. `lib/docx.ts` writes the same as a
+  Word document. Both run in the browser.
 - `src/start.ts` — request middleware: CSRF check for non-GET requests, then the schema migrations.
 - `drizzle/` — migrations drizzle-kit generated from `schema.ts` (`NNNN_*.sql`, `meta/`, `migrations.js`), plus
   `migrations.d.ts` (their type; yours). Commit all of it; never edit or delete a migration that has been deployed.

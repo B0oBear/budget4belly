@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { ExportList } from "../../components/ExportList";
 import { LabelNote } from "../../components/LabelNote";
 import { PriceCredit } from "../../components/PriceCredit";
 import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
@@ -7,8 +8,10 @@ import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { priceNote } from "../../lib/averages";
 import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
 import { budgetFor, goalLabel, showRange } from "../../lib/budget";
+import { takeAway } from "../../lib/exportList";
 import { loadPlanner } from "../../lib/load";
-import { menuFor } from "../../lib/needs";
+import { menuFor, mustCheckLabels } from "../../lib/needs";
+import { addDays, shortDate } from "../../lib/plan";
 import { addExpense, addSaving, dropStock, markItem, setPrice } from "../../server/planner";
 import { addTodo, deleteTodo, toggleTodo } from "../../server/todos";
 
@@ -34,6 +37,14 @@ function Shopping() {
   const home = items.filter((i) => have.has(i.ing.id) || i.packs === 0);
   const bought = toBuy.filter((i) => d.marks[i.ing.id] === "bought");
   const noPrice = unpriced(toBuy.map((i) => i.ing.id), pricing);
+  const toExport = takeAway({
+    title: `Shopping list, ${shortDate(week)} to ${shortDate(addDays(week, 6))}`,
+    items: toBuy.filter((i) => d.marks[i.ing.id] !== "bought"),
+    extras: d.extras.filter((t) => !t.done).map((t) => t.title),
+    noPrice: noPrice.filter((id) => d.marks[id] !== "bought"),
+    checkLabels: mustCheckLabels(d.needs),
+    fmt,
+  });
   const budget = budgetFor(d, week);
   const left = budget.max - d.weekGroceries;
   const mark = (item: string, state: "bought" | "have" | null) => run(() => markItem({ data: { week, item, state } }));
@@ -105,6 +116,7 @@ function Shopping() {
             <p className="muted">{bought.length} of {toBuy.length} in the trolley. Tap a price to change it to what your shop charges.</p>
             {noPrice.length > 0 && <p>The total doesn't count {noPrice.length} {noPrice.length === 1 ? "item" : "items"} with no price yet.</p>}
           </section>
+          <ExportList key={week} list={toExport} week={week} />
           <LabelNote needs={d.needs} />
           {AISLES.map((aisle) => {
             const here = toBuy.filter((i) => i.ing.aisle === aisle);
@@ -148,6 +160,7 @@ function Shopping() {
           <input name="title" required maxLength={100} aria-label="Extra item" placeholder="Washing-up liquid" />
           <button className="secondary" disabled={busy}>Add item</button>
         </form>
+        {items.length === 0 && toExport.aisles.length > 0 && <ExportList key={week} list={toExport} week={week} />}
       </section>
       <section className="card">
         <h2>After the shop</h2>

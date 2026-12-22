@@ -284,9 +284,10 @@ export function nutrition(recipes: Recipe[], items: Items) {
   return { kcal: Math.round(kcal / 10) * 10, protein: Math.round(protein), portions: Math.floor(veg + Math.min(1, pulses) + 0.05) };
 }
 
-export type ShopItem = { ing: Ingredient; need: number; packs: number; each: number; cost: number };
-/** Everything the recipes need, rounded up to whole packs, because that's what the till charges for. */
-export function shoppingList(menu: Menu, recipeIds: string[], people: number, p: Pricing): ShopItem[] {
+/** `stock` is how much of `need` is left from last week, so `packs` can be 0. */
+export type ShopItem = { ing: Ingredient; need: number; stock: number; packs: number; each: number; cost: number };
+/** Everything the recipes need, rounded up to whole packs, because that's what the till charges for. `stock` comes off first. */
+export function shoppingList(menu: Menu, recipeIds: string[], people: number, p: Pricing, stock: Record<string, number>): ShopItem[] {
   const need: Record<string, number> = {};
   for (const id of recipeIds) {
     for (const [i, q] of Object.entries(menu.get(id)?.uses ?? {})) need[i] = (need[i] ?? 0) + q * people;
@@ -296,9 +297,11 @@ export function shoppingList(menu: Menu, recipeIds: string[], people: number, p:
   return [...ours, ...custom].map((ing) => {
     // a custom price is per 100g or 100ml, which isn't a pack to round up to; half an item still means buying one
     const exact = isCustom(ing.id) && ing.unit !== "";
-    const packs = exact ? need[ing.id] / ing.pack : Math.ceil(need[ing.id] / ing.pack - 1e-6);
+    const had = stock[ing.id] ?? 0;
+    const short = Math.max(0, need[ing.id] - had) / ing.pack;
+    const packs = exact ? short : Math.max(0, Math.ceil(short - 1e-6));
     const each = packPrice(ing.id, p);
-    return { ing, need: need[ing.id], packs, each, cost: Math.round(packs * each) };
+    return { ing, need: need[ing.id], stock: had, packs, each, cost: Math.round(packs * each) };
   });
 }
 export const shopTotal = (items: ShopItem[], have: Set<string>) =>

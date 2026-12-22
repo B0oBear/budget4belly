@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SpendForm } from "../../components/SpendForm";
 import { Meter } from "../../components/ui";
+import { batches, mealKey } from "../../lib/advice";
 import { budgetFor, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money, shoppingList, shopTotal, SLOTS } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
@@ -22,7 +23,8 @@ function Dashboard() {
   const menu = menuFor(d.needs, d.own, d.items);
   const budget = budgetFor(d, d.week);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
-  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices, base: d.base, items: d.items }), have);
+  const planned = shopTotal(shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, { currency: s.currency, prices: d.prices, base: d.base, items: d.items }, d.stock), have);
+  const doubles = batches(d.meals, menu);
   const shopped = d.weekGroceries > 0;
   const food = shopped ? d.weekGroceries : planned;
   const toGo = s.goalTarget - d.saved;
@@ -42,7 +44,8 @@ function Dashboard() {
             {SLOTS.map((slot) => {
               const x = menu.get(d.meals.find((m) => m.date === d.today && m.slot === slot)?.recipeId ?? "");
               if (slot === "snack" && !x) return null;
-              return <li key={slot}><span><small className="cap">{slot}</small>{x?.name ?? "Nothing planned"}</span>{x?.mins && <span className="muted">{x.mins} min</span>}</li>;
+              const from = doubles.get(mealKey({ date: d.today, slot }))?.from;
+              return <li key={slot}><span><small className="cap">{slot}</small>{x?.name ?? "Nothing planned"}</span>{from ? <span className="muted">Leftovers from {dayName(from)}</span> : x?.mins && <span className="muted">{x.mins} min</span>}</li>;
             })}
           </ul>
         )}

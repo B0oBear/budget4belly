@@ -68,14 +68,15 @@ export function AccountMenu({ user }: { user: User }) {
       </button>
       {open && (
         <div className="account-panel" id={panelId}>
-          <nav aria-label="Account" className={`account-tiles${links.length === 4 ? " two" : ""}`}>
+          {/* a div, not a nav: the top bar styles its nav links as pills */}
+          <div className={`account-tiles${links.length === 4 ? " two" : ""}`}>
             {links.map((l) => (
               <Link key={l.to} to={l.to} className="account-tile" activeProps={{ className: "active" }}>
                 {l.icon}
                 {l.label}
               </Link>
             ))}
-          </nav>
+          </div>
           <div className="account-foot">
             <span>
               Signed in as

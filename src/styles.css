@@ -229,3 +229,9 @@ button.account-trigger:hover .avatar, button.account-trigger[aria-expanded="true
 .account-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 4px 0; }
 .account-foot span { display: flex; flex-direction: column; min-width: 0; font-size: 0.88rem; font-weight: 550; }
 .account-foot small { overflow-wrap: anywhere; }
+/* phones: keep the initials on the brand's row, so the panel opens on screen */
+@media (max-width: 720px) {
+  .topbar { column-gap: 12px; }
+  .topbar-end { margin-left: auto; gap: 4px; }
+  .brand img { width: 36px; height: 36px; }
+}

@@ -9,7 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { ThemePicker } from "../components/ui";
+import { ThemeToggle } from "../components/ui";
 import { getUser, signOut, type User } from "../server/auth";
 import css from "../styles.css?url";
 
@@ -84,11 +84,11 @@ function Layout() {
             <Link to="/signup" className="button small">Sign up</Link>
           </nav>
         )}
+        <ThemeToggle />
       </header>
       <Outlet />
-      <footer className="footer">
-        <ThemePicker />
-        {user && (
+      {user && (
+        <footer className="footer">
           <div className="row">
             <Link to="/food">Food needs</Link>
             <Link to="/setup">Settings</Link>
@@ -103,8 +103,8 @@ function Layout() {
               Sign out
             </button>
           </div>
-        )}
-      </footer>
+        </footer>
+      )}
     </>
   );
 }

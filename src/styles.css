@@ -38,12 +38,19 @@ small { font-size: 0.85rem; color: var(--muted); }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; flex-wrap: wrap; padding: 10px 24px; background: var(--surface); border-bottom: 3px solid var(--outline); }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; color: var(--text); text-decoration: none; }
-.topbar nav { display: flex; align-items: center; gap: 4px; }
+.topbar nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+/* narrow: the toggle stays beside the brand and the nav takes its own row */
+@media (max-width: 720px) { .topbar nav { order: 1; flex-basis: 100%; flex-wrap: wrap; margin-left: 0; } }
 .topbar nav a:not(.button) { padding: 8px 12px; border-radius: 999px; text-decoration: none; color: var(--text); font-weight: 550; }
 .topbar nav a.active:not(.button) { background: var(--track); }
 .footer { margin-top: auto; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .footer .row { align-items: center; gap: 20px; }
-.theme { display: flex; align-items: center; gap: 8px; }
+button.theme-toggle { width: 44px; padding: 0; flex: none; background: transparent; color: var(--text); }
+button.theme-toggle:hover { background: var(--track); }
+.theme-toggle .moon { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .theme-toggle .sun { display: none; } :root:not([data-theme="light"]) .theme-toggle .moon { display: block; } }
+:root[data-theme="dark"] .theme-toggle .sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .moon { display: block; }
 /* the outline and rumble lines would sink into the dark background without a rim */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) img { filter: drop-shadow(0 0 1.5px #fdebd0); } }
 :root[data-theme="dark"] img { filter: drop-shadow(0 0 1.5px #fdebd0); }
@@ -84,7 +91,6 @@ input::placeholder { color: var(--muted); opacity: 0.8; }
 input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: #e4565a; }
 .row > input { flex: 1 1 140px; }
 .row > input.short { flex: 0 1 100px; }
-.theme select { min-height: 38px; padding: 4px 10px; }
 label.grow { flex: 1 1 180px; }
 .form, .form label, .spend label, label.grow { display: flex; flex-direction: column; gap: 4px; font-weight: 550; }
 .form { gap: 18px; }

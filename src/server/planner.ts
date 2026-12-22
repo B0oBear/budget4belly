@@ -8,6 +8,7 @@ import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "
 import { addDays, isDate, isMonth, MONDAY, pickMeals, today, weekFromKey, weekKey, weekOf, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { authed } from "./auth";
+import { getBasePrices } from "./basePrices";
 import { orm } from "./db.server";
 import { bills, expenses, foodNeeds, marks, meals, prices, recipes, savings, settings, todos, weekBudgets } from "./schema";
 
@@ -95,7 +96,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: expenses.id, date: expenses.date, category: expenses.category, note: expenses.note, amount: expenses.amount })
         .from(expenses).where(and(eq(expenses.userId, me), gte(expenses.date, from), lte(expenses.date, to)))
         .orderBy(desc(expenses.date), desc(expenses.id));
-    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, extras] = await Promise.all([
+    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, base, extras] = await Promise.all([
       readNeeds(me),
       readOwn(me),
       readBudgets(me, start),
@@ -108,6 +109,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       readMeals(me, week),
       readMarks(me, week),
       readPrices(me),
+      getBasePrices(),
       orm.select({ id: todos.id, title: todos.title, done: todos.done }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
     ]);
     const banked = await orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, weekKey(week)))).get();
@@ -115,7 +117,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as Settings | null, bills: billRows, expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved: Number(saved?.total ?? 0), weekBanked: !!banked,
-      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, extras,
+      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, base, extras,
     };
   });
 
@@ -294,12 +296,12 @@ export const planWeek = createServerFn({ method: "POST" })
     const [set, needs, own] = await Promise.all([readSettings(me), readNeeds(me), readOwn(me)]);
     if (!set || !needs) throw new Error("Finish your setup first");
     const week = weekOf(data.day, set.weekStart);
-    const [budgets, current, markRows, priceMap] = await Promise.all([
-      readBudgets(me, set.weekStart), readMeals(me, week), readMarks(me, week), readPrices(me),
+    const [budgets, current, markRows, priceMap, base] = await Promise.all([
+      readBudgets(me, set.weekStart), readMeals(me, week), readMarks(me, week), readPrices(me), getBasePrices(),
     ]);
     const picked = pickMeals({
       week, keep: data.replace ? [] : current, menu: menuFor(needs, own), people: set.people, budget: budgetFor({ settings: set, budgets }, week),
-      pricing: { currency: set.currency, prices: priceMap },
+      pricing: { currency: set.currency, prices: priceMap, base },
       have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
     });
     if (!picked.length) return;
@@ -353,7 +355,7 @@ export const markItem = createServerFn({ method: "POST" })
     }
   });
 
-/** Saves the user's own price for a pack; null goes back to the estimate. */
+/** Saves the user's own price for a pack; null goes back to the shared one. */
 export const setPrice = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator((d: unknown) => ({ item: item(rec(d).item), price: rec(d).price === null ? null : int(rec(d).price, "price", 0, 100_000) }))

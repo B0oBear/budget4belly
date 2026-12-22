@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PriceCredit } from "../components/PriceCredit";
 import { costPerPerson, money, nutrition, RECIPES } from "../lib/food";
+import { getBasePrices } from "../server/basePrices";
 
-export const Route = createFileRoute("/")({ component: Home });
-
-const uk = { currency: "GBP" as const, prices: {} };
+export const Route = createFileRoute("/")({ loader: () => getBasePrices(), component: Home });
 
 function Home() {
   const { user } = Route.useRouteContext();
+  const base = Route.useLoaderData();
+  const uk = { currency: "GBP" as const, prices: {}, base };
   const cheapest = RECIPES.filter((x) => x.slot === "dinner").map((x) => ({ x, cost: costPerPerson(x, uk) })).sort((a, b) => a.cost - b.cost).slice(0, 5);
   return (
     <main className="page">
@@ -38,6 +40,7 @@ function Home() {
           ))}
         </ul>
         <p className="muted small">Estimated cost per person, for the amount of each pack you use. You can enter your own shop's prices.</p>
+        <PriceCredit base={base} />
       </section>
     </main>
   );

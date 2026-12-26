@@ -6,6 +6,9 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
 import { migrate } from "./server/db.server";
 
+/** Called by a script with a key, never by a browser with a cookie (routes/api/products.ts). */
+const LOAD_PATH = "/api/products";
+
 const schema = createMiddleware().server(async ({ next }) => {
   await migrate();
   return next();
@@ -13,7 +16,7 @@ const schema = createMiddleware().server(async ({ next }) => {
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [
-    createCsrfMiddleware({ filter: ({ request }) => request.method !== "GET" && request.method !== "HEAD" }),
+    createCsrfMiddleware({ filter: ({ request }) => request.method !== "GET" && request.method !== "HEAD" && new URL(request.url).pathname !== LOAD_PATH }),
     schema,
   ],
 }));

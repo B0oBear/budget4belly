@@ -1,11 +1,12 @@
 // Recipes people add themselves: checking what they typed, and turning it into a Recipe the planner can use.
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
 // allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
-import { customId, ingredient, INGREDIENTS, SLOTS, type Items, type Recipe, type Slot } from "./food";
+import { customId, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
 import { titleCase } from "./titleCase";
 
 export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
-export type Line = { qty: number; unit: Unit; name: string };
+/** `product` is the exact supermarket product they chose (its id in `products`), when it isn't just the cheapest. */
+export type Line = { qty: number; unit: Unit; name: string; product?: number };
 export type RecipeInput = {
   name: string; slot: Slot; servings: number;
   /** Grams in one portion, when they gave it. */
@@ -96,7 +97,7 @@ export function checkRecipe(d: unknown): RecipeInput {
     if (ing.length > LIMITS.ingredient) throw new Error(`Keep ingredient ${i + 1} under ${LIMITS.ingredient} characters`);
     if (typeof l.qty !== "number" || !(l.qty > 0 && l.qty <= 20_000)) throw new Error(`Check the quantity of ${ing}. Use a number like 250, 1.5 or 1/2`);
     if (typeof l.unit !== "string" || !Object.hasOwn(UNITS, l.unit)) throw new Error(`Check the unit for ${ing}`);
-    return { qty: l.qty, unit: l.unit as Unit, name: ing };
+    return { qty: l.qty, unit: l.unit as Unit, name: ing, ...(whole(l.product, 999_999_999) && { product: l.product as number }) };
   });
   const steps = list(x.steps, "step", LIMITS.steps).map((v, i) => {
     const s = clean(v);
@@ -109,25 +110,33 @@ export function checkRecipe(d: unknown): RecipeInput {
 
 // Only true synonyms: "almond milk" must never count as milk, nor "egg noodles" as noodles.
 const SYNONYMS: Record<string, string> = {
-  onion: "onion, brown onion, brown onions, white onion, white onions", garlic: "garlic clove, garlic cloves, clove garlic, cloves garlic",
-  carrot: "carrot", potato: "potato", sweetpotato: "sweet potato", cabbage: "white cabbage, green cabbage", banana: "banana", apple: "apple",
-  bread: "bread, wholemeal toast, brown bread, white bread", wraps: "wraps, wrap, tortilla wraps, flour tortillas", milk: "milk, whole milk, skimmed milk",
-  yogurt: "yogurt, yoghurt, natural yoghurt, plain yogurt, plain yoghurt", cheese: "cheese, cheddar, cheddar cheese, grated cheddar", eggs: "egg",
+  onion: "onion, red onion, red onions, brown onion, brown onions, white onion, white onions", garlic: "garlic clove, garlic cloves, clove garlic, cloves garlic",
+  carrot: "carrot", potato: "potato, new potato, new potatoes, baby potatoes, white potatoes", sweetpotato: "sweet potato", cabbage: "white cabbage, green cabbage", banana: "banana", apple: "apple",
+  bread: "wholemeal bread, wholemeal toast, brown bread, white bread", wraps: "wholemeal wraps, wrap, tortilla wraps, flour tortillas", milk: "semi-skimmed milk, whole milk, skimmed milk",
+  yogurt: "yogurt, yoghurt, natural yoghurt, plain yogurt, plain yoghurt", cheese: "cheese, mature cheddar, cheddar cheese, grated cheddar", eggs: "egg",
   tofu: "tofu", chicken: "chicken thighs, chicken thigh, boneless chicken thigh", mince: "minced turkey", peas: "peas, garden peas", spinach: "spinach",
-  corn: "sweetcorn", broccoli: "broccoli", peppers: "sliced peppers", berries: "mixed berries, berries", fish: "white fish, white fish fillets, white fish fillet",
-  oats: "oats, rolled oats", rice: "rice, white rice, long grain rice", pasta: "pasta, wholemeal pasta", noodles: "wholemeal noodles",
+  corn: "sweetcorn", broccoli: "broccoli", peppers: "sliced peppers", berries: "mixed berries, berries, summer fruits", fish: "white fish, white fish fillets, white fish fillet",
+  oats: "oats, rolled oats", rice: "white rice, long grain rice, basmati, basmati rice, brown rice, wholegrain rice", pasta: "wholemeal pasta, wholewheat pasta, penne, fusilli, macaroni", noodles: "wholemeal noodles, wholewheat noodles",
   lentils: "red lentils, lentils", chickpeas: "chickpeas, canned chickpeas", kidney: "kidney beans, canned kidney beans",
-  tomatoes: "chopped tomatoes, tinned tomatoes, canned tomatoes, canned chopped tomatoes", coconut: "coconut milk", tuna: "tuna, canned tuna",
+  tomatoes: "chopped tomatoes, tinned tomatoes, canned tomatoes, canned chopped tomatoes", coconut: "light coconut milk", tuna: "tuna, canned tuna",
   sardines: "tinned sardines", stock: "stock cube, stock cubes, vegetable stock cube", soy: "soya sauce", oil: "sunflower oil, cooking oil, oil",
-  redonion: "red onion", springonion: "spring onion, salad onions", newpotato: "new potato, baby potatoes", freshpeppers: "red pepper, red peppers, yellow pepper, green pepper",
-  cherrytomatoes: "cherry tomato", salad: "salad leaves, mixed salad", freshspinach: "spinach leaves, baby spinach", courgette: "courgette", aubergine: "aubergines",
+  springonion: "spring onion, salad onions", freshpeppers: "red pepper, red peppers, yellow pepper, green pepper",
+  cherrytomatoes: "cherry tomato", salad: "mixed salad leaves, mixed salad", freshspinach: "spinach leaves, baby spinach", courgette: "courgette", aubergine: "aubergines",
   mushrooms: "mushroom", squash: "squash", leek: "leek", parsnip: "parsnip", avocado: "avocado", lemon: "lemon", lime: "lime", pear: "pear", orange: "orange",
-  satsuma: "satsuma", kiwi: "kiwi, kiwi fruit", plum: "plum", mango: "mangoes, mangos", peach: "peach, peaches, nectarine, nectarines", pitta: "wholemeal pitta, wholemeal pitta bread, wholemeal pitta breads",
+  satsuma: "satsuma", kiwi: "kiwi, kiwi fruit", plum: "plum", mango: "mangoes, mangos", peach: "peach, peaches, nectarine, nectarines", pitta: "pitta, pitta bread, pitta breads, wholemeal pittas, wholemeal pitta, wholemeal pitta bread, wholemeal pitta breads",
   chickenbreast: "chicken breast, chicken breast fillets, chicken breast fillet", salmon: "salmon, salmon fillet", cod: "cod, cod fillet", trout: "trout, trout fillet",
-  haddock: "smoked haddock", prawns: "king prawns, cooked prawns", pork: "pork fillet", greekyogurt: "fat free greek yogurt, fat free greek yoghurt", feta: "feta cheese",
-  brownrice: "wholegrain rice", basmati: "basmati", blackbeans: "black beans", whitebeans: "cannellini beans, butter beans", greenlentils: "tinned green lentils",
+  haddock: "smoked haddock", prawns: "king prawns, cooked king prawns", pork: "pork fillet", greekyogurt: "fat free greek yogurt, fat free greek yoghurt", feta: "feta cheese",
+  blackbeans: "black beans", whitebeans: "cannellini beans, butter beans", greenlentils: "tinned green lentils",
   tomatopuree: "tomato puree, tomato paste", honey: "clear honey, runny honey", dijon: "dijon", sesameoil: "sesame oil", vinegar: "balsamic vinegar, red wine vinegar, white wine vinegar",
   cinnamon: "cinnamon", turmeric: "turmeric", chilli: "chilli powder, chilli flakes, dried chilli flakes", sesameseeds: "sesame seed", tenderstem: "tenderstem",
+  tomato: "tomato, vine tomatoes, salad tomatoes", mozzarella: "reduced-fat mozzarella", couscous: "wholewheat couscous", mince15: "minced beef", beefmince: "lean beef mince, lean minced beef",
+  wholegreek: "greek yoghurt, greek style yogurt, greek style yoghurt", butter: "salted butter, unsalted butter", cremefraiche: "creme fraiche", parmesan: "parmesan, parmesan cheese, grana padano, parmigiano reggiano",
+  bacon: "bacon rashers, back bacon, smoked bacon", sausages: "sausages, sausage, pork sausage", porkchops: "pork chops, pork chop, pork loin steaks",
+  chickendrumsticks: "chicken drumsticks, chicken drumstick, chicken legs", dicedbeef: "stewing beef, braising steak, stewing steak", lambsteak: "lamb steaks, lamb chops", lamblegjoint: "leg of lamb",
+  sugar: "caster sugar, granulated sugar, white sugar, brown sugar", flour: "flour, white flour", breadflour: "strong flour, strong white flour, strong white bread flour", blackpepper: "black pepper",
+  garlicgranules: "garlic powder", oniongranules: "onion powder", oliveoil: "extra virgin olive oil", lasagne: "lasagne", paella: "risotto rice, arborio rice, paella rice", freshchilli: "fresh chilli, red chilli, red chillies, green chilli, green chillies, chillies",
+  ketchup: "ketchup", mayo: "mayo", spaghetti: "linguine", chickenstock: "chicken stock cube", beefstock: "beef stock cube", garlicpuree: "garlic puree, garlic paste", sprouts: "sprouts", shallots: "shallot", freshbroccoli: "broccoli florets",
+  bicarb: "bicarbonate of soda, baking soda", coffee: "coffee", cornflakes: "cornflakes", naan: "naan, naan bread", bagels: "bagel", chips: "oven chips", coconutmilkfull: "tinned coconut milk", almonddrink: "almond milk", mixednuts: "nuts",
   paprika: "paprika", herbs: "mixed herbs", cumin: "cumin", soyadrink: "soya milk, soy milk", ricedrink: "rice milk", oatdrink: "oat milk",
 };
 const key = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, "").replace(/-/g, " ").replace(/\b(large|medium|small)\b/g, "").replace(/\s+/g, " ").trim();
@@ -137,13 +146,14 @@ const exact = (s: string) => s.toLowerCase().replace(/[-\s]+/g, " ").trim();
 /** Stricter than key(): "burgers" must not count as an added item called "Burgers (gluten-free)". */
 export const sameItem = (a: string, b: string) => exact(a) === exact(b);
 /** The id of one of our ingredients, or of an added item, if that's what this name is. Ours come first. */
-export const knownId = (name: string, items: Items) => KNOWN.get(key(name)) ?? Object.values(items).find((i) => sameItem(i.name, name))?.id;
+export const knownId = (name: string, items: Items) => KNOWN.get(key(name)) ?? Object.values(items).find((i) => !i.of && sameItem(i.name, name))?.id;
 
 /** Grams in one of something. One of a weighed food that isn't listed counts as a whole pack. */
 const EACH: Record<string, number> = {
-  onion: 150, garlic: 4, carrot: 80, potato: 180, sweetpotato: 200, banana: 120, apple: 150, bread: 40, wraps: 60, eggs: 55, chicken: 100, fish: 130,
+  onion: 150, garlic: 4, carrot: 80, tomato: 85, shallots: 30, freshchilli: 12, sausages: 57, bacon: 30, porkchops: 175, lambsteak: 100, chickendrumsticks: 120, chickenwings: 80, bagels: 90, naan: 130, freshbroccoli: 350, sprouts: 15, grapefruit: 300, chickenstock: 6, beefstock: 6,
+  potato: 180, sweetpotato: 200, banana: 120, apple: 150, bread: 40, wraps: 60, eggs: 55, chicken: 100, fish: 130,
   broccoli: 350, stock: 10, gfbread: 35, gfveganbread: 35, corntortillas: 40,
-  redonion: 120, springonion: 15, newpotato: 50, freshpeppers: 150, cherrytomatoes: 12, courgette: 200, mushrooms: 18, leek: 170, parsnip: 120, avocado: 140,
+  springonion: 15, freshpeppers: 150, cherrytomatoes: 12, courgette: 200, mushrooms: 18, leek: 170, parsnip: 120, avocado: 140,
   lemon: 30, lime: 30, pear: 150, orange: 150, satsuma: 80, kiwi: 70, plum: 60, peach: 130, celery: 40, radish: 12, rye: 50, pitta: 60, gfpitta: 60,
   bagelthins: 45, wheatbiscuits: 19, oatcakes: 10, ricecakes: 7.5, chickenbreast: 150, turkeysteak: 100, beefsteak: 150, salmon: 120, trout: 120, cod: 140,
   haddock: 140, prawns: 8, dates: 8, apricots: 8,
@@ -153,11 +163,19 @@ const DENSITY: Record<string, number> = {
   oats: 0.4, gfoats: 0.4, rice: 0.8, lentils: 0.8, pb: 1.05, yogurt: 1, lfyogurt: 1, soyayogurt: 1, coconutyogurt: 1, tomatoes: 1, beans: 1,
   cheese: 0.45, lfcheese: 0.45, dfcheese: 0.45, curry: 0.45, paprika: 0.45, cumin: 0.45, herbs: 0.2, garlic: 1,
   greekyogurt: 1, skyr: 1, softcheese: 1, dfsoftcheese: 1, cottagecheese: 1, ricotta: 1, hummus: 1, tomatopuree: 1, passata: 1, harissa: 1, gochujang: 1.2,
-  sriracha: 1.1, thaipaste: 1, pesto: 1, dfpesto: 1, miso: 1.2, honey: 1.4, maple: 1.3, dijon: 1, almondbutter: 1.05, tahini: 1.05, brownrice: 0.8, basmati: 0.8,
+  sriracha: 1.1, thaipaste: 1, pesto: 1, dfpesto: 1, miso: 1.2, honey: 1.4, maple: 1.3, dijon: 1, almondbutter: 1.05, tahini: 1.05,
+  wholegreek: 1, doublecream: 1, butter: 0.95, spreadable: 0.95, dfspread: 0.95, flour: 0.55, selfraising: 0.55, breadflour: 0.55, cornflour: 0.55, sugar: 0.85, icingsugar: 0.5, bakingpowder: 0.8, bicarb: 0.95, salt: 1.2,
+  blackpepper: 0.45, peppercorns: 0.5, garlicgranules: 0.6, oniongranules: 0.5, garlicpuree: 1, mayo: 0.95, ketchup: 1.1, jam: 1.3, currypaste: 1, pastasauce: 1, cranberrysauce: 1.1, mintsauce: 1, applesauce: 1, gravy: 0.6,
+  parmesan: 0.4, redleicester: 0.45, mascarpone: 1, cornflakes: 0.12, muesli: 0.4, groundalmonds: 0.4, paella: 0.8, coffee: 0.25, stuffing: 0.4,
   quinoa: 0.75, barley: 0.8, bulgur: 0.75, couscous: 0.75, popcorn: 0.8, chilli: 0.45, cinnamon: 0.45, coriander: 0.4, turmeric: 0.5, cocoa: 0.45, freshherbs: 0.2,
   ginger: 1, salad: 0.1, rocket: 0.1, freshspinach: 0.12, kale: 0.15,
 };
 
+/** The exact product a line asks for, while that's still in the catalogue as this food. */
+function picked(line: Line, id: string | undefined, items: Items): Item | undefined {
+  const pick = line.product ? items[productId(line.product)] : undefined;
+  return pick && pick.of === id ? pick : undefined;
+}
 /** What a line uses of one of our ingredients (in that one's unit), or of a custom one. */
 function use(line: Line, items: Items): [id: string, qty: number] {
   const { kind, size } = UNITS[line.unit];
@@ -166,7 +184,7 @@ function use(line: Line, items: Items): [id: string, qty: number] {
   if (!id) return [customId(kind, line.name), n];
   const { unit, pack } = ingredient(id, items);
   const each = EACH[id] ?? items[id]?.each;
-  if (line.unit === "tin" || line.unit === "pack") return [id, n * pack];
+  if (line.unit === "tin" || line.unit === "pack") return [id, n * (picked(line, id, items)?.pack ?? pack)];
   if (unit === "ml") return [id, kind === "item" ? n * pack : n];
   const grams = kind === "item" ? n * (each ?? pack) : kind === "ml" ? n * (DENSITY[id] ?? 0.6) : n;
   return [id, unit === "g" ? grams : kind === "item" ? n : grams / (each ?? 1)];
@@ -177,9 +195,11 @@ export const ownId = (id: number) => `own-${id}`;
 export function toRecipe(x: OwnRecipe, items: Items): Recipe {
   const uses: Recipe["uses"] = {};
   const lines = x.ingredients.map((l) => {
-    const [id, q] = use(l, items);
+    const [food, q] = use(l, items);
+    const pick = picked(l, food, items);
+    const id = pick?.id ?? food;
     uses[id] = (uses[id] ?? 0) + q / x.servings;
-    return { id, name: l.name, unit: l.unit, qty: l.qty / x.servings };
+    return { id, food, name: pick?.name ?? l.name, unit: l.unit, qty: l.qty / x.servings };
   });
   return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: true, portion: x.portion ?? undefined, lines };
 }

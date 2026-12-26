@@ -202,10 +202,13 @@ details > p { margin: 12px 0; }
 textarea { font: inherit; width: 100%; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--muted); background: var(--bg); color: var(--text); resize: vertical; }
 textarea::placeholder { color: var(--muted); opacity: 0.8; }
 input[type="file"] { width: 100%; height: auto; }
+.lines li.ingredient { flex-wrap: wrap; row-gap: 0; }
+.lines li.ingredient .which { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; color: var(--muted); font-size: 0.88rem; }
 .lines li.ingredient .qty { flex: none; width: 92px; }
+.pick > :last-child { flex: none; text-align: right; }
 .lines li.ingredient select { flex: none; width: 104px; }
 @media (max-width: 760px) {
-  .lines li.ingredient { flex-wrap: wrap; }
+  .lines li.ingredient { row-gap: 8px; }
   .lines li.ingredient .name { flex: 1 0 100%; }
   .lines li.ingredient .qty { flex: 1 1 80px; }
 }

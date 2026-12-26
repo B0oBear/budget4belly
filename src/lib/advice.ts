@@ -60,17 +60,22 @@ export const cupboardChecks = (w: PlannedWeek): ShopItem[] =>
 export type Keep = "keeps" | "freeze" | "soon";
 const FREEZE = new Set(["bread", "wraps", "gfbread", "gfveganbread", "corntortillas", "chicken", "mince", "tofu", "chickpeas", "kidney", "beans", "tomatoes", "coconut",
   "rye", "pitta", "gfpitta", "bagelthins", "chickenbreast", "turkeysteak", "beefmince", "beefsteak", "pork", "salmon", "trout", "cod", "haddock", "tempeh",
-  "blackbeans", "whitebeans", "greenlentils", "puylentils", "passata", "freshherbs"]);
+  "blackbeans", "whitebeans", "greenlentils", "puylentils", "passata", "freshherbs",
+  "butter", "bacon", "sausages", "gammon", "porkchops", "dicedpork", "porkjoint", "wholechicken", "chickendrumsticks", "chickenwings", "cookedchicken", "dicedbeef", "mince15", "lamblegjoint",
+  "lambsteak", "doublecream", "redleicester", "paneer", "naan", "bagels", "blackeyebeans", "tinnedcorn", "tinnedpeas", "pastasauce", "currypaste", "coconutmilkfull", "garlicpuree"]);
 const SOON = new Set(["banana", "oatdrink", "soyadrink", "ricedrink", "tuna", "sardines",
   "springonion", "freshpeppers", "cherrytomatoes", "cucumber", "salad", "rocket", "freshspinach", "kale", "courgette", "aubergine", "mushrooms", "tenderstem",
   "cauliflower", "greenbeans", "asparagus", "beetroot", "pakchoi", "beansprouts", "sugarsnaps", "fennel", "radish", "avocado", "pear", "strawberries",
-  "blueberries", "raspberries", "grapes", "mango", "plum", "melon", "peach", "olives", "pesto", "dfpesto"]);
-const KEEPS_CHILLED = new Set(["cheese", "lfcheese", "dfcheese", "hardcheese", "eggs"]);
+  "blueberries", "raspberries", "grapes", "mango", "plum", "melon", "peach", "olives", "pesto", "dfpesto",
+  "tomato", "lettuce", "sprouts", "freshbroccoli", "mangetout", "freshchilli", "almonddrink", "sardinesoil", "tinnedmackerel", "tinnedpotato", "tinnedcarrot", "cranberrysauce", "applesauce"]);
+const KEEPS_CHILLED = new Set(["cheese", "lfcheese", "dfcheese", "hardcheese", "eggs", "parmesan", "spreadable", "dfspread"]);
 /**
  * Whether what's left of an opened pack lasts until next week: as it is, only if it's frozen, or not at all. New tins and drinks
  * need adding to the lists above, because anything else from the cupboard counts as keeping.
  */
-export function keeping(ing: { id: string; name: string; aisle: string }): Keep {
+export function keeping(food: { id: string; name: string; aisle: string; of?: string }): Keep {
+  // an exact product keeps as well as the food it is
+  const ing = { ...food, id: food.of ?? food.id };
   if (FREEZE.has(ing.id)) return "freeze";
   if (SOON.has(ing.id)) return "soon";
   if (ing.aisle === "Freezer" || KEEPS_CHILLED.has(ing.id)) return "keeps";
@@ -166,9 +171,9 @@ export function dailyFood(w: PlannedWeek): DayFood[] {
 }
 
 export const mealKey = (m: { date: string; slot: Slot }) => `${m.date} ${m.slot}`;
-const RICE = new Set(["rice", "brownrice", "basmati"]);
+const RICE = new Set(["rice", "paella"]);
 const hasRice = (x: Recipe) => Object.keys(x.uses).some((id) => RICE.has(id) || (!Object.hasOwn(INGREDIENTS, id) && /\brice\b/i.test(id)))
-  || !!x.lines?.some((l) => /\brice\b/i.test(l.name));
+  || !!x.lines?.some((l) => RICE.has(l.food ?? l.id) || /\brice\b/i.test(l.name));
 /** Days cooked food keeps in the fridge: rice only until the next day. */
 export const keepsDays = (x: Recipe) => (hasRice(x) ? 1 : 2);
 const daysApart = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000;

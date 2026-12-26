@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lastWord, matches, packPriceFrom, productSize, shopWords, type ShopProduct } from "../src/lib/shops.ts";
+import { bestValue, fromApi, inOurUnit, priceFor, productSize, type ShopProduct } from "../src/lib/shops.ts";
 
 const ing = (id: string, pack: number, unit: string) => ({ id, name: id, pack, unit, price: 100, aisle: "Cupboard", kcal: 0, protein: 0, veg: "" as const });
 const product = (name: string, price = 100, unitPrice: string | null = null, was: number | null = null): ShopProduct =>
@@ -25,8 +25,6 @@ test("reads how many there are, not other numbers", () => {
   assert.equal(count("Eggs 6 Pack"), 6);
   assert.equal(count("Eggs 5% More, 7+ Months 300g"), undefined);
   assert.equal(count("Medium Eggs", "Ordinarily 24.6p per item", 295), 12);
-  // 4 bulbs aren't 4 cloves
-  assert.equal(productSize(product("4 Garlic", 87, "(21.8p/each)"), ing("garlic", 10, "cloves")), null);
 });
 
 test("falls back to the unit price, unless it's for the drained weight", () => {
@@ -37,21 +35,28 @@ test("falls back to the unit price, unless it's for the drained weight", () => {
 });
 
 test("works out the price of our pack", () => {
-  assert.equal(packPriceFrom(164, { qty: 500, unit: "g" }, oats), 328);
-  assert.equal(packPriceFrom(45, { qty: 400, unit: "g" }, ing("chickpeas", 240, "g")), 45); // drained
-  assert.equal(packPriceFrom(79, { qty: 800, unit: "g" }, ing("bread", 20, "slices")), 79);
-  assert.equal(packPriceFrom(100, { qty: 0, unit: "g" }, oats), null);
-  assert.equal(packPriceFrom(100, { qty: NaN, unit: "g" }, oats), null);
-  assert.equal(packPriceFrom(90_000, { qty: 1, unit: "g" }, oats), null);
+  assert.equal(inOurUnit({ qty: 500, unit: "g" }, oats), 500);
+  assert.equal(priceFor(164, 500, oats), 328);
+  assert.equal(inOurUnit({ qty: 400, unit: "g" }, ing("chickpeas", 240, "g")), 240); // drained
+  assert.equal(inOurUnit({ qty: 800, unit: "g" }, ing("bread", 20, "slices")), 20);
+  assert.equal(priceFor(1, 5000, ing("x", 100, "g")), 1); // never free
 });
 
-test("puts the cheapest for our pack first, and unknown sizes last", () => {
-  const found = matches([product("Oats", 10), product("Oats 500g", 90), product("Oats 1kg", 120)], oats);
-  assert.deepEqual(found.map((m) => m.price), [120, 180, null]);
+test("counts garlic by the bulb", () => {
+  const garlic = ing("garlic", 10, "cloves"), size = productSize(product("4 Garlic", 87, "(21.8p/each)"), garlic);
+  assert.equal(size && inOurUnit(size, garlic), 40);
 });
 
-test("picks words to look for", () => {
-  assert.equal(shopWords("Tinned chickpeas (drained)"), "chickpeas");
-  assert.equal(shopWords("Semi-skimmed milk"), "semi skimmed milk");
-  assert.deepEqual(["wholemeal wraps", "kiwis", "potatoes", "swiss", "berries"].map(lastWord), ["wrap", "kiwi", "potato", "swiss", "berr"]);
+test("reads the API's products, in pence", () => {
+  const p = { id: "asda.com:1", store: "asda.com", name: "Red Onions 1kg", url: "https://asda.com/1", price: 0.65, was_price: null, member_price: 0.29, unit_price: "65.0p/kg", offer: null, observed_at: "2026-12-22T10:00:00Z" };
+  assert.deepEqual(fromApi(p), { id: "asda.com:1", store: "asda.com", name: "Red Onions 1kg", url: "https://asda.com/1", price: 65, was: null, member: 29, unitPrice: "65.0p/kg", offer: null, seen: "2026-12-22" });
+  assert.equal(fromApi({ ...p, url: "javascript:alert(1)" })?.url, null);
+  assert.equal(fromApi({ ...p, price: 0 }), null);
+  assert.equal(fromApi({ ...p, observed_at: "" }), null);
+});
+
+test("takes the best value, but not from a bulk pack", () => {
+  const small = { price: 100, pack: 500 }, usual = { price: 150, pack: 1000 }, bulk = { price: 1000, pack: 10_000 };
+  assert.equal(bestValue([small, bulk, usual], oats), usual);
+  assert.equal(bestValue([bulk], oats), bulk);
 });

@@ -1,7 +1,7 @@
 // What a household can't or won't eat, and the recipes that leaves.
 // Allergies: the 14 regulated allergens listed by Allergy UK. Intolerances: the foods the NHS page names, plus coeliac
 // disease. The tags are about typical UK own-brand products, and lean towards leaving food out. Labels still decide.
-import { customIn, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Ratings, type Recipe } from "./food";
+import { ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Ratings, type Recipe } from "./food";
 import { toRecipe, type OwnRecipe } from "./recipes";
 
 export type Diet = "any" | "pescatarian" | "vegetarian" | "lacto" | "ovo" | "vegan";
@@ -82,6 +82,23 @@ const CONTAINS: Record<string, string> = {
   gochujang: "soya gluten histamine salicylates msg", sriracha: "histamine salicylates", thaipaste: "salicylates",
   pesto: "milk lactose nuts histamine salicylates msg", dfpesto: "salicylates",
   cocoa: "caffeine histamine salicylates", darkchocolate: "soya caffeine histamine salicylates",
+  butter: "milk lactose", spreadable: "milk lactose", doublecream: "milk lactose", cremefraiche: "milk lactose histamine", wholegreek: "milk lactose histamine",
+  redleicester: "milk lactose histamine msg", brie: "milk lactose histamine msg", paneer: "milk lactose", mascarpone: "milk lactose",
+  // made with calf rennet, so not vegetarian
+  parmesan: "meat milk lactose histamine msg",
+  bacon: "meat histamine", sausages: "meat gluten sulphites", gammon: "meat histamine", porkchops: "meat", dicedpork: "meat", porkjoint: "meat", wholechicken: "meat",
+  chickendrumsticks: "meat", chickenwings: "meat", cookedchicken: "meat", dicedbeef: "meat", mince15: "meat", lamblegjoint: "meat", lambsteak: "meat",
+  tinnedmackerel: "fish histamine salicylates msg", sardinesoil: "fish histamine",
+  tomato: "histamine salicylates msg", freshbroccoli: "salicylates", freshchilli: "salicylates", grapefruit: "histamine salicylates", turmericroot: "salicylates",
+  frozenstrawberries: "histamine salicylates", frozenblueberries: "salicylates", frozenraspberries: "histamine salicylates", frozenblackberries: "salicylates",
+  eggnoodles: "gluten eggs", spaghetti: "gluten", lasagne: "gluten", gnocchi: "gluten eggs", naan: "gluten milk lactose", bagels: "gluten", garlicbread: "gluten milk lactose",
+  flour: "gluten", selfraising: "gluten", breadflour: "gluten", stuffing: "gluten", crackers: "gluten", cornflakes: "gluten", muesli: "gluten oats nuts milk lactose",
+  almonddrink: "nuts salicylates", groundalmonds: "nuts salicylates", mixednuts: "nuts peanuts histamine salicylates",
+  // some are made with beef or chicken, and nearly all with one of these
+  gravy: "meat gluten soya milk lactose celery msg", chickenstock: "meat celery msg", beefstock: "meat gluten celery msg",
+  mayo: "eggs mustard", ketchup: "celery histamine salicylates msg", pastasauce: "histamine salicylates msg", currypaste: "fish crustaceans salicylates",
+  mintsauce: "gluten sulphites salicylates", cranberrysauce: "salicylates", applesauce: "salicylates", jam: "salicylates", coffee: "caffeine salicylates",
+  oliveoil: "salicylates", blackpepper: "salicylates", peppercorns: "salicylates",
   chilli: "salicylates", cinnamon: "salicylates", coriander: "salicylates", turmeric: "salicylates",
 };
 /** What common brands often add or warn about. Counts for allergies and intolerances, not for diets. */
@@ -99,6 +116,13 @@ const MAYBE: Record<string, string> = {
   pumpkinseeds: "nuts peanuts sesame", chia: "gluten nuts peanuts sesame soya", sesameseeds: "nuts peanuts", tahini: "nuts peanuts", hummus: "sulphites",
   miso: "gluten fish", dijon: "gluten alcohol", vinegar: "alcohol", harissa: "sulphites celery mustard nuts", gochujang: "sesame alcohol",
   sriracha: "sulphites benzoates", thaipaste: "celery soya mustard", pesto: "peanuts eggs", dfpesto: "nuts soya",
+  dfspread: "soya milk", sausages: "milk soya mustard celery", cookedchicken: "milk soya gluten", spaghetti: "soya mustard", lasagne: "eggs soya mustard",
+  gnocchi: "milk sulphites", eggnoodles: "soya", naan: "eggs soya sesame", bagels: "eggs milk soya sesame", garlicbread: "soya sesame eggs", flour: "soya", selfraising: "soya",
+  breadflour: "soya", stuffing: "celery milk soya eggs sulphites mustard", crackers: "milk sesame", cornflakes: "nuts peanuts milk", muesli: "sesame peanuts soya sulphites",
+  bakingpowder: "gluten", chips: "gluten milk", groundalmonds: "peanuts sesame", mixednuts: "sesame", almonddrink: "soya", chickenstock: "gluten milk eggs soya mustard sulphites",
+  beefstock: "milk eggs soya mustard sulphites", mayo: "milk sulphites", ketchup: "mustard", pastasauce: "celery milk gluten", currypaste: "molluscs soya celery mustard",
+  applesauce: "sulphites", jam: "sulphites", coconutmilkfull: "sulphites", tinnedmackerel: "mustard crustaceans molluscs", sardinesoil: "crustaceans molluscs",
+  garlicpuree: "sulphites", garlicgranules: "celery mustard sesame", oniongranules: "celery mustard sesame", blackpepper: "celery mustard sesame",
   cocoa: "milk nuts soya gluten", darkchocolate: "milk lactose nuts peanuts gluten", chilli: "mustard celery gluten",
 };
 /** What to use instead, best first. "" means the recipe works without it. */
@@ -107,13 +131,13 @@ const SWAPS: Record<string, string[]> = {
   oats: ["gfoats"], oatdrink: ["soyadrink", "ricedrink"], milk: ["lfmilk", "oatdrink", "soyadrink", "ricedrink"],
   yogurt: ["lfyogurt", "soyayogurt", "coconutyogurt"], cheese: ["lfcheese", "dfcheese"],
   rye: ["gfbread", "gfveganbread"], pitta: ["gfpitta"], bagelthins: ["gfbread", "gfveganbread"], bulgur: ["quinoa"], couscous: ["quinoa"],
-  barley: ["brownrice"], granola: ["oats", "gfoats"], oatcakes: ["ricecakes"],
+  barley: ["rice"], granola: ["oats", "gfoats"], oatcakes: ["ricecakes"],
   greekyogurt: ["lfyogurt", "soyayogurt", "coconutyogurt"], skyr: ["lfyogurt", "soyayogurt", "coconutyogurt"], feta: ["lfcheese", "dfcheese"],
   mozzarella: ["lfcheese", "dfcheese"], hardcheese: ["lfcheese", "dfcheese"], cottagecheese: ["dfsoftcheese"], ricotta: ["dfsoftcheese"],
   softcheese: ["dfsoftcheese"], honey: ["maple"], pesto: ["dfpesto"], gochujang: ["sriracha"], sesameoil: ["oil"], sesameseeds: [""],
   almonds: ["pumpkinseeds"], walnuts: ["pumpkinseeds"], cashews: ["pumpkinseeds"], peanuts: [""], pumpkinseeds: [""], chia: [""],
   dijon: [""], vinegar: [""], celery: [""], olives: [""], capers: [""], apricots: [""], raisins: [""], chilli: [""], cinnamon: [""],
-  coriander: [""], turmeric: [""], freshherbs: [""], springonion: [""], redonion: [""],
+  coriander: [""], turmeric: [""], freshherbs: [""], springonion: [""],
   soy: ["tamari", ""], curry: ["cumin"], stock: [""], paprika: [""], herbs: [""], garlic: [""], onion: [""],
 };
 const tags = (list: Record<string, string>, id: string) => (list[id] ? list[id].split(" ") : []);
@@ -141,7 +165,7 @@ function itemFits(n: FoodNeeds, { diet, levels }: Item): boolean | undefined {
 }
 
 /** What this household uses for an ingredient: itself, a swap, "" to leave it out, or undefined when nothing fits. */
-function swapper(n: FoodNeeds, items: Items) {
+function swapper(n: FoodNeeds, items: Items): (id: string) => string | undefined {
   const blocks = (options: Option[], ids: string[]) => options.filter((o) => ids.includes(o.id)).flatMap((o) => o.blocks);
   const diet = new Set(blocks(DIETS, [n.diet]));
   const strict = new Set([...blocks(ALLERGIES, n.allergies), ...blocks(INTOLERANCES, n.intolerances)]);
@@ -149,7 +173,16 @@ function swapper(n: FoodNeeds, items: Items) {
   const fits = (id: string) =>
     !avoid.has(id) && !tags(CONTAINS, id).some((t) => diet.has(t) || strict.has(t)) && !tags(MAYBE, id).some((t) => strict.has(t));
   // nobody has checked a custom ingredient, so it passes here and menuFor marks the recipe
-  return (id: string) => Object.hasOwn(items, id) ? (itemFits(n, items[id]) === false ? undefined : id) : (isCustom(id) || fits(id) ? id : SWAPS[id]?.find((s) => s === "" || fits(s)));
+  const swap = (id: string): string | undefined => {
+    const of = items[id]?.of;
+    if (of) {
+      const to = swap(of);
+      return to === of ? id : to;
+    }
+    if (Object.hasOwn(items, id)) return itemFits(n, items[id]) === false ? undefined : id;
+    return isCustom(id) || fits(id) ? id : SWAPS[id]?.find((s) => s === "" || fits(s));
+  };
+  return swap;
 }
 
 /** The ingredients that keep a recipe off this household's menu. */
@@ -176,7 +209,7 @@ export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items, ratings: R
       }
       if (use) uses[use] = (uses[use] ?? 0) + q;
       if (use !== id) {
-        const name = INGREDIENTS[id].name.toLowerCase();
+        const name = ingredient(id, items).name.toLowerCase();
         changes.push(use ? `Use ${INGREDIENTS[use].name.toLowerCase()} instead of ${name}.` : `Leave out the ${name}.`);
       }
     }
@@ -188,7 +221,14 @@ export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items, ratings: R
         return to === l.id ? l : to ? { ...l, id: to, name: ingredient(to, items).name.toLowerCase() } : [];
       });
     }
-    const unsure = [...(picky ? customIn(recipe) : []), ...Object.keys(recipe.uses).filter((id) => Object.hasOwn(items, id) && itemFits(n, items[id]) === undefined)];
+    const unsure = Object.keys(recipe.uses).filter((id) => {
+      const { of, aisle } = items[id] ?? {};
+      if (isCustom(id)) return picky;
+      // a brand can add things the plain food doesn't have, except to fruit and veg
+      if (of && picky && aisle !== "Fruit and veg") return true;
+      const item = items[of ?? id];
+      return !!item && itemFits(n, item) === undefined;
+    });
     if (unsure.length) fitted.unchecked = unsure.map((id) => ingredient(id, items).name.toLowerCase());
     if (ratings[recipe.id]) fitted.rating = ratings[recipe.id];
     menu.set(recipe.id, fitted);

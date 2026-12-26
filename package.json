@@ -8,6 +8,7 @@
     "deploy": "cresslet deploy",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\"",
+    "prices:load": "node scripts/load-prices.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

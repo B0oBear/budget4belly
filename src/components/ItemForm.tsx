@@ -18,7 +18,7 @@ export function ItemForm({ item, price, onDone }: { item?: Item; price?: number;
     const levels = Object.fromEntries([...ALLERGIES, ...EXTRAS].map(({ id }) => [id, f.get(`level-${id}`)]));
     const ok = await run(async () => saveItem({
       data: {
-        id: item?.id ?? null, price: toMinor(f.get("price")), checked: f.get("checked") === "on",
+        id: item?.id ?? null, price: String(f.get("price") ?? "").trim() ? toMinor(f.get("price")) : null, checked: f.get("checked") === "on",
         item: {
           name: f.get("name"), pack: parseCount(f.get("pack")), unit, each: parseCount(f.get("each")), aisle: f.get("aisle"), diet: f.get("diet"), levels,
           kcal: parseCount(f.get("kcal")), protein: parseCount(f.get("protein")), veg: f.get("veg") === "on" ? "v" : "",
@@ -44,7 +44,7 @@ export function ItemForm({ item, price, onDone }: { item?: Item; price?: number;
     <form className="stack" onSubmit={onSubmit}>
       <section className="card form">
         <label>Name<input name="name" required maxLength={60} defaultValue={item?.name} autoFocus placeholder="Beef mince" />
-          <small>Recipes match this name exactly, so use what people would type.</small>
+          <small>Recipes match this name exactly, so use what people would type. Supermarket products with all these words in their name count as it.</small>
         </label>
         <div className="fields">
           <label>Pack size<input name="pack" required inputMode="numeric" defaultValue={item?.pack} placeholder="500" /></label>
@@ -54,7 +54,7 @@ export function ItemForm({ item, price, onDone }: { item?: Item; price?: number;
             </select>
           </label>
           {unit === "items" && <label>Weight of one, in grams<input name="each" required inputMode="numeric" defaultValue={item?.each ?? ""} placeholder="60" /></label>}
-          <label>Price of a pack (£)<input name="price" required inputMode="decimal" defaultValue={price === undefined ? "" : fromMinor(price)} placeholder="5.50" /></label>
+          <label>Price of a pack (£, optional)<input name="price" inputMode="decimal" defaultValue={price === undefined ? "" : fromMinor(price)} placeholder="Cheapest we find" /></label>
           <label>Aisle
             <select name="aisle" required defaultValue={item?.aisle ?? ""}>
               <option value="">Choose…</option>

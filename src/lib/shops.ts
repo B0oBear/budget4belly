@@ -1,8 +1,7 @@
-// Turns a product from a supermarket's website into a price for one of our packs. The owner looks products up and picks
-// them on /prices. No server imports.
+// Works out how much is in a supermarket's product, and what that makes one of our packs cost. No server imports.
 import type { Ingredient, Item } from "./food";
 
-/** One product found (server/basePrices.ts `findInShops`). Prices are in pence. */
+/** A product as a shop's website shows it. Prices are in pence. */
 export type ShopProduct = {
   id: string;
   store: string;
@@ -17,6 +16,23 @@ export type ShopProduct = {
   seen: string;
 };
 
+/** A product as the Supermarket Prices API sends it (server/supermarketPrices.server.ts). Its prices are in pounds. */
+type ApiProduct = {
+  id: string; store: string; name: string; url: string | null; price: number; was_price: number | null; member_price: number | null;
+  unit_price: string | null; offer: string | null; observed_at: string;
+};
+const pence = (pounds: number | null) => (pounds === null ? null : Math.round(pounds * 100));
+/** The parts we keep, in pence. Null when it has no usable price or date. */
+export function fromApi(p: ApiProduct): ShopProduct | null {
+  const price = Math.round(p.price * 100), seen = p.observed_at.slice(0, 10);
+  if (!(price > 0) || !/^\d{4}-\d\d-\d\d$/.test(seen)) return null;
+  return {
+    id: p.id, store: p.store, name: p.name.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(), url: p.url?.startsWith("https://") ? p.url : null, price, was: pence(p.was_price), member: pence(p.member_price),
+    // Ocado's offers end in text meant for screen readers
+    unitPrice: p.unit_price, offer: p.offer?.replace(/Offer name:.*$/s, "").trim() || null, seen,
+  };
+}
+
 const SHOPS: Record<string, string> = { "asda.com": "Asda", "lidl.co.uk": "Lidl", "ocado.com": "Ocado", "tesco.com": "Tesco" };
 export const shopName = (store: string) => (Object.hasOwn(SHOPS, store) ? SHOPS[store] : store);
 
@@ -24,11 +40,21 @@ export const shopName = (store: string) => (Object.hasOwn(SHOPS, store) ? SHOPS[
 export type Size = { qty: number; unit: string };
 
 // What the label says one of our packs is, when that isn't `pack`: tins are sold by their full weight and ours are
-// drained, and some things we count are also sold by weight. The same sizes the ONS prices use (lib/averages.ts).
+// drained, and some things we count are also sold by weight.
 const LABEL_GRAMS: Record<string, number> = {
   chickpeas: 400, kidney: 400, blackbeans: 400, whitebeans: 400, greenlentils: 400, tuna: 145,
-  banana: 750, apple: 900, bread: 800, wraps: 490,
+  blackeyebeans: 400, tinnedcorn: 198, tinnedpeas: 290, tinnedpotato: 540, tinnedcarrot: 300, grapefruit: 900, chickenstock: 100, beefstock: 100, banana: 750, apple: 900, pear: 600, orange: 750, satsuma: 560, kiwi: 420, plum: 360, lemon: 400, lime: 260,
+  bread: 800, wraps: 490, gfbread: 420, gfveganbread: 420, corntortillas: 320, rye: 500, pitta: 360, gfpitta: 240, bagelthins: 270, bagels: 450, naan: 260,
+  wheatbiscuits: 450, oatcakes: 240, ricecakes: 120, stock: 100,
 };
+/** What one is, in our unit, for food we weigh that shops also sell by the piece: a pepper, a bunch, a bulb of garlic. */
+const SINGLE: Record<string, number> = {
+  garlic: 10, onion: 150, carrot: 80, potato: 180, sweetpotato: 200, freshpeppers: 150, courgette: 200, avocado: 140, leek: 170, cucumber: 330, cabbage: 800,
+  cauliflower: 700, freshbroccoli: 350, aubergine: 280, celery: 360, squash: 1000, mango: 250, swede: 600, lettuce: 400, melon: 700, springonion: 100, fennel: 250, parsnip: 120,
+};
+/** Sold one at a time, so a name with no size or number means one, unless it's plural. */
+const WHOLE = new Set(["cucumber", "cabbage", "cauliflower", "aubergine", "celery", "squash", "lettuce", "swede", "melon", "mango", "avocado", "freshpeppers"]);
+const PLURAL = /\b(peppers|avocados|mango(e)?s|melons|cucumbers|aubergines|lettuces)\b/i;
 /** One of our packs in each unit a shop might sell it in, the likeliest first. */
 export function ourSizes(ing: Ingredient | Item): Size[] {
   const each = "each" in ing ? ing.each : null;
@@ -59,9 +85,11 @@ function counted(name: string): number | null {
   return m && Number(m[1]) > 0 ? Number(m[1]) : null;
 }
 
+/** The parts of a product its size is read from. */
+export type Sized = Pick<ShopProduct, "name" | "price" | "was" | "unitPrice">;
 const PER = /(£?)(\d+(?:\.\d+)?)(p?)\s*(?:\/|per )\s*(kg|kilo|litre|lt|100g|100ml|each|item)(?!\w)(?!\s*dr)/i;
 /** The size worked out from the unit price: 62p at "£12.40/kg" is 50g. */
-function fromUnitPrice(p: ShopProduct): (Size & { each: boolean }) | null {
+function fromUnitPrice(p: Sized): (Size & { each: boolean }) | null {
   const m = PER.exec(p.unitPrice ?? "");
   if (!m || (!m[1] && !m[3])) return null;
   const per = Number(m[2]) * (m[3] ? 1 : 100);
@@ -73,10 +101,10 @@ function fromUnitPrice(p: ShopProduct): (Size & { each: boolean }) | null {
   return { qty: Math.round(qty), unit: of === "litre" || of === "lt" || of === "100ml" ? "ml" : "g", each: of === "each" || of === "item" };
 }
 
-// a shop's "4 garlic" is 4 bulbs, and a loaf's number isn't its slices
+// a loaf's number isn't its slices
 const UNCOUNTABLE = new Set(["cloves", "slices"]);
 /** How much is in a product, in a unit we can compare with ours. `rough` when it's from the unit price. Null when it doesn't say. */
-export function productSize(p: ShopProduct, ing: Ingredient | Item): (Size & { rough: boolean }) | null {
+export function productSize(p: Sized, ing: Ingredient | Item): (Size & { rough: boolean }) | null {
   const units = ourSizes(ing).map((s) => s.unit);
   const unitPrice = fromUnitPrice(p);
   if (ing.unit !== "g" && ing.unit !== "ml" && !UNCOUNTABLE.has(ing.unit)) {
@@ -86,28 +114,29 @@ export function productSize(p: ShopProduct, ing: Ingredient | Item): (Size & { r
   }
   const size = weighed(p.name);
   if (size) return units.includes(size.unit) ? { ...size, rough: false } : null;
+  const one = SINGLE[ing.id];
+  if (one && unitPrice?.each) return { qty: (counted(p.name) ?? unitPrice.qty) * one, unit: ing.unit, rough: true };
+  if (one && !unitPrice && WHOLE.has(ing.id) && !PLURAL.test(p.name)) return { qty: one, unit: ing.unit, rough: true };
   return unitPrice && !unitPrice.each && units.includes(unitPrice.unit) ? { qty: unitPrice.qty, unit: unitPrice.unit, rough: true } : null;
 }
 
-/** What one of our packs costs at that product's price, in pence. Null if that can't be worked out. */
-export function packPriceFrom(price: number, size: Size, ing: Ingredient | Item): number | null {
+/** A product counted as one of our items, for lists to choose from. `pack` is how much of the item it has, and `each` what our pack costs at its price. */
+export type Choice = {
+  id: number; store: string; name: string; url: string | null; price: number; was: number | null; member: number | null; offer: string | null; seen: string;
+  pack: number | null; rough: boolean; each: number | null; item: string | null; fixed: boolean;
+};
+/** Few people buy 10kg of rice for a week's dinners, so its price per kilo would make every plan look too cheap. */
+const BULK = 4;
+/** The product with the most for the money, leaving out packs over 4 times ours when there's anything smaller. */
+export function bestValue<P extends { price: number; pack: number }>(all: P[], ing: { pack: number }): P {
+  const usual = all.filter((p) => p.pack <= ing.pack * BULK);
+  return (usual.length ? usual : all).reduce((a, b) => (b.price / b.pack < a.price / a.pack ? b : a));
+}
+/** What our pack costs when `pack` of the item costs `price`. */
+export const priceFor = (price: number, pack: number, ing: { pack: number }) => Math.max(1, Math.round((price * ing.pack) / pack));
+
+/** How much of our item is in a product, in the item's own unit: a 400g tin of chickpeas has 240g. */
+export const inOurUnit = (size: Size, ing: Ingredient | Item): number | null => {
   const ours = ourSizes(ing).find((s) => s.unit === size.unit);
-  if (!ours || !(size.qty > 0)) return null;
-  const pence = Math.round((price * ours.qty) / size.qty);
-  return pence >= 1 && pence <= 10_000 ? pence : null;
-}
-
-export type Match = { product: ShopProduct; size: ReturnType<typeof productSize>; price: number | null };
-/** Cheapest first for one of our packs, then the ones with no size we can use. */
-export function matches(products: ShopProduct[], ing: Ingredient | Item): Match[] {
-  return products.map((product) => {
-    const size = productSize(product, ing);
-    return { product, size, price: size && packPriceFrom(product.price, size, ing) };
-  }).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.product.price - b.product.price);
-}
-
-/** Words to start looking with: "Tinned chickpeas (drained)" → "chickpeas". Shops rarely put the rest in a name. */
-export const shopWords = (name: string) =>
-  name.replace(/\(.*?\)/g, " ").replace(/^(tinned|frozen|dried|plain|boneless)\s+/i, "").replace(/[-\s]+/g, " ").trim().toLowerCase();
-/** What to try when those find nothing: "wholemeal wraps" → "wrap" */
-export const lastWord = (words: string) => words.split(" ").at(-1)!.replace(/(ss|oes|ies|s)$/, (end) => (end === "oes" ? "o" : end === "ies" ? "" : end === "ss" ? "ss" : ""));
+  return ours && size.qty > 0 ? Math.round((size.qty / ours.qty) * ing.pack * 100) / 100 : null;
+};

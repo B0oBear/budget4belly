@@ -5,7 +5,7 @@ import { LabelNote } from "../../components/LabelNote";
 import { PriceCredit } from "../../components/PriceCredit";
 import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
-import { priceNote } from "../../lib/averages";
+import { priceNote } from "../../lib/basePrice";
 import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
 import { budgetFor, goalLabel, showRange } from "../../lib/budget";
 import { takeAway } from "../../lib/exportList";

@@ -156,26 +156,54 @@ export const stock = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
 );
 
-/** The user's own pack prices, over basePrices and the estimates in lib/food.ts. */
+/** The user's own pack prices, over basePrices, the cheapest product and the estimates in lib/food.ts. */
 export const prices = sqliteTable(
   "prices",
   { userId: owner(), item: text().notNull(), price: integer().notNull() },
   (t) => [primaryKey({ columns: [t.userId, t.item] })],
 );
 
-/** Pack prices everyone sees, in pence, over the estimates in lib/food.ts. The owner sets them (basePrices.ts). */
+/** Pack prices the owner typed in, in pence. They win over the cheapest product, for everyone (basePrices.ts). */
 export const basePrices = sqliteTable("base_prices", {
   item: text().primaryKey(),
   price: integer().notNull(),
-  /** An ONS average, typed in by the owner, or a product they picked in a supermarket. */
-  source: text().$type<"ons" | "manual" | "shop">().notNull(),
-  /** Which supermarket, like tesco.com. Only for "shop". */
-  shop: text(),
-  /** The first of the month for an average, the day it was typed in, or the day the supermarket's price was seen. */
+  /** The day it was typed in. */
   pricedOn: text("priced_on").notNull(),
 });
 
-/** Items the owner added for people to use in their own recipes (items.ts). Each has its price in base_prices. */
+/**
+ * Every product in the Supermarket Prices API, copied here when the owner loads prices (catalogue.server.ts). Rows are never deleted, because
+ * people's recipes can point at one: `gone` marks those the shops no longer list. Prices are in pence.
+ */
+export const products = sqliteTable(
+  "products",
+  {
+    id: integer().primaryKey(),
+    /** The API's own id. */
+    sku: text().notNull().unique(),
+    store: text().notNull(),
+    name: text().notNull(),
+    url: text(),
+    price: integer().notNull(),
+    was: integer(),
+    member: integer(),
+    unitPrice: text("unit_price"),
+    offer: text(),
+    /** YYYY-MM-DD, when the price was seen. */
+    seen: text().notNull(),
+    /** The generic item it counts as (lib/matching.ts), and how much of it there is, in that item's unit. Null when we can't tell. */
+    item: text(),
+    pack: real(),
+    /** The size was worked out from the unit price or a typical weight. */
+    rough: integer({ mode: "boolean" }).notNull().default(false),
+    /** The owner chose `item` and `pack`, so loading prices leaves them alone. */
+    fixed: integer({ mode: "boolean" }).notNull().default(false),
+    gone: integer({ mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [index("products_item").on(t.item)],
+);
+
+/** Items the owner added for people to use in their own recipes (items.ts). Priced like the built-in ones. */
 export const items = sqliteTable("items", {
   /** "item-<8 hex digits>" */
   id: text().primaryKey(),

@@ -31,7 +31,7 @@ function Recipes() {
     return (
       <main className="page medium">
         <h1>{view === "add" ? "Add a recipe" : view === "import" ? "Import recipes" : "Change a recipe"}</h1>
-        {view === "import" ? <RecipeImport own={d.own} onDone={back} /> : <RecipeForm items={d.items} recipe={view === "add" ? undefined : view} onDone={back} />}
+        {view === "import" ? <RecipeImport own={d.own} onDone={back} /> : <RecipeForm items={d.items} base={d.base} recipe={view === "add" ? undefined : view} onDone={back} />}
       </main>
     );
   }

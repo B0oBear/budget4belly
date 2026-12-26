@@ -23,6 +23,7 @@ import { Route as AuthedRecipesRouteImport } from './routes/_authed/recipes'
 import { Route as AuthedSetupRouteImport } from './routes/_authed/setup'
 import { Route as AuthedShoppingRouteImport } from './routes/_authed/shopping'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiProductsRouteImport } from './routes/api/products'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -93,6 +94,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProductsRoute = ApiProductsRouteImport.update({
+  id: '/api/products',
+  path: '/api/products',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof AuthedSetupRoute
   '/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/products': typeof ApiProductsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/setup': typeof AuthedSetupRoute
   '/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/products': typeof ApiProductsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   '/_authed/setup': typeof AuthedSetupRoute
   '/_authed/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/products': typeof ApiProductsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/shopping'
     | '/api/health'
+    | '/api/products'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/shopping'
     | '/api/health'
+    | '/api/products'
   id:
     | '__root__'
     | '/'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/_authed/setup'
     | '/_authed/shopping'
     | '/api/health'
+    | '/api/products'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -196,6 +208,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiProductsRoute: typeof ApiProductsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/products': {
+      id: '/api/products'
+      path: '/api/products'
+      fullPath: '/api/products'
+      preLoaderRoute: typeof ApiProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -334,6 +354,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiProductsRoute: ApiProductsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

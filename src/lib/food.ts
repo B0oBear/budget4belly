@@ -1,8 +1,8 @@
 // Ingredients, recipes and the sums on them. Shared by server functions and pages, so no server imports here.
-// Prices are rough UK supermarket own-brand estimates in pence. The shared list (server/basePrices.ts) overrides them, and
+// Prices are rough UK supermarket own-brand estimates in pence. The cheapest supermarket product (server/basePrices.ts) replaces them, and
 // users override both on the shopping list.
 
-import type { BasePrice } from "./averages";
+import type { BasePrice } from "./basePrice";
 import { PLAN_RECIPES, r } from "./planRecipes";
 import type { Unit } from "./recipes";
 
@@ -47,6 +47,8 @@ export type Item = Ingredient & {
   /** Every allergen in lib/needs.ts, and the other intolerances the owner was sure about. */
   levels: Record<string, Level>;
   hasNutrition: boolean;
+  /** Set on one exact supermarket product someone picked for a recipe ("shop-<id>"): the generic item it counts as. `pack` is that product's size. */
+  of?: string;
 };
 /** By id. Pages and server functions load these from the database and pass them down. */
 export type Items = Record<string, Item>;
@@ -61,11 +63,11 @@ sweetpotato|Sweet potatoes|1000|g|120|Fruit and veg|86|1.6|v
 cabbage|Cabbage|800|g|80|Fruit and veg|25|1.3|v
 banana|Bananas|5|bananas|90|Fruit and veg|95|1.1|v
 apple|Apples|6|apples|130|Fruit and veg|70|0.4|v
-bread|Wholemeal bread|20|slices|90|Bakery|90|4|
-wraps|Wholemeal wraps|8|wraps|130|Bakery|180|5|
-milk|Semi-skimmed milk|2272|ml|165|Fridge|47|3.5|
+bread|Bread|20|slices|90|Bakery|90|4|
+wraps|Wraps|8|wraps|130|Bakery|180|5|
+milk|Milk|2272|ml|165|Fridge|47|3.5|
 yogurt|Natural yogurt|500|g|90|Fridge|65|5|
-cheese|Mature cheddar|350|g|260|Fridge|410|25|
+cheese|Cheddar|350|g|260|Fridge|410|25|
 eggs|Eggs|12|eggs|260|Fridge|75|7|
 tofu|Firm tofu|300|g|160|Fridge|125|13|
 chicken|Boneless chicken thighs|600|g|420|Fridge|150|19|
@@ -79,9 +81,9 @@ berries|Frozen mixed berries|500|g|230|Freezer|45|1|v
 fish|Frozen white fish fillets|520|g|330|Freezer|78|17|
 oats|Porridge oats|1000|g|125|Cupboard|370|11|
 oatdrink|Oat drink|1000|ml|99|Cupboard|45|1|
-rice|Long-grain rice|1000|g|130|Cupboard|355|7|
-pasta|Wholewheat pasta|500|g|85|Cupboard|340|12|
-noodles|Wholewheat noodles|250|g|100|Cupboard|340|12|
+rice|Rice|1000|g|130|Cupboard|355|7|
+pasta|Pasta|500|g|85|Cupboard|340|12|
+noodles|Noodles (no egg)|250|g|100|Cupboard|340|12|
 lentils|Dried red lentils|500|g|130|Cupboard|350|24|p
 chickpeas|Tinned chickpeas (drained)|240|g|55|Cupboard|120|7|p
 kidney|Tinned kidney beans (drained)|240|g|55|Cupboard|105|8|p
@@ -113,13 +115,11 @@ soyayogurt|Plain soya yogurt|500|g|140|Fridge|50|4|
 coconutyogurt|Coconut yogurt|350|g|220|Fridge|110|1|
 soyadrink|Soya drink|1000|ml|110|Cupboard|33|3.3|
 ricedrink|Rice drink|1000|ml|150|Cupboard|47|0.3|
-redonion|Red onions|500|g|85|Fruit and veg|38|1.1|v
 springonion|Spring onions|100|g|60|Fruit and veg|28|2|v
-newpotato|New potatoes|1000|g|125|Fruit and veg|73|1.8|
 freshpeppers|Fresh peppers|450|g|180|Fruit and veg|28|1|v
 cherrytomatoes|Cherry tomatoes|330|g|110|Fruit and veg|20|0.9|v
 cucumber|Cucumber|330|g|90|Fruit and veg|15|0.7|v
-salad|Mixed salad leaves|120|g|100|Fruit and veg|18|1.5|v
+salad|Salad leaves|120|g|100|Fruit and veg|18|1.5|v
 rocket|Rocket|70|g|90|Fruit and veg|25|2.6|v
 freshspinach|Fresh spinach|240|g|130|Fruit and veg|23|2.8|v
 kale|Kale|200|g|100|Fruit and veg|35|3.4|v
@@ -158,13 +158,13 @@ plum|Plums|6|plums|140|Fruit and veg|28|0.4|v
 melon|Melon|700|g|220|Fruit and veg|32|0.7|v
 peach|Peaches or nectarines|500|g|170|Fruit and veg|42|1|v
 rye|Rye bread|10|slices|150|Bakery|108|3.5|
-pitta|Wholemeal pittas|6|pittas|70|Bakery|150|6|
+pitta|Pittas|6|pittas|70|Bakery|150|6|
 gfpitta|Gluten-free pittas|4|pittas|260|Bakery|150|3|
 bagelthins|Wholemeal bagel thins|6|bagel thins|170|Bakery|113|4.5|
 greekyogurt|0% Greek yogurt|500|g|150|Fridge|57|10|
 skyr|Plain skyr|450|g|170|Fridge|62|11|
 feta|Feta|200|g|180|Fridge|250|16|
-mozzarella|Reduced-fat mozzarella|125|g|80|Fridge|170|20|
+mozzarella|Mozzarella|125|g|80|Fridge|170|20|
 cottagecheese|Low-fat cottage cheese|300|g|130|Fridge|75|11|
 ricotta|Ricotta|250|g|160|Fridge|140|8|
 halloumi|Light halloumi|225|g|240|Fridge|250|24|
@@ -184,13 +184,11 @@ mackerel|Smoked mackerel|200|g|300|Fridge|310|20|
 trout|Trout fillets|240|g|450|Fridge|140|20|
 cod|Cod fillets|280|g|500|Fridge|80|18|
 haddock|Smoked haddock fillets|280|g|480|Fridge|85|19|
-prawns|Cooked king prawns|180|g|350|Fridge|75|17|
+prawns|Cooked prawns|180|g|350|Fridge|75|17|
 edamame|Frozen edamame beans|500|g|230|Freezer|125|11|p
-brownrice|Brown rice|1000|g|200|Cupboard|355|7.5|
-basmati|Basmati rice|1000|g|200|Cupboard|350|8|
 quinoa|Quinoa|300|g|180|Cupboard|365|14|
 bulgur|Bulgur wheat|500|g|150|Cupboard|345|12|
-couscous|Wholewheat couscous|500|g|130|Cupboard|350|13|
+couscous|Couscous|500|g|130|Cupboard|350|13|
 barley|Pearl barley|500|g|100|Cupboard|350|9|
 granola|No-added-sugar granola|500|g|280|Cupboard|430|11|
 wheatbiscuits|Wholewheat breakfast biscuits|24|biscuits|180|Cupboard|69|2.3|
@@ -234,7 +232,103 @@ darkchocolate|Dark chocolate (70%)|100|g|130|Cupboard|580|8|
 chilli|Chilli powder or flakes|40|g|90|Cupboard|290|13|
 cinnamon|Ground cinnamon|40|g|90|Cupboard|250|4|
 coriander|Ground coriander|35|g|90|Cupboard|300|12|
-turmeric|Ground turmeric|45|g|90|Cupboard|310|10|`;
+turmeric|Ground turmeric|45|g|90|Cupboard|310|10|
+butter|Butter|250|g|199|Fridge|745|0.6|
+spreadable|Spreadable butter|500|g|350|Fridge|680|0.5|
+dfspread|Dairy-free spread|500|g|200|Fridge|530|0.2|
+doublecream|Double cream|300|ml|150|Fridge|465|1.6|
+cremefraiche|Crème fraîche|300|ml|140|Fridge|300|2.2|
+eggnoodles|Egg noodles|250|g|100|Cupboard|350|12|
+wholegreek|Greek yogurt|500|g|150|Fridge|120|5|
+redleicester|Red Leicester|400|g|300|Fridge|400|24|
+parmesan|Parmesan and Grana Padano|200|g|350|Fridge|400|33|
+brie|Brie|200|g|170|Fridge|340|19|
+paneer|Paneer|225|g|220|Fridge|320|20|
+bacon|Bacon|300|g|250|Fridge|215|17|
+sausages|Pork sausages|400|g|250|Fridge|270|14|
+gammon|Gammon|750|g|450|Fridge|160|20|
+porkchops|Pork chops and loin steaks|700|g|450|Fridge|200|21|
+dicedpork|Diced pork|600|g|400|Fridge|120|22|
+wholechicken|Whole chicken|1500|g|500|Fridge|170|19|
+chickendrumsticks|Chicken drumsticks and legs|1000|g|270|Fridge|160|18|
+dicedbeef|Diced beef|400|g|500|Fridge|135|22|
+mince15|Beef mince|500|g|400|Fridge|200|19|
+tomato|Tomatoes|400|g|100|Fruit and veg|20|0.7|v
+lettuce|Lettuce|400|g|80|Fruit and veg|14|1|v
+sprouts|Brussels sprouts|500|g|100|Fruit and veg|43|3.4|v
+swede|Swede|600|g|70|Fruit and veg|24|0.8|v
+rawbeetroot|Fresh beetroot|500|g|100|Fruit and veg|38|1.7|v
+shallots|Shallots|300|g|110|Fruit and veg|35|1.5|v
+freshbroccoli|Fresh broccoli|350|g|80|Fruit and veg|33|3.5|v
+freshchilli|Fresh chillies|60|g|60|Fruit and veg|30|1.8|
+mangetout|Mangetout|160|g|130|Fruit and veg|35|3.2|v
+frozenonion|Frozen chopped onions|650|g|150|Freezer|38|1.1|v
+frozengreenbeans|Frozen green beans|750|g|150|Freezer|28|1.9|v
+chips|Frozen oven chips|1500|g|250|Freezer|150|2.3|
+frozenstrawberries|Frozen strawberries|350|g|200|Freezer|30|0.7|v
+frozenblueberries|Frozen blueberries|350|g|230|Freezer|50|0.8|v
+naan|Naan breads|2|naans|100|Bakery|350|11|
+bagels|Bagels|5|bagels|120|Bakery|230|9|
+garlicbread|Garlic bread|340|g|120|Freezer|340|8|
+flour|Plain flour|1500|g|85|Cupboard|350|10|
+selfraising|Self-raising flour|1500|g|85|Cupboard|345|10|
+breadflour|Bread flour|1500|g|140|Cupboard|355|12|
+cornflour|Cornflour|250|g|110|Cupboard|355|0.5|
+sugar|Sugar|1000|g|110|Cupboard|400|0|
+icingsugar|Icing sugar|500|g|140|Cupboard|398|0|
+bakingpowder|Baking powder|170|g|120|Cupboard|100|5|
+bicarb|Bicarbonate of soda|200|g|110|Cupboard|0|0|
+salt|Salt|750|g|65|Cupboard|0|0|
+blackpepper|Ground black pepper|50|g|130|Cupboard|260|11|
+garlicgranules|Garlic granules|50|g|90|Cupboard|340|16|
+oliveoil|Olive oil|500|ml|450|Cupboard|828|0|
+spaghetti|Spaghetti|500|g|75|Cupboard|350|12|
+lasagne|Lasagne sheets|375|g|90|Cupboard|350|12|
+gnocchi|Gnocchi|500|g|120|Cupboard|165|4|
+paella|Risotto and paella rice|500|g|150|Cupboard|350|7|
+drychickpeas|Dried chickpeas|1000|g|250|Cupboard|350|20|p
+greendrylentils|Dried green lentils|500|g|150|Cupboard|340|24|p
+splitpeas|Dried split peas|500|g|110|Cupboard|340|23|p
+blackeyebeans|Tinned black-eye beans (drained)|240|g|65|Cupboard|100|7|p
+tinnedcorn|Tinned sweetcorn (drained)|165|g|60|Cupboard|80|2.7|v
+tinnedpeas|Tinned peas (drained)|180|g|50|Cupboard|70|5|v
+pastasauce|Tomato pasta sauce|500|g|90|Cupboard|45|1.3|
+currypaste|Red Thai curry paste|200|g|180|Cupboard|120|2|
+ketchup|Tomato ketchup|460|g|120|Cupboard|100|1.2|
+mayo|Mayonnaise|500|g|160|Cupboard|700|1|
+gravy|Gravy granules|300|g|130|Cupboard|400|5|
+stuffing|Stuffing mix|170|g|80|Cupboard|350|10|
+jam|Jam|454|g|110|Cupboard|250|0.4|
+muesli|Muesli|1000|g|220|Cupboard|365|10|
+cornflakes|Corn flakes|500|g|120|Cupboard|378|7|
+crackers|Cream crackers|300|g|80|Cupboard|440|9|
+almonddrink|Almond drink|1000|ml|130|Cupboard|15|0.5|
+groundalmonds|Ground almonds|150|g|200|Cupboard|610|24|
+coconutmilkfull|Coconut milk|400|ml|90|Cupboard|180|1.5|
+turmericroot|Fresh turmeric|100|g|120|Fruit and veg|60|1|
+coffee|Instant coffee|100|g|250|Cupboard|100|14|
+lamblegjoint|Lamb leg joint|2000|g|1300|Fridge|200|19|
+lambsteak|Lamb steaks and chops|200|g|450|Fridge|190|20|
+chickenwings|Chicken wings|1000|g|280|Fridge|190|18|
+cookedchicken|Cooked chicken|200|g|250|Fridge|120|24|
+porkjoint|Pork roasting joint|1500|g|700|Fridge|180|20|
+mascarpone|Mascarpone|250|g|180|Fridge|400|4|
+grapefruit|Grapefruit|3|grapefruit|150|Fruit and veg|45|0.8|v
+frozenraspberries|Frozen raspberries|300|g|230|Freezer|40|1.2|v
+frozenblackberries|Frozen blackberries|350|g|230|Freezer|35|1|v
+sardinesoil|Sardines in oil|120|g|70|Cupboard|210|23|
+tinnedmackerel|Tinned mackerel|125|g|110|Cupboard|210|16|
+tinnedpotato|Tinned new potatoes (drained)|345|g|60|Cupboard|60|1.3|
+tinnedcarrot|Tinned carrots (drained)|180|g|40|Cupboard|22|0.5|v
+chickenstock|Chicken stock cubes|10|stock cubes|100|Cupboard|25|1|
+beefstock|Beef stock cubes|10|stock cubes|100|Cupboard|25|1|
+oniongranules|Onion granules|50|g|90|Cupboard|340|9|
+garlicpuree|Garlic purée|90|g|110|Cupboard|200|4|
+peppercorns|Black peppercorns|100|g|200|Cupboard|260|11|
+cranberrysauce|Cranberry sauce|200|g|100|Cupboard|180|0.2|
+mintsauce|Mint sauce|180|g|120|Cupboard|100|1|
+applesauce|Apple sauce|280|g|100|Cupboard|110|0.2|
+mixednuts|Mixed nuts|200|g|200|Cupboard|610|18|`;
 
 export const INGREDIENTS: Record<string, Ingredient> = Object.fromEntries(
   ROWS.trim().split("\n").map((row) => {
@@ -244,6 +338,8 @@ export const INGREDIENTS: Record<string, Ingredient> = Object.fromEntries(
     }];
   }),
 );
+/** Types we used to list by themselves, now part of a generic item. Saved food needs can still name them. */
+export const MERGED: Record<string, string> = { redonion: "onion", newpotato: "potato", basmati: "rice", brownrice: "rice" };
 export const AISLES = ["Fruit and veg", "Bakery", "Fridge", "Freezer", "Cupboard", "From your recipes"];
 
 /**
@@ -253,7 +349,11 @@ export const AISLES = ["Fruit and veg", "Bakery", "Fridge", "Freezer", "Cupboard
 export const customId = (kind: "g" | "ml" | "item", name: string) => `my:${kind}:${name.toLowerCase()}`;
 const CUSTOM = /^my:(g|ml|item):(.{1,60})$/;
 export const isCustom = (id: string) => CUSTOM.test(id);
-export const isIngredient = (id: string) => Object.hasOwn(INGREDIENTS, id) || isCustom(id) || /^item-[0-9a-f]{8}$/.test(id);
+export const isIngredient = (id: string) => Object.hasOwn(INGREDIENTS, id) || isCustom(id) || /^item-[0-9a-f]{8}$/.test(id) || /^shop-\d{1,9}$/.test(id);
+/** The id for one exact product: its row in the `products` table. */
+export const productId = (id: number) => `shop-${id}`;
+/** The generic item an id counts as: itself, unless it's an exact product. */
+export const baseId = (id: string, items: Items) => items[id]?.of ?? id;
 export function ingredient(id: string, items: Items): Ingredient {
   const m = CUSTOM.exec(id);
   if (!m) return INGREDIENTS[id] ?? items[id];
@@ -266,7 +366,7 @@ export const customIn = (x: Recipe) => Object.keys(x.uses).filter(isCustom);
 export type Recipe = {
   id: string; name: string; slot: Slot; mins?: number; uses: Record<string, number>; steps: string[]; changes?: string[];
   /** The rest is for people's own recipes (lib/recipes.ts). `portion` is in grams; `lines` are the ingredients as typed. */
-  own?: boolean; portion?: number; lines?: { id: string; name: string; unit: Unit; qty: number }[];
+  own?: boolean; portion?: number; lines?: { id: string; /** the generic item, when `id` is an exact product */ food?: string; name: string; unit: Unit; qty: number }[];
   /** Ingredients we can't check against the household's food needs. */
   unchecked?: string[];
   rating?: Rating;
@@ -392,6 +492,7 @@ export const planPool = (slot: Slot, menu: Menu, p: Pricing) => recipesFor(slot,
 export const costPerPerson = (x: Recipe, p: Pricing) =>
   Math.round(Object.entries(x.uses).reduce((sum, [i, q]) => sum + (q / ingredient(i, p.items).pack) * packPrice(i, p), 0));
 
+const DRIED = new Set(["lentils", "drychickpeas", "greendrylentils", "splitpeas"]);
 /** Ingredients whose calories and protein we don't have, so nutrition() leaves them out. */
 export const noNutrition = (x: Recipe, items: Items) => Object.keys(x.uses).filter((id) => isCustom(id) || items[id]?.hasNutrition === false);
 export function nutrition(recipes: Recipe[], items: Items) {
@@ -405,7 +506,7 @@ export function nutrition(recipes: Recipe[], items: Items) {
       protein += n * ing.protein;
       if (ing.veg === "v") veg += weighed ? q / 80 : q;
       // dried pulses roughly double in weight once cooked
-      if (ing.veg === "p") pulses += (i === "lentils" ? q * 2 : q) / 80;
+      if (ing.veg === "p") pulses += (DRIED.has(baseId(i, items)) ? q * 2 : q) / 80;
     }
   }
   return { kcal: Math.round(kcal / 10) * 10, protein: Math.round(protein), portions: Math.floor(veg + Math.min(1, pulses) + 0.05) };

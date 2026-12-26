@@ -16,14 +16,22 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `db.server.ts` — `orm` (Drizzle on `db`) for queries, and `migrate()`, which `src/start.ts` runs before every
     request: the tables exist from the app's first request, so queries don't call `migrate()` themselves.
   - `todos.ts` — example CRUD server functions scoped to the user.
-  - `basePrices.ts` — the shared price list, changed only by the owner on `/prices` (the account whose email is the
-    `OWNER_EMAIL` secret; set it after that account exists). ONS averages are fetched on request, reviewed, then saved.
+  - `basePrices.ts` — the shared price list on `/prices`, for the owner (the account whose email is the `OWNER_EMAIL` secret; set it after that
+    account exists). Items are generic ("Onions" is every kind of onion) and cost what their cheapest supermarket product does, unless the owner typed a price (`base_prices`).
+  - `catalogue.server.ts` — the `products` table: our copy of every supermarket product, each counted as one item (`item`, `pack` in that item's unit). `fixed` ones were
+    set by the owner, so loading prices leaves them alone. Pages read prices from here, never from the API.
   - `items.ts` — items the owner adds on `/prices` for people's own recipes (checks in `src/lib/items.ts`), with diet and
     allergens. Built-in recipes can't use them: they're only in the database.
   - `supermarketPrices.server.ts` — client for the Supermarket Prices API (`supermarketPrices()` in a handler: `stores`, `products`, `product`,
     `allProducts`). Its key is the `SUPERMARKET_PRICES_API_KEY` secret. Its prices are pounds, ours are pence. They're scraped now and then: show `observed_at`.
-  - "Look up" on `/prices` (`components/ShopLookup.tsx`) finds an ingredient there, and `lib/shops.ts` turns a product's price into one for our pack. The owner
-    approves each one, saved in `base_prices` with `source` "shop". New drained tins, and counted items also sold by weight, need their label's weight in `LABEL_GRAMS`.
+  - The live app gets a 403 from that API, so load prices from a computer with `npm run prices:load` (`scripts/load-prices.ts`, key in `.env.cresslet`). It posts them to
+    `/api/products`, which checks the same key instead of a cookie, so `src/start.ts` leaves it out of the CSRF check. "Get the latest prices" on `/prices` works where the API answers.
+- `src/lib/matching.ts` — which item a product counts as, from its name. Free-from versions and other forms (frozen, tinned) must stay apart from the ordinary item, because its
+  allergens and nutrition are used for every product that counts as it. Add cases to `tests/matching.test.ts`. `src/lib/shops.ts` works out how much is in a product: new drained tins,
+  and counted items also sold by weight, need `LABEL_GRAMS`. A new built-in item needs a rule in `RULES` to get a price; until it has one it uses the estimate in `ROWS`.
+- A recipe line can name an exact product (`Line.product`, picked in `components/ProductPicker.tsx`). It becomes an item with the id `shop-<products.id>` and `of` set to its generic item
+  (`pickedItems`), so anything that looks an ingredient up by id in a set or table must go through `baseId` or `of`. If the product goes, the recipe uses the generic item.
+- Don't delete an ingredient id: if it's merged into another, add it to `MERGED` (`lib/food.ts`), because saved food needs still use it.
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
   it's safe for everyone. Recipes are in `RECIPES` (`lib/food.ts`), which ends with the 126 from a 52-week 1,500 kcal plan (`lib/planRecipes.ts`). A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
 - Recipe names are always in title case, ours and people's own: `titleCase` (`src/lib/titleCase.ts`) holds the rules. `r()` applies it to built-in ones and `checkRecipe`
@@ -48,7 +56,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - `src/lib/bills.ts` — regular costs and regular income (`bills` table, told apart by `kind`; `getPlanner` returns them as `bills` and `incomes`): when each is due, start/end dates, price changes and single changed or skipped payments (`bill_changes`).
   Costs don't fall evenly, so always get a month's total from `allPayments`, never by adding up `bills.amount`. Bills from before due dates have `due` null.
   A month's income is `monthPlan(d).income` (`lib/budget.ts`): `settings.monthlyIncome` plus the regular income. Both cards are `components/RegularPayments.tsx`.
-- `src/lib/averages.ts` — which ONS product matches each ingredient, and pack conversions. Show `PriceCredit` where costs are shown.
+- `src/lib/basePrice.ts` — how to say where a price comes from. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it
   by themselves until it's priced, nor when the household has food needs.

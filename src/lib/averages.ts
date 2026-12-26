@@ -1,8 +1,9 @@
 // UK average prices from the Office for National Statistics, turned into prices for our packs. No server imports.
 import { INGREDIENTS } from "./food";
+import { shopName } from "./shops";
 
-/** A price everyone sees: an ONS average, or one the owner typed in. `pricedOn` is YYYY-MM-DD. */
-export type BasePrice = { price: number; source: "ons" | "manual"; pricedOn: string };
+/** A price everyone sees: an ONS average, one the owner typed in, or a supermarket's (`shop`). `pricedOn` is YYYY-MM-DD. */
+export type BasePrice = { price: number; source: "ons" | "manual" | "shop"; shop: string | null; pricedOn: string };
 export type Average = { item: string; price: number; pricedOn: string; onsName: string; onsSize: string };
 
 /**
@@ -81,8 +82,10 @@ export function averages(sizes: Record<string, string>[], months: Record<string,
 }
 
 const day = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
+export const dayText = (d: string) => day(d, { day: "numeric", month: "short", year: "numeric" });
 /** Where a price comes from and how old it is, to show beside it. */
 export const priceNote = (p: BasePrice | undefined) =>
   !p ? "estimate"
     : p.source === "ons" ? `UK average, ${day(p.pricedOn, { month: "short", year: "numeric" })}`
-      : `checked ${day(p.pricedOn, { day: "numeric", month: "short", year: "numeric" })}`;
+      : p.source === "shop" ? `${shopName(p.shop ?? "a supermarket")}, ${dayText(p.pricedOn)}`
+        : `checked ${dayText(p.pricedOn)}`;

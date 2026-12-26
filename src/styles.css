@@ -152,6 +152,9 @@ legend { font-size: 1.25rem; float: left; }
 
 dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 20px; background: var(--surface); color: var(--text); border: 3px solid var(--outline); border-radius: var(--radius); }
 dialog::backdrop { background: rgb(31 11 13 / 0.6); }
+dialog.lookup[open] { display: flex; flex-direction: column; gap: 14px; }
+.lookup label.row { align-items: center; }
+.lookup > * { flex: none; }
 .plain { margin: 0 0 12px; padding-left: 20px; }
 .plain li { padding: 2px 0; }
 .picks { display: flex; flex-direction: column; gap: 6px; }

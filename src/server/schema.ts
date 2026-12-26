@@ -167,9 +167,11 @@ export const prices = sqliteTable(
 export const basePrices = sqliteTable("base_prices", {
   item: text().primaryKey(),
   price: integer().notNull(),
-  /** An ONS average, or typed in by the owner. */
-  source: text().$type<"ons" | "manual">().notNull(),
-  /** The first of the month for an average, or the day it was typed in. */
+  /** An ONS average, typed in by the owner, or a product they picked in a supermarket. */
+  source: text().$type<"ons" | "manual" | "shop">().notNull(),
+  /** Which supermarket, like tesco.com. Only for "shop". */
+  shop: text(),
+  /** The first of the month for an average, the day it was typed in, or the day the supermarket's price was seen. */
   pricedOn: text("priced_on").notNull(),
 });
 

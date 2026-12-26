@@ -26,7 +26,7 @@ export const saveItem = createServerFn({ method: "POST" })
     if (old === undefined) throw new Error("That item has been removed");
     const item = checkItem(data.item, Object.values(all).filter((i) => i !== old));
     const id = old?.id ?? `item-${crypto.randomUUID().slice(0, 8)}`;
-    const price = { price: data.price, source: "manual" as const, pricedOn: today() };
+    const price = { price: data.price, source: "manual" as const, shop: null, pricedOn: today() };
     // people's own prices are for the old pack
     const resized = old && (old.pack !== item.pack || old.unit !== item.unit);
     await orm.batch([

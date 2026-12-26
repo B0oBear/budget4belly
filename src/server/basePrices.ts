@@ -1,14 +1,16 @@
 // The shared price list: what a pack costs for everyone who hasn't typed their own price. Only the owner changes it, on
 // /prices, and nothing changes until they approve it. Prices come from the ONS (Open Government Licence: credit it where
-// they're shown, components/PriceCredit.tsx) or by hand. Trolley.co.uk and AllSupers ban copying theirs, however rarely.
+// they're shown, components/PriceCredit.tsx), from a supermarket product the owner picks, or by hand. Trolley.co.uk and AllSupers ban copying theirs, however rarely.
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { eq } from "drizzle-orm";
 import { averages, parseCsv, type BasePrice } from "../lib/averages";
 import { INGREDIENTS, isCustom, isIngredient } from "../lib/food";
 import { isDate, today } from "../lib/plan";
+import type { ShopProduct } from "../lib/shops";
 import { authed } from "./auth";
 import { orm } from "./db.server";
 import { basePrices } from "./schema";
+import { supermarketPrices } from "./supermarketPrices.server";
 
 export const owner = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context }) => {
   if (!context.user.owner) throw new Error("Only the app's owner can change these prices");
@@ -36,19 +38,46 @@ export const fetchAverages = createServerFn({ method: "POST" }).middleware([owne
   return result;
 });
 
-type Change = { item: string; price: number; source: BasePrice["source"]; pricedOn: string };
-/** Saves approved averages, or prices typed in (dated today). */
+const pence = (pounds: number | null) => (pounds === null ? null : Math.round(pounds * 100));
+
+/** Products with all these words in their name, for the owner to pick from. Saves nothing. */
+export const findInShops = createServerFn({ method: "POST" })
+  .middleware([owner])
+  .validator((d: unknown) => {
+    const q = (d as { q?: unknown } | null)?.q;
+    const words = typeof q === "string" && q.length <= 100 ? q.trim().split(/\s+/).filter(Boolean) : [];
+    if (!words.length) throw new Error("Type what to look for");
+    if (words.length > 10) throw new Error("Use 10 words or fewer");
+    return { q: words.join(" ") };
+  })
+  .handler(async ({ data }): Promise<{ products: ShopProduct[]; total: number }> => {
+    const { products, total } = await supermarketPrices().products({ q: data.q, sort: "price", limit: 200 });
+    return {
+      total,
+      products: products.map((p) => ({
+        id: p.id, store: p.store, name: p.name, url: p.url?.startsWith("https://") ? p.url : null,
+        price: Math.round(p.price * 100), was: pence(p.was_price), member: pence(p.member_price),
+        // Ocado's offers end in text meant for screen readers
+        unitPrice: p.unit_price, offer: p.offer?.replace(/Offer name:.*$/s, "").trim() || null, seen: p.observed_at.slice(0, 10),
+      })).filter((p) => p.price > 0 && isDate(p.seen)),
+    };
+  });
+
+type Change = { item: string } & BasePrice;
+/** Saves approved averages, supermarket prices, or prices typed in (dated today). */
 export const saveBasePrices = createServerFn({ method: "POST" })
   .middleware([owner])
   .validator((d: unknown): Change[] => {
     if (!Array.isArray(d) || !d.length || d.length > 200) throw new Error("Choose at least one price");
     return d.map((x: Record<string, unknown> | null) => {
-      const { item, price, source, pricedOn } = x ?? {};
+      const { item, price, source, shop, pricedOn } = x ?? {};
       if (typeof item !== "string" || !isIngredient(item) || isCustom(item)) throw new Error("Unknown item");
       if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || price > 10_000) throw new Error("Check the price");
-      if (source === "manual") return { item, price, source, pricedOn: today() };
-      if (source !== "ons" || !isDate(pricedOn)) throw new Error("Check the date");
-      return { item, price, source, pricedOn };
+      if (source === "manual") return { item, price, source, shop: null, pricedOn: today() };
+      if ((source !== "ons" && source !== "shop") || !isDate(pricedOn)) throw new Error("Check the date");
+      if (source === "ons") return { item, price, source, shop: null, pricedOn };
+      if (typeof shop !== "string" || !/^[a-z0-9.-]{1,60}$/.test(shop)) throw new Error("Unknown supermarket");
+      return { item, price, source, shop, pricedOn };
     });
   })
   .handler(async ({ data }) => {

@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { ItemForm } from "../../components/ItemForm";
 import { PriceCredit } from "../../components/PriceCredit";
+import { ShopLookup } from "../../components/ShopLookup";
 import { ErrorLine, fromMinor, list, toMinor, useRun } from "../../components/ui";
 import { hasAverage, priceNote, type Average } from "../../lib/averages";
 import { AISLES, amount, INGREDIENTS, money, type Item } from "../../lib/food";
@@ -30,11 +31,13 @@ function Prices() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<"add" | Item | null>(null);
+  const [lookup, setLookup] = useState<string | null>(null);
   const now = (id: string) => base[id]?.price ?? INGREDIENTS[id].price;
   const show = (f: typeof form) => {
     setForm(f);
     window.scrollTo(0, 0);
   };
+  const isYours = (id: string) => base[id]?.source === "manual" || base[id]?.source === "shop";
   const isBig = (r: Average) => Math.abs(r.price - now(r.item)) > now(r.item) / 2;
 
   const check = () => run(async () => {
@@ -44,11 +47,11 @@ function Prices() {
       return b?.source !== "ons" || b.price !== r.price || b.pricedOn !== r.pricedOn;
     });
     setReview({ rows, missing });
-    // left for the owner to tick: big jumps, and anything that would replace a price they typed
-    setPicked(new Set(rows.filter((r) => !isBig(r) && base[r.item]?.source !== "manual").map((r) => r.item)));
+    // left for the owner to tick: big jumps, and anything that would replace a price they typed or picked
+    setPicked(new Set(rows.filter((r) => !isBig(r) && !isYours(r.item)).map((r) => r.item)));
   });
   const save = async () => {
-    const data = review!.rows.filter((r) => picked.has(r.item)).map(({ item, price, pricedOn }) => ({ item, price, pricedOn, source: "ons" as const }));
+    const data = review!.rows.filter((r) => picked.has(r.item)).map(({ item, price, pricedOn }) => ({ item, price, pricedOn, source: "ons" as const, shop: null }));
     if (await run(() => saveBasePrices({ data }))) setReview(null);
   };
   const toggle = (id: string) => setPicked((old) => {
@@ -87,7 +90,7 @@ function Prices() {
           <>
             {review.rows.length === 0 ? <p>You already have the latest averages.</p> : (
               <>
-                <p>Tick the prices to use. Big changes, and ones you typed in yourself, start unticked.</p>
+                <p>Tick the prices to use. Big changes, and ones you typed in or looked up, start unticked.</p>
                 <ul className="lines">
                   {review.rows.map((r) => (
                     <li key={r.item}>
@@ -95,7 +98,7 @@ function Prices() {
                         <input type="checkbox" checked={picked.has(r.item)} onChange={() => toggle(r.item)} />
                         <span>
                           {INGREDIENTS[r.item].name}, {amount(INGREDIENTS[r.item].pack, INGREDIENTS[r.item].unit)}
-                          <small>From "{r.onsName}", {r.onsSize}. {priceNote({ ...r, source: "ons" })}{isBig(r) && ". Big change"}{base[r.item]?.source === "manual" && ". Replaces your price"}</small>
+                          <small>From "{r.onsName}", {r.onsSize}. {priceNote({ ...r, source: "ons", shop: null })}{isBig(r) && ". Big change"}{isYours(r.item) && ". Replaces your price"}</small>
                         </span>
                       </label>
                       <span>{gbp(now(r.item))} → <strong>{gbp(r.price)}</strong></span>
@@ -120,7 +123,7 @@ function Prices() {
             <ul className="lines">
               {here.map(({ id, name, pack, unit }) => (
                 <li key={id}>
-                  <span>{name}<small>{amount(pack, unit)}, {priceNote(base[id])}{!hasAverage(id) && !base[id] && ". No UK average, so type a price if you have one"}{items[id] && ". Added by you"}</small>
+                  <span>{name}<small>{amount(pack, unit)}, {priceNote(base[id])}{!hasAverage(id) && !base[id] && ". No UK average, so look it up or type a price"}{items[id] && ". Added by you"}</small>
                     {items[id] && knownId(name, {}) && <small className="error">This is built in now, so recipes use that one. You can remove yours.</small>}
                   </span>
                   {editing === id ? (
@@ -130,7 +133,7 @@ function Prices() {
                         e.preventDefault();
                         const v = String(new FormData(e.currentTarget).get("price") ?? "").trim();
                         const ok = await run(async () => (v
-                          ? saveBasePrices({ data: [{ item: id, price: toMinor(v), source: "manual", pricedOn: "" }] })
+                          ? saveBasePrices({ data: [{ item: id, price: toMinor(v), source: "manual", shop: null, pricedOn: "" }] })
                           : clearBasePrice({ data: { item: id } })));
                         if (ok) setEditing(null);
                       }}
@@ -141,6 +144,7 @@ function Prices() {
                   ) : (
                     <button className="link" onClick={() => setEditing(id)} aria-label={`${name} ${gbp(now(id))}. Change the price`}>{gbp(now(id))}</button>
                   )}
+                  {editing !== id && <button className="link quiet" onClick={() => setLookup(id)} aria-label={`Look up ${name} in the supermarkets`}>Look up</button>}
                   {items[id] && editing !== id && (
                     <>
                       <button className="link quiet" onClick={() => show(items[id])} aria-label={`Change ${name}`}>Change</button>
@@ -155,6 +159,7 @@ function Prices() {
         );
       })}
       <PriceCredit base={base} />
+      {lookup && (INGREDIENTS[lookup] ?? items[lookup]) && <ShopLookup key={lookup} ing={INGREDIENTS[lookup] ?? items[lookup]} now={now(lookup)} onClose={() => setLookup(null)} />}
     </main>
   );
 }

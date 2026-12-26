@@ -20,6 +20,10 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     `OWNER_EMAIL` secret; set it after that account exists). ONS averages are fetched on request, reviewed, then saved.
   - `items.ts` — items the owner adds on `/prices` for people's own recipes (checks in `src/lib/items.ts`), with diet and
     allergens. Built-in recipes can't use them: they're only in the database.
+  - `supermarketPrices.server.ts` — client for the Supermarket Prices API (`supermarketPrices()` in a handler: `stores`, `products`, `product`,
+    `allProducts`). Its key is the `SUPERMARKET_PRICES_API_KEY` secret. Its prices are pounds, ours are pence. They're scraped now and then: show `observed_at`.
+  - "Look up" on `/prices` (`components/ShopLookup.tsx`) finds an ingredient there, and `lib/shops.ts` turns a product's price into one for our pack. The owner
+    approves each one, saved in `base_prices` with `source` "shop". New drained tins, and counted items also sold by weight, need their label's weight in `LABEL_GRAMS`.
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
   it's safe for everyone. Recipes are in `RECIPES` (`lib/food.ts`), which ends with the 126 from a 52-week 1,500 kcal plan (`lib/planRecipes.ts`). A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
 - Recipe names are always in title case, ours and people's own: `titleCase` (`src/lib/titleCase.ts`) holds the rules. `r()` applies it to built-in ones and `checkRecipe`
@@ -66,6 +70,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   rebuilds and reloads the preview (no HMR), and Vite plugins added to `vite.config.ts` don't run there. TanStack
   versions are pinned: Studio's build uses their internals, tested with these versions.
 - `npm run typecheck` — `tsc --noEmit`.
+- `npm test` — `tests/*.test.ts` with Node's own test runner (needs Node 22.18+; import with the `.ts` extension, and nothing that needs a Cresslet binding).
 - `npm run db:generate` — `drizzle-kit generate`: the next migration in `drizzle/` from the changes to `schema.ts`.
 - `npx cresslet build` — `vite build` + bundles the server into `.cresslet/build/server.js`.
 - `npx cresslet deploy` — build + deploy, prints the URL. First deploy creates the app and stores a deploy key in

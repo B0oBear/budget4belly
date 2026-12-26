@@ -1,0 +1,1 @@
+ALTER TABLE `base_prices` ADD `shop` text;

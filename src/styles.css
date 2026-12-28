@@ -14,6 +14,7 @@
   --link: light-dark(#a82f38, #fdac9e);
   --over: light-dark(#a3222c, #ff9c94);
   --under: light-dark(#2c6a37, #97d69d);
+  --good: light-dark(#4f9a5c, #6fb97a);
   --track: light-dark(#f6dcc0, #4a2022);
   --radius: 18px;
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -42,8 +43,6 @@ small { font-size: 0.85rem; color: var(--muted); }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; flex-wrap: wrap; padding: 10px 24px; background: var(--surface); border-bottom: 3px solid var(--outline); }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; color: var(--text); text-decoration: none; }
 .topbar nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-/* narrow: the toggle stays beside the brand and the nav takes its own row */
-@media (max-width: 720px) { .topbar nav { order: 1; flex-basis: 100%; flex-wrap: wrap; margin-left: 0; } }
 .topbar nav a:not(.button) { padding: 8px 12px; border-radius: 999px; text-decoration: none; color: var(--text); font-weight: 550; }
 .topbar nav a.active:not(.button) { background: var(--track); }
 .topbar-end { display: flex; align-items: center; gap: 8px; }
@@ -73,7 +72,8 @@ button.theme-toggle:hover { background: var(--track); }
 .trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
 .figure strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
 .meter { height: 18px; border: 2.5px solid var(--outline); border-radius: 999px; background: var(--track); overflow: hidden; }
-.meter span { display: block; height: 100%; background: var(--accent); }
+/* green is good and red is bad, on every bar */
+.meter span { display: block; height: 100%; background: var(--good); }
 .meter span.over { background: repeating-linear-gradient(45deg, #e4565a 0 8px, #8e2229 8px 16px); }
 
 button, .button {
@@ -127,7 +127,7 @@ legend { font-size: 1.25rem; float: left; }
 .guide button small { font-weight: 400; }
 .portions { display: flex; gap: 4px; }
 .portions i { width: 18px; height: 18px; border: 2px solid var(--outline); border-radius: 999px; }
-.portions i.on { background: var(--accent); }
+.portions i.on { background: var(--good); }
 .meter.tall { height: 26px; }
 .meter.tall span { border-right: 2.5px solid var(--outline); }
 .meal .batch { color: var(--link); font-weight: 550; }
@@ -172,15 +172,12 @@ dialog.lookup[open] { display: flex; flex-direction: column; gap: 14px; }
   .page { padding: 20px 16px; }
   .topbar { padding: 10px 16px; }
   .topbar nav a:not(.button) { padding: 8px 9px; }
-  .day { grid-template-columns: 1fr; }
-  .day header { grid-row: auto; }
   .lines li.guide { grid-template-columns: 1fr auto; }
   .guide > div, .guide > button { grid-column: 1 / -1; }
 }
 
 .meter { position: relative; }
 .meter.cost { display: flex; height: 14px; }
-.meter span.under { background: light-dark(#4f9a5c, #6fb97a); }
 .lines li.food-week { flex-wrap: wrap; }
 .lines li.food-week .meter { flex: 1 0 100%; height: 10px; border-width: 2px; }
 .meter i { position: absolute; top: 0; bottom: 0; width: 2.5px; background: var(--outline); }
@@ -273,3 +270,90 @@ button.account-trigger:hover .avatar, button.account-trigger[aria-expanded="true
   .compact .spend :is(input, select, button) { min-height: 38px; }
 }
 @media (max-width: 480px) { .compact .planned strong { display: block; } }
+
+/* Phones: the main pages are tabs along the bottom, in reach of a thumb. */
+.tabs svg { display: none; }
+@media (max-width: 720px) {
+  .has-tabs ~ .page { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .topbar nav.tabs { position: fixed; z-index: 15; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 0; background: var(--surface); border-top: 3px solid var(--outline); padding-bottom: env(safe-area-inset-bottom); }
+  .topbar nav.tabs a:not(.button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 62px; padding: 4px 2px; border-radius: 0; font-size: 0.78rem; font-weight: 600; white-space: nowrap; color: var(--muted); }
+  .topbar nav.tabs a.active:not(.button) { color: var(--text); }
+  .tabs svg { display: block; }
+  .tabs a:focus-visible { outline-offset: -4px; }
+}
+
+/* "Removed" with an Undo button (Undo.tsx). */
+.toast-area { position: fixed; z-index: 30; inset: auto 16px calc(20px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 16px; max-width: 520px; min-height: 58px; padding: 8px 10px 8px 18px; border: 2.5px solid var(--outline); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 30px rgb(31 11 13 / 0.25); font-weight: 550; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .has-tabs ~ .toast-area { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+
+.code { background: var(--track); border-radius: 12px; padding: 14px 16px; text-align: center; font: 600 1.2rem/1.5 ui-monospace, Consolas, monospace; letter-spacing: 0.04em; user-select: all; }
+.form label.tick { flex-direction: row; align-items: center; gap: 12px; min-height: 44px; }
+.eater { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1.5px solid var(--border); border-radius: 12px; }
+.eater .fields { align-items: end; }
+.eater input, .eater select { width: 100%; }
+
+/* A button that looks like the text of its row. */
+button.row-button { display: block; min-height: 44px; padding: 4px 0; border: none; border-radius: 6px; background: none; color: var(--text); font-weight: 550; text-align: left; line-height: 1.35; }
+button.row-button:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.row-button small { display: block; font-weight: 400; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { min-height: 40px; padding: 4px 14px; border: 1.5px solid var(--muted); background: transparent; color: var(--text); font-size: 0.92rem; }
+.chips button:hover { background: var(--track); }
+.chips button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+input[type="search"] { width: 100%; }
+.stack.tight { gap: 12px; }
+.lines li.rate > .row-button { flex: 1 1 0; }
+button.rate-button { flex: none; min-width: 60px; min-height: 40px; padding: 4px 12px; border: 1.5px solid var(--muted); background: transparent; color: var(--text); font-size: 0.92rem; }
+button.rate-button:hover { background: var(--track); }
+button.rate-button.on { border: 2.5px solid var(--outline); background: var(--accent); color: var(--on-accent); }
+.lines li.rate > .rating { flex: 1 0 100%; }
+
+details.card { display: block; }
+details.card[open] > summary { margin-bottom: 12px; }
+details.card > .muted, details.card > .choices { margin-top: 12px; }
+summary small { display: block; margin-left: 20px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 400; }
+.says:empty { display: none; }
+
+/* Shopping: progress stays on screen while the list scrolls. */
+.trolley { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; margin-inline: -16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-bottom: 3px solid var(--outline); }
+.trolley .meter { height: 12px; }
+.page > section:not(.card) > h2 > small { margin-left: 6px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 400; }
+.lines.shop li { flex-wrap: wrap; min-height: 58px; padding: 6px 0; column-gap: 8px; }
+.lines.shop li > label { flex: 1 1 0; }
+.lines.shop label > span { font-weight: 550; line-height: 1.3; }
+.lines .cost { font-variant-numeric: tabular-nums; }
+button.more { width: 44px; padding: 0; border: none; background: transparent; color: var(--link); }
+button.more:hover, button.more[aria-expanded="true"] { background: var(--track); }
+.lines.shop .item-more { flex: 1 0 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.lines.shop .item-more label { flex-direction: column; align-items: flex-start; gap: 4px; cursor: auto; }
+.lines.shop .item-more .price { flex-wrap: wrap; align-items: flex-end; }
+
+/* This week: tonight's dinner leads. */
+.lead-row { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; align-items: start; }
+.lead-row > .card { height: 100%; }
+.tonight { border: 2.5px solid var(--outline); }
+.tonight h2 { font-size: clamp(1.5rem, 4vw, 1.9rem); }
+.also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 20px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.also button.row-button { align-self: start; }
+
+.facts span { display: block; }
+@media (max-width: 760px) {
+  .lead-row, .also { grid-template-columns: 1fr; }
+  /* each day is one card of rows */
+  .week { gap: 14px; }
+  .day { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 14px 4px; }
+  .day header { grid-row: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 0 0 8px; }
+  .day h2 { font-size: 1.15rem; }
+  .day .facts { flex-basis: 100%; }
+  .day .facts span { display: inline; }
+  .day .facts span + span::before { content: ", "; }
+  .day-total { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-end; justify-content: flex-start; padding: 0; border: none; }
+  .day-total small:first-child { display: none; }
+  .day .meal { grid-column: 1 / -1; display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: 48px; padding: 6px 0; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+  .day .meal span:not(.rating-icon) { font-weight: 550; }
+  .day .meal > small:not(:first-child) { grid-column: 2; }
+  .day .meal .cost { display: none; }
+  .day .meal.empty > span { color: var(--link); }
+}

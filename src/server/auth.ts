@@ -1,8 +1,8 @@
 // Auth server functions: called from components like normal async functions; their bodies run only on the server
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
-import { eq } from "drizzle-orm";
-import { currentUser, endSession, hashPassword, rateLimit, startSession, UserError, verifyPassword } from "./auth.server";
+import { and, eq, gt, or } from "drizzle-orm";
+import { currentUser, endSession, hashPassword, newRecoveryCode, rateLimit, recoveryHashOf, startSession, UserError, verifyPassword } from "./auth.server";
 import { orm } from "./db.server";
 import { users } from "./schema";
 
@@ -25,16 +25,36 @@ export const authed = createMiddleware({ type: "function" }).server(async ({ nex
   return next({ context: { user } });
 });
 
-type Result = { ok: true } | { ok: false; error: string };
+/** For server functions only the app's owner may use. */
+export const owner = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context }) => {
+  if (!context.user.owner) throw new UserError("Only the app's owner can do this");
+  return next();
+});
+
+/** `code` is a new recovery code, sent this once: only its hash is stored. */
+export type Result = { ok: true; code?: string } | { ok: false; error: string };
 /** Expected failures come back as `{ ok: false, error }` for the form to show; anything else is a real error. */
-const userErrors = async (fn: () => Promise<void>): Promise<Result> => {
+const userErrors = async (fn: () => Promise<string | void>): Promise<Result> => {
   try {
-    await fn();
-    return { ok: true };
+    const code = await fn();
+    return code ? { ok: true, code } : { ok: true };
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
     throw e;
   }
+};
+
+const readPassword = (v: unknown) => {
+  const password = typeof v === "string" ? v : "";
+  if (password.length < 8) throw new UserError("Password must be at least 8 characters");
+  if (password.length > 200) throw new UserError("Password is too long");
+  return password;
+};
+/** Throws unless it's the signed-in user's password. */
+const checkPassword = async (userId: number, password: unknown) => {
+  await rateLimit(`password:${userId}`, 10, 600);
+  const row = await orm.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).get();
+  if (!row || typeof password !== "string" || !(await verifyPassword(password, row.passwordHash))) throw new UserError("That isn't your current password");
 };
 
 export const signUp = createServerFn({ method: "POST" })
@@ -47,15 +67,15 @@ export const signUp = createServerFn({ method: "POST" })
       const name = str(data.name, "Name", 80);
       const email = str(data.email, "Email", 254).toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email");
-      const password = typeof data.password === "string" ? data.password : "";
-      if (password.length < 8) throw new UserError("Password must be at least 8 characters");
-      if (password.length > 200) throw new UserError("Password is too long");
+      const password = readPassword(data.password);
       await rateLimit("signup", 10, 3600);
       const hash = await hashPassword(password);
-      const row = await orm.insert(users).values({ email, name, passwordHash: hash, createdAt: Date.now() })
+      const recovery = await newRecoveryCode();
+      const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id }).get();
       if (!row) throw new UserError("An account with that email already exists");
       await startSession(row.id);
+      return recovery.code;
     })
   );
 
@@ -73,6 +93,75 @@ export const signIn = createServerFn({ method: "POST" })
         .where(eq(users.email, email)).get();
       if (!user || !(await verifyPassword(password, user.passwordHash))) throw new UserError("Wrong email or password");
       await startSession(user.id);
+    })
+  );
+
+/** Sets a new password with the recovery code, or a one-time code from the owner, signs out everywhere else, and swaps the code for a new one. */
+export const recoverAccount = createServerFn({ method: "POST" })
+  .validator((d: unknown) => {
+    const r = record(d);
+    return { email: r.email, code: r.code, password: r.password };
+  })
+  .handler(({ data }) =>
+    userErrors(async () => {
+      const email = str(data.email, "Email", 254).toLowerCase();
+      const old = await recoveryHashOf(str(data.code, "Recovery code", 60));
+      const password = readPassword(data.password);
+      await rateLimit("recover", 10, 600);
+      const passwordHash = await hashPassword(password);
+      const recovery = await newRecoveryCode();
+      // the code is checked and replaced in one statement, so it can't be used twice
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
+        .where(and(eq(users.email, email), or(eq(users.recoveryHash, old), and(eq(users.helpHash, old), gt(users.helpUntil, Date.now()))))).returning({ id: users.id }).get();
+      if (!row) throw new UserError("That email and recovery code don't match");
+      await startSession(row.id);
+      return recovery.code;
+    })
+  );
+
+/** Signs out everywhere else. */
+export const changePassword = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ current: record(d).current, password: record(d).password }))
+  .handler(({ data, context }) =>
+    userErrors(async () => {
+      const password = readPassword(data.password);
+      await checkPassword(context.user.id, data.current);
+      await orm.update(users).set({ passwordHash: await hashPassword(password), helpHash: null, helpUntil: null, sessionsFrom: Date.now() }).where(eq(users.id, context.user.id));
+      await endSession();
+      await startSession(context.user.id);
+    })
+  );
+
+/** Makes a recovery code, in place of any they had. */
+export const makeRecoveryCode = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ current: record(d).current }))
+  .handler(({ data, context }) =>
+    userErrors(async () => {
+      await checkPassword(context.user.id, data.current);
+      const recovery = await newRecoveryCode();
+      await orm.update(users).set({ recoveryHash: recovery.hash }).where(eq(users.id, context.user.id));
+      return recovery.code;
+    })
+  );
+
+const HELP_HOURS = 24;
+/** Makes a one-time code for someone who's locked out, in place of any the owner made them before. Their own code, password and sessions stay as they are until it's used. */
+export const makeHelpCode = createServerFn({ method: "POST" })
+  .middleware([owner])
+  .validator((d: unknown) => ({ email: record(d).email, current: record(d).current }))
+  .handler(({ data, context }) =>
+    userErrors(async () => {
+      const email = str(data.email, "Email", 254).toLowerCase();
+      // it opens anyone's account, so being signed in isn't enough
+      await checkPassword(context.user.id, data.current);
+      if (email === context.user.email) throw new UserError("That's your own account. Make yourself a recovery code instead.");
+      const help = await newRecoveryCode();
+      const row = await orm.update(users).set({ helpHash: help.hash, helpUntil: Date.now() + HELP_HOURS * 3_600_000 })
+        .where(eq(users.email, email)).returning({ id: users.id }).get();
+      if (!row) throw new UserError("There's no account with that email");
+      return help.code;
     })
   );
 

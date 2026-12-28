@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PriceCredit } from "../components/PriceCredit";
 import { costPerPerson, money, nutrition, RECIPES } from "../lib/food";
+import { householdOf } from "../lib/eaters";
 import { getBasePrices } from "../server/basePrices";
 
 export const Route = createFileRoute("/")({ loader: () => getBasePrices(), component: Home });
@@ -9,7 +10,8 @@ function Home() {
   const { user } = Route.useRouteContext();
   const base = Route.useLoaderData();
   const uk = { currency: "GBP" as const, prices: {}, base, items: {} };
-  const cheapest = RECIPES.filter((x) => x.slot === "dinner").map((x) => ({ x, cost: costPerPerson(x, uk) })).sort((a, b) => a.cost - b.cost).slice(0, 5);
+  const { size } = householdOf({ people: 1, eaters: null });
+  const cheapest = RECIPES.filter((x) => x.slot === "dinner").map((x) => ({ x, cost: costPerPerson(x, uk, size) })).sort((a, b) => a.cost - b.cost).slice(0, 5);
   return (
     <main className="page">
       <section className="hero">
@@ -34,12 +36,12 @@ function Home() {
         <ul className="lines">
           {cheapest.map(({ x, cost }) => (
             <li key={x.id}>
-              <span>{x.name}<small>{x.mins} min, {nutrition([x], {}).portions} portions of veg</small></span>
+              <span>{x.name}<small>{x.mins} min, {nutrition([x], {}, size).portions} portions of veg</small></span>
               <strong>{money(cost, "GBP")}</strong>
             </li>
           ))}
         </ul>
-        <p className="muted small">Estimated cost per person, for the amount of each pack you use. You can enter your own shop's prices.</p>
+        <p className="muted small">Estimated cost per person, on 2,000 kcal a day, for the amount of each pack you use. You can enter your own shop's prices.</p>
         <PriceCredit base={base} />
       </section>
     </main>

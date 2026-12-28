@@ -1,22 +1,17 @@
 // What a pack of each generic item costs for everyone who hasn't typed their own price: the cheapest supermarket product that counts as it
 // (catalogue.server.ts), unless the owner typed one on /prices. Trolley.co.uk and AllSupers ban copying their prices, however rarely.
-import { createMiddleware, createServerFn } from "@tanstack/react-start";
+import { createServerFn } from "@tanstack/react-start";
 import { and, eq, sql } from "drizzle-orm";
 import type { BasePrice } from "../lib/basePrice";
 import { INGREDIENTS, isIngredient } from "../lib/food";
 import { today } from "../lib/plan";
 import { fromApi, priceFor, type Choice, type ShopProduct } from "../lib/shops";
-import { authed } from "./auth";
+import { authed, owner } from "./auth";
 import { cheapest, choices, packOf, saveCatalogue, toChoice } from "./catalogue.server";
 import { orm } from "./db.server";
 import { getItems } from "./items";
 import { basePrices, products } from "./schema";
 import { supermarketPrices } from "./supermarketPrices.server";
-
-export const owner = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context }) => {
-  if (!context.user.owner) throw new Error("Only the app's owner can change these prices");
-  return next();
-});
 
 /** Public: the home page shows costs too. */
 export const getBasePrices = createServerFn({ method: "GET" }).handler(async (): Promise<Record<string, BasePrice>> => {

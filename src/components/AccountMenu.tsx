@@ -1,6 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut, type User } from "../server/auth";
+import { ThemeToggle } from "./ui";
 
 const initials = (name: string) =>
   name
@@ -76,6 +77,10 @@ export function AccountMenu({ user }: { user: User }) {
                 {l.label}
               </Link>
             ))}
+          </div>
+          <div className="account-foot">
+            <span>Light or dark</span>
+            <ThemeToggle />
           </div>
           <div className="account-foot">
             <span>

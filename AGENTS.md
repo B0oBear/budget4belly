@@ -10,7 +10,12 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `_authed.tsx` — pathless layout: routes in `_authed/` need a signed-in user (redirect to `/login`).
   - `api/health.ts` — a server route (`server.handlers.GET`), plain Request → Response.
 - `src/server/` — server code. `*.server.ts` files are server-only (import protection keeps them out of the client).
-  - `auth.ts` — `getUser`, `signUp`, `signIn`, `signOut` server functions; `authed` middleware (`context.user`).
+  - `auth.ts` — `getUser`, `signUp`, `signIn`, `signOut`, `recoverAccount`, `changePassword`, `makeRecoveryCode` server functions; `authed` middleware (`context.user`).
+    There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used. Accounts from before
+    codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
+    `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom`, which signs out older sessions.
+  - `undo.server.ts` — deleting a bill, expense, saving or shopping extra calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
+    (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `auth.server.ts` — PBKDF2 passwords, sessions in `kv` (cookie `sid`, 30 days), `rateLimit` (kv counters).
   - `schema.ts` — the tables (Drizzle: `users`, `todos`). Change them here, then `npm run db:generate`.
   - `db.server.ts` — `orm` (Drizzle on `db`) for queries, and `migrate()`, which `src/start.ts` runs before every
@@ -43,10 +48,15 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   4. Capitalize a short word that's an adverb or part of a phrasal verb (Set Up, Log In). Verbs it knows are in `PHRASAL`: add any that are missing.
   5. Hyphenated words: capitalize the first part, and the others by rule 3 (One-Pot, Out-of-the-Box, Two-Thirds).
   6. Keep brands, acronyms, units and URLs as typed (iPhone, UK, kWh).
-- Snacks are a meal slot people fill themselves: plans only fill `PLANNED_SLOTS` (`lib/food.ts`), and keep the snacks already there.
-- Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the Meals list on `/recipes`. `menuFor` puts them on the menu when
+- `src/lib/eaters.ts` — who the food is for (`settings.eaters`; null means `people` adults on 2,000 kcal) and their daily calories: a guide by woman/man and lose/maintain/gain,
+  or a goal they typed. Recipes are written for a 1,500 kcal plan, so amounts are scaled: always pass `householdOf(settings).size` to `costPerPerson` and `nutrition`,
+  and `people * size` as the portions to `shoppingList` and `pickMeals`. `pickMeals` keeps each day near `DAY_KCAL` in single portions, which `size` turns into the goal.
+- Plans fill `PLANNED_SLOTS` (`lib/food.ts`), snacks included. `MAIN_SLOTS` is the three meals, for counting what's missing from a day.
+- Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the list on `/recipes`, or in a recipe's details. `menuFor` puts them on the menu when
   it's given them, and `planPool` leaves out thumbs down ("no"), so pick anything automatic from `planPool`. People can still add those themselves.
   `pickMeals` tries "love" and "like" meals more often (`LIKELIER`, `lib/plan.ts`).
+- Shared pieces: `components/MealSearch.tsx` (search and filters, on `/recipes` and when swapping a meal), `RecipeDetails.tsx`, `Dialog.tsx`, `icons.tsx`.
+- Bars and amounts have two colours everywhere: green is good, red is over or too low. Don't add others.
 - `src/lib/advice.ts` — the suggestion cards on the Meals page (`components/MealAdvice.tsx`): swaps, cupboard, daily guide, cooking double and
   leftovers. New tins, drinks and anything else that goes off once opened need adding to `FREEZE` or `SOON` there, or leftovers of it get
   carried into next week. Built-in lunches and dinners that reheat well go in `REHEATS`. The `stock` table is what a week has left from the one before.
@@ -78,7 +88,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   rebuilds and reloads the preview (no HMR), and Vite plugins added to `vite.config.ts` don't run there. TanStack
   versions are pinned: Studio's build uses their internals, tested with these versions.
 - `npm run typecheck` — `tsc --noEmit`.
-- `npm test` — `tests/*.test.ts` with Node's own test runner (needs Node 22.18+; import with the `.ts` extension, and nothing that needs a Cresslet binding).
+- `npm test` — `tests/*.test.ts` with Node's own test runner (needs Node 22.18+; import with the `.ts` extension, and nothing that needs a Cresslet binding;
+  for lib files that import other lib files, copy the `registerHooks` line in `tests/eaters.test.ts`).
 - `npm run db:generate` — `drizzle-kit generate`: the next migration in `drizzle/` from the changes to `schema.ts`.
 - `npx cresslet build` — `vite build` + bundles the server into `.cresslet/build/server.js`.
 - `npx cresslet deploy` — build + deploy, prints the URL. First deploy creates the app and stores a deploy key in

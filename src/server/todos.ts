@@ -4,6 +4,7 @@ import { and, asc, desc, eq, not } from "drizzle-orm";
 import { authed } from "./auth";
 import { orm } from "./db.server";
 import { todos } from "./schema";
+import { keepForUndo } from "./undo.server";
 
 export type Todo = { id: number; title: string; done: boolean; createdAt: number };
 
@@ -43,5 +44,6 @@ export const deleteTodo = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(id)
   .handler(async ({ data, context }) => {
-    await orm.delete(todos).where(mine(data.id, context.user.id));
+    const row = await orm.delete(todos).where(mine(data.id, context.user.id)).returning().get();
+    return row ? keepForUndo(context.user.id, { kind: "todo", row }) : null;
   });

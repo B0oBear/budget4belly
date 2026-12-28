@@ -1,8 +1,10 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { BudgetFields, readRange } from "../../components/BudgetFields";
+import { EatersFields } from "../../components/EatersFields";
 import { ErrorLine, fromMinor, toMinorOrNil, useRun } from "../../components/ui";
 import { usualBudget, type FoodPeriod } from "../../lib/budget";
+import { eatersOf, newEater, type Eater } from "../../lib/eaters";
 import { CURRENCIES, type Currency } from "../../lib/food";
 import { dayName, MONDAY, weekDays } from "../../lib/plan";
 import { getPlanner, saveSettings } from "../../server/planner";
@@ -21,6 +23,7 @@ function Setup() {
   const router = useRouter();
   const { run, busy, error } = useRun();
   const [period, setPeriod] = useState<FoodPeriod>(s?.foodPeriod ?? "week");
+  const [eaters, setEaters] = useState<Eater[]>(s ? eatersOf(s) : [newEater()]);
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -29,7 +32,7 @@ function Setup() {
       const food = readRange(f, true);
       return saveSettings({
         data: {
-          currency: f.get("currency"), people: Number(f.get("people")) || 1, foodPeriod: period,
+          currency: f.get("currency"), eaters, foodPeriod: period,
           // the other kind keeps what it had, in case they switch back
           weeklyFood: period === "week" ? food.max : s?.weeklyFood ?? 0, weeklyFoodMin: period === "week" ? food.min : s?.weeklyFoodMin ?? 0,
           monthlyFood: period === "month" ? food.max : s?.monthlyFood ?? 0, monthlyFoodMin: period === "month" ? food.min : s?.monthlyFoodMin ?? 0,
@@ -52,6 +55,7 @@ function Setup() {
       <h1>{s ? "Settings" : "Set your budget"}</h1>
       <p className="muted">Everything here is optional. Any amount you leave blank counts as 0{!s && ", and you can fill it in whenever you like"}.</p>
       <form className="form" onSubmit={onSubmit}>
+        <EatersFields value={eaters} onChange={setEaters} />
         <fieldset className="card form">
           <legend>Food budget</legend>
           <p className="muted">For everyone you're feeding. You can set a different budget for any week later.</p>
@@ -73,10 +77,6 @@ function Setup() {
               {DAYS.map(([n, name]) => <option key={n} value={n}>{name}</option>)}
             </select>
             <small>Your meal plan and shopping list run from this day{period === "week" && ", and so does your budget"}.</small>
-          </label>
-          <label>
-            People to feed
-            <input name="people" type="number" min={1} max={12} defaultValue={s?.people ?? 1} />
           </label>
           <label>
             Currency

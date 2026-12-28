@@ -4,6 +4,7 @@
     "/*",
     "!/assets/*",
     "!/favicon.svg",
+    "!/logo.webp",
     "!/meal-template.xlsx",
     "!/meal-template.txt"
   ],

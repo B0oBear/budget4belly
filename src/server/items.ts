@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import type { Items } from "../lib/food";
 import { checkItem } from "../lib/items";
 import { today } from "../lib/plan";
-import { owner } from "./basePrices";
+import { owner } from "./auth";
 import { orm } from "./db.server";
 import { cheapestFor, rematch } from "./catalogue.server";
 import { basePrices, items, prices } from "./schema";

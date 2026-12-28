@@ -4,6 +4,7 @@ import { MealsList } from "../../components/MealsList";
 import { RecipeForm } from "../../components/RecipeForm";
 import { RecipeImport } from "../../components/RecipeImport";
 import { ErrorLine, fromMinor, list, toMinor, useRun } from "../../components/ui";
+import { householdOf } from "../../lib/eaters";
 import { costPerPerson, customIn, ingredient, money, unpriced } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
 import { clashes, menuFor } from "../../lib/needs";
@@ -36,6 +37,7 @@ function Recipes() {
     );
   }
 
+  const household = householdOf(d.settings);
   const menu = menuFor(d.needs, d.own, d.items);
   const mine = d.own.map((row) => ({ row, x: toRecipe(row, d.items) }));
   const custom = [...new Set(mine.flatMap(({ x }) => customIn(x)))].sort();
@@ -55,10 +57,10 @@ function Recipes() {
         <div className="row">
           <button onClick={() => show("add")}>Add a recipe</button>
           <button className="secondary" onClick={() => show("import")}>Import from a file</button>
-          <a className="button secondary" href="#meals-list">Rate meals</a>
         </div>
       </div>
       <ErrorLine error={error} />
+      <MealsList own={mine.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} />
       <section className="card">
         <h2>Your recipes</h2>
         {mine.length === 0 ? (
@@ -72,7 +74,7 @@ function Recipes() {
                 <li key={row.id}>
                   <span>
                     {row.name}
-                    <small>{row.slot}, serves {row.servings}{row.mins && `, ${row.mins} min`}{!missing && `, about ${money(costPerPerson(x, pricing), pricing.currency)} each`}</small>
+                    <small>{row.slot}, serves {row.servings}{row.mins && `, ${row.mins} min`}{!missing && `, about ${money(costPerPerson(x, pricing, household.size), pricing.currency)} each`}</small>
                     {note && <small>{note}</small>}
                   </span>
                   <button className="link" onClick={() => show(row)} aria-label={`Change ${row.name}`}>Change</button>
@@ -113,7 +115,6 @@ function Recipes() {
           </ul>
         </section>
       )}
-      <MealsList own={mine.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} />
     </main>
   );
 }

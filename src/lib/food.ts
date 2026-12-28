@@ -8,8 +8,10 @@ import type { Unit } from "./recipes";
 
 export type Slot = "breakfast" | "lunch" | "dinner" | "snack";
 export const SLOTS: Slot[] = ["breakfast", "lunch", "dinner", "snack"];
-/** The slots a plan fills by itself. Snacks are extra: people add the ones they want. */
-export const PLANNED_SLOTS = ["breakfast", "lunch", "dinner"] as const satisfies Slot[];
+/** The slots a plan fills by itself. */
+export const PLANNED_SLOTS = SLOTS;
+/** The day's meals, without the snack. */
+export const MAIN_SLOTS = ["breakfast", "lunch", "dinner"] as const satisfies Slot[];
 export type Currency = "GBP" | "EUR" | "USD" | "CAD" | "AUD";
 
 /** `rate` turns the UK price estimates into a rough local one. It is not an exchange rate. */
@@ -488,17 +490,19 @@ export const plannable = (x: Recipe, p: Pricing) => !x.unchecked && !unpriced(Ob
 /** The recipes a plan or suggestion may pick by itself: plannable, and not rated thumbs down. */
 export const planPool = (slot: Slot, menu: Menu, p: Pricing) => recipesFor(slot, menu).filter((x) => x.rating !== "no" && plannable(x, p));
 
-/** One person's share of the packs: what the food they eat is worth, not what the shop costs. */
-export const costPerPerson = (x: Recipe, p: Pricing) =>
-  Math.round(Object.entries(x.uses).reduce((sum, [i, q]) => sum + (q / ingredient(i, p.items).pack) * packPrice(i, p), 0));
+/** One person's share of the packs: what the food they eat is worth, not what the shop costs. `size` is their portion (lib/eaters.ts). */
+export const costPerPerson = (x: Recipe, p: Pricing, size = 1) =>
+  Math.round(size * Object.entries(x.uses).reduce((sum, [i, q]) => sum + (q / ingredient(i, p.items).pack) * packPrice(i, p), 0));
 
 const DRIED = new Set(["lentils", "drychickpeas", "greendrylentils", "splitpeas"]);
 /** Ingredients whose calories and protein we don't have, so nutrition() leaves them out. */
 export const noNutrition = (x: Recipe, items: Items) => Object.keys(x.uses).filter((id) => isCustom(id) || items[id]?.hasNutrition === false);
-export function nutrition(recipes: Recipe[], items: Items) {
+/** For one person eating `size` of a recipe's portions. */
+export function nutrition(recipes: Recipe[], items: Items, size = 1) {
   let kcal = 0, protein = 0, veg = 0, pulses = 0;
   for (const x of recipes) {
-    for (const [i, q] of Object.entries(x.uses)) {
+    for (const [i, one] of Object.entries(x.uses)) {
+      const q = one * size;
       const ing = ingredient(i, items);
       const weighed = ing.unit === "g" || ing.unit === "ml";
       const n = weighed ? q / 100 : q;
@@ -514,11 +518,11 @@ export function nutrition(recipes: Recipe[], items: Items) {
 
 /** `stock` is how much of `need` is left from last week, so `packs` can be 0. */
 export type ShopItem = { ing: Ingredient; need: number; stock: number; packs: number; each: number; cost: number };
-/** Everything the recipes need, rounded up to whole packs, because that's what the till charges for. `stock` comes off first. */
-export function shoppingList(menu: Menu, recipeIds: string[], people: number, p: Pricing, stock: Record<string, number>): ShopItem[] {
+/** `portions` is how many of a recipe's to make of each. Everything the recipes need, rounded up to whole packs, because that's what the till charges for. `stock` comes off first. */
+export function shoppingList(menu: Menu, recipeIds: string[], portions: number, p: Pricing, stock: Record<string, number>): ShopItem[] {
   const need: Record<string, number> = {};
   for (const id of recipeIds) {
-    for (const [i, q] of Object.entries(menu.get(id)?.uses ?? {})) need[i] = (need[i] ?? 0) + q * people;
+    for (const [i, q] of Object.entries(menu.get(id)?.uses ?? {})) need[i] = (need[i] ?? 0) + q * portions;
   }
   const ours = [...Object.values(INGREDIENTS), ...Object.values(p.items)].filter((ing) => need[ing.id]);
   const custom = Object.keys(need).filter(isCustom).sort().map((id) => ingredient(id, p.items));
@@ -537,6 +541,11 @@ export const shopTotal = (items: ShopItem[], have: Set<string>) =>
 
 export function money(minor: number, currency: Currency) {
   return new Intl.NumberFormat(CURRENCIES[currency].locale, { style: "currency", currency }).format(minor / 100);
+}
+/** `q` as people would measure it for a recipe: to the nearest 5g or 5ml, or half an item. */
+export function toMeasure(q: number, unit: string) {
+  const step = unit === "g" || unit === "ml" ? (q >= 20 ? 5 : 1) : 0.5;
+  return Math.max(step, Math.round(q / step) * step);
 }
 export function amount(q: number, unit: string) {
   if (unit === "g" || unit === "ml") {

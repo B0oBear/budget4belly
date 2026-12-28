@@ -36,6 +36,7 @@ export function toMinor(v: unknown) {
 export const toMinorOrNil = (v: unknown) => (String(v ?? "").trim() ? toMinor(v) : 0);
 export const fromMinor = (n: number) => (n % 100 ? (n / 100).toFixed(2) : String(n / 100));
 
+/** Green up to `max`, red past it. */
 export function Meter({ value, max, from = 0, label }: { value: number; max: number; /** marks the bottom of a range */ from?: number; label: string }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (

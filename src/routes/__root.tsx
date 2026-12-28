@@ -74,8 +74,7 @@ function Layout() {
     <UndoProvider>
       <header className={user ? "topbar has-tabs" : "topbar"}>
         <Link to={user ? "/dashboard" : "/"} className="brand">
-          <img src="/logo.webp" alt="" width={60} height={60} />
-          Budget for Your Belly
+          <img src="/header-chase.webp" alt="Budget for Your Belly" width={275} height={72} />
         </Link>
         {user ? (
           // along the bottom of the screen on phones

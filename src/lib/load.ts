@@ -1,5 +1,5 @@
 import { redirect } from "@tanstack/react-router";
-import { getPlanner } from "../server/planner";
+import { getMonthFood, getPlanner } from "../server/planner";
 import type { PlannedWeek } from "./advice";
 import { householdOf } from "./eaters";
 import type { Menu } from "./food";
@@ -10,6 +10,11 @@ export async function loadPlanner(q: { week?: string; month?: string } = {}) {
   if (!d.needs) throw redirect({ to: "/food" });
   if (!d.settings) throw redirect({ to: "/setup" });
   return { ...d, needs: d.needs, settings: d.settings };
+}
+/** The same with what the month's food costs, which `monthPlan` needs. */
+export async function loadBudget(q: { month?: string } = {}) {
+  const d = await loadPlanner(q);
+  return { ...d, food: await getMonthFood({ data: { month: d.month } }) };
 }
 export type Planner = Awaited<ReturnType<typeof loadPlanner>>;
 

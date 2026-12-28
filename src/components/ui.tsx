@@ -80,9 +80,19 @@ export function ErrorLine({ error }: { error: string | null }) {
   return error ? <p className="error" role="alert">{error}</p> : null;
 }
 
-const isDark = () =>
+export const isDark = () =>
   document.documentElement.dataset.theme === "dark" ||
   (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+
+/** Switches to light or dark, and remembers it. */
+export function saveMode(mode: "light" | "dark") {
+  document.documentElement.dataset.theme = mode;
+  try {
+    localStorage.setItem("theme", mode);
+  } catch {
+    // storage blocked: the choice lasts until the page is closed
+  }
+}
 
 /** Sun in light mode, moon in dark mode; a click switches and remembers. Starts from the device's setting. */
 export function ThemeToggle() {
@@ -97,13 +107,8 @@ export function ThemeToggle() {
   }, []);
   function toggle() {
     const t = isDark() ? "light" : "dark";
-    document.documentElement.dataset.theme = t;
+    saveMode(t);
     setDark(t === "dark");
-    try {
-      localStorage.setItem("theme", t);
-    } catch {
-      // storage blocked: the choice lasts until the page is closed
-    }
   }
   return (
     <button type="button" className="theme-toggle" onClick={toggle} aria-label="Dark mode" aria-pressed={dark} title={dark ? "Switch to light mode" : "Switch to dark mode"}>

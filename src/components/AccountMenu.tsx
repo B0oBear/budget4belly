@@ -1,6 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut, type User } from "../server/auth";
+import { ThemePicker } from "./ThemePicker";
 import { ThemeToggle } from "./ui";
 
 const initials = (name: string) =>
@@ -28,6 +29,7 @@ const PRICES = { to: "/prices", label: "Prices", icon: <Icon><path d="M3 12V3h9l
 /** The signed-in user's initials in the top bar; a click opens tiles for their own pages and a way to sign out. */
 export function AccountMenu({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
+  const [theming, setTheming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -83,6 +85,10 @@ export function AccountMenu({ user }: { user: User }) {
             <ThemeToggle />
           </div>
           <div className="account-foot">
+            <span>Colour themes</span>
+            <button type="button" className="small secondary" onClick={() => { setOpen(false); setTheming(true); }}>Choose</button>
+          </div>
+          <div className="account-foot">
             <span>
               Signed in as
               <small>{user.email}</small>
@@ -101,6 +107,7 @@ export function AccountMenu({ user }: { user: User }) {
           </div>
         </div>
       )}
+      {theming && <ThemePicker onClose={() => { setTheming(false); trigger.current?.focus(); }} />}
     </div>
   );
 }

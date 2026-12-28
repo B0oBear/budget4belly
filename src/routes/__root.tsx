@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { AccountMenu } from "../components/AccountMenu";
 import { TAB_ICONS } from "../components/icons";
 import { ThemeToggle } from "../components/ui";
+import { themeScript } from "../lib/themes";
 import { UndoProvider } from "../components/Undo";
 import { getUser, type User } from "../server/auth";
 import css from "../styles.css?url";
@@ -43,9 +44,6 @@ export const Route = createRootRouteWithContext<{ user: User | null }>()({
   ),
   errorComponent: ErrorPage,
 });
-
-// before first paint, so a saved theme doesn't flash the other one
-const themeScript = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
 function Shell({ children }: { children: ReactNode }) {
   return (

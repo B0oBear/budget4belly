@@ -4,7 +4,7 @@ import { and, desc, eq, gte, lte, sql, sum } from "drizzle-orm";
 import { leftovers, shopByMonth } from "../lib/advice";
 import { byWeek, CATEGORIES_OF, REPEATS, type Bill, type BillChange, type BillKind, type Repeat } from "../lib/bills";
 import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
-import { budgetFor } from "../lib/budget";
+import { budgetFor, shopInMonth } from "../lib/budget";
 import { checkEaters, householdOf, type Eater } from "../lib/eaters";
 import { CURRENCIES, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
@@ -428,7 +428,7 @@ const readWeek = async (me: number, day: string) => {
     have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
   };
 };
-/** What the food for days in this month costs, by week (`MonthFood` in lib/budget.ts). For the Budget page. */
+/** What the food for days in this month costs, by week (`MonthFood` in lib/budget.ts). */
 export const getMonthFood = createServerFn({ method: "GET" })
   .middleware([authed])
   .validator((d: unknown) => {
@@ -438,7 +438,8 @@ export const getMonthFood = createServerFn({ method: "GET" })
   })
   .handler(async ({ data, context }): Promise<MonthFood> => {
     const me = context.user.id;
-    const weeks = weeksIn(data.month, await readWeekStart(me));
+    const set = await readSettings(me);
+    const weeks = weeksIn(data.month, set?.weekStart ?? MONDAY);
     const [planned, logged] = await Promise.all([
       Promise.all(weeks.map(async (week) => shopByMonth(await readWeek(me, week))[data.month] ?? 0)),
       // whole weeks, because a shop logged on a day in the next month can cover this one's days too
@@ -448,7 +449,9 @@ export const getMonthFood = createServerFn({ method: "GET" })
     return Object.fromEntries(weeks.map((week, i) => {
       const shops = logged.filter((e) => e.date >= week && e.date <= addDays(week, 6));
       const shopped = shops.length > 0;
-      const spent = shops.filter((e) => monthOf(e.date) === data.month).reduce((n, e) => n + e.amount, 0);
+      const add = (rows: typeof shops) => rows.reduce((n, e) => n + e.amount, 0);
+      // with a monthly budget, logShop has already split a shop between its months
+      const spent = set?.foodPeriod === "month" ? add(shops.filter((e) => monthOf(e.date) === data.month)) : shopInMonth(add(shops), week, data.month);
       return [week, { planned: planned[i], shopped, cost: shopped ? spent : planned[i] }];
     }));
   });

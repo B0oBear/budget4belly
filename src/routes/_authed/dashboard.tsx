@@ -1,19 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
-import { Dialog } from "../../components/Dialog";
 import { MealDialog } from "../../components/MealDialog";
-import { SpendForm } from "../../components/SpendForm";
-import { list, Meter } from "../../components/ui";
+import { AddSpending } from "../../components/SpendForm";
+import { list, Meter, SpendBar } from "../../components/ui";
 import { batches, mealKey } from "../../lib/advice";
 import { nextDue, totalOf } from "../../lib/bills";
 import { budgetFor, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { costPerPerson, MAIN_SLOTS, money, shoppingList, shopTotal, type Slot } from "../../lib/food";
-import { loadPlanner, plannedWeek } from "../../lib/load";
+import { loadBudget, plannedWeek } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
 import { addDays, dayDate, dayName, monthOnly } from "../../lib/plan";
 
 export const Route = createFileRoute("/_authed/dashboard")({
-  loader: () => loadPlanner(),
+  loader: () => loadBudget(),
   head: () => ({ meta: [{ title: "This week | Budget for Your Belly" }] }),
   component: Dashboard,
 });
@@ -23,7 +22,6 @@ function Dashboard() {
   const { user } = Route.useRouteContext();
   const { settings: s } = d;
   const [open, setOpen] = useState<{ slot: Slot; swap?: boolean } | null>(null);
-  const [spending, setSpending] = useState(false);
   const fmt = (n: number) => money(n, s.currency);
   const p = monthPlan(d);
   const next = nextDue(d.bills, d.today);
@@ -57,7 +55,7 @@ function Dashboard() {
     <main className="page">
       <div className="split">
         <h1>Hi, {user.name}</h1>
-        <button onClick={() => setSpending(true)}>Add spending</button>
+        <AddSpending today={d.today} />
       </div>
       <div className="lead-row">
         <section className="card tonight">
@@ -111,8 +109,9 @@ function Dashboard() {
         </section>
         <section className="card">
           <h2>Left to spend in {monthOnly(d.month)}</h2>
-          <p className="figure"><strong>{!p.income ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and saving</p>
-          <Meter value={p.otherSpent} max={Math.max(0, p.other)} label="Spending this month apart from groceries" />
+          <p className="figure"><strong className={p.income && p.otherLeft < 0 ? "is-over" : ""}>{!p.income ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and saving</p>
+          <SpendBar spent={p.otherSpent} foodOver={p.foodOver} max={p.other} text={`${fmt(p.otherSpent)} spent${p.foodOver > 0 ? `, and food is ${fmt(p.foodOver)} over` : ""}`} />
+          {p.food > 0 && p.foodOver > 0 && <p className="is-over">Food is {fmt(p.foodOver)} over this month</p>}
           <p>{p.income ? <Link to="/budget">See the budget</Link> : <Link to="/setup">Add your income to work this out</Link>}</p>
         </section>
         <section className="card">
@@ -123,19 +122,6 @@ function Dashboard() {
         </section>
       </div>
       {open && <MealDialog key={`${open.slot} ${open.swap}`} d={d} date={d.today} {...open} onClose={() => setOpen(null)} />}
-      {spending && (
-        <Dialog label="Add spending" onClose={() => setSpending(false)}>
-          {(close) => (
-            <div className="stack">
-              <div className="split">
-                <h2>Add spending</h2>
-                <button className="link" onClick={close}>Close</button>
-              </div>
-              <SpendForm today={d.today} onAdded={close} />
-            </div>
-          )}
-        </Dialog>
-      )}
     </main>
   );
 }

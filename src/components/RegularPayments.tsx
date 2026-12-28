@@ -1,138 +1,119 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  allPayments, CATEGORIES_OF, notes, ordinal, paymentsIn, priceOn, QUICK, REPEATS, schedule, totalOf,
+  allPayments, BILL_CATEGORIES, CATEGORIES_OF, notes, ordinal, paymentsIn, priceOn, QUICK, REPEATS, schedule, totalOf,
   type Bill, type BillKind, type Payment, type Repeat,
 } from "../lib/bills";
-import { money, type Currency } from "../lib/food";
 import { addDays, dayDate, dayName, fullDate, monthName, monthOf, monthOnly } from "../lib/plan";
 import { deleteBill, saveBill, setBillPayment, setBillPrice } from "../server/planner";
+import { Ledger, Line, type LedgerRow } from "./Ledger";
 import { useUndo } from "./Undo";
-import { ErrorLine, Fold, fromMinor, toMinor, useRun } from "./ui";
+import { ErrorLine, Fold, fromMinor, list, toMinor, useRun } from "./ui";
 
 type Start = { name?: string; category?: string; repeats?: Repeat };
+type Fmt = (n: number) => string;
 
 const WORDS = {
-  cost: {
-    title: "Regular Costs", empty: "Add rent, energy, nursery fees and anything else you pay regularly, and when each is due.",
-    all: "All your regular costs", past: "Already due", due: "due", add: "Add a regular cost", another: "Add another cost", ideas: "Common costs to add", save: "Add cost",
-    name: "Rent", amount: "600", price: "price", changes: "Price changes",
-  },
-  income: {
-    title: "Regular Income", empty: "Add benefits, a second job and anything else you're paid regularly. Your take-home income is already counted, so leave that out.",
-    all: "All your regular income", past: "Already paid", due: "paid", add: "Add regular income", another: "Add other income", ideas: "Common income to add", save: "Add income",
-    name: "Child Benefit", amount: "100", price: "amount", changes: "Amount changes",
-  },
+  cost: { due: "due", add: "Add a regular cost", ideas: "Common costs to add", save: "Add cost", name: "Rent", amount: "600", price: "price", changes: "Price changes" },
+  income: { due: "paid", add: "Add regular income", ideas: "Common income to add", save: "Add income", name: "Child Benefit", amount: "100", price: "amount", changes: "Amount changes" },
 } satisfies Record<BillKind, Record<string, string>>;
 
-/** How many rows show before the rest are folded away. */
-const FEW = 4;
+/** Payments with their dates. Each one can be changed or skipped on its own. */
+export function PaymentLines({ rows, month, today, fmt }: { rows: Payment[]; month: string; today: string; fmt: Fmt }) {
+  const [paying, setPaying] = useState<Payment | null>(null);
+  return (
+    <>
+      <ul className="lines">
+        {rows.map((p) => (
+          <Line
+            key={`${p.bill.id} ${p.key}`} name={p.bill.name} amount={fmt(p.amount)} onMore={() => setPaying(p)}
+            note={[p.date && (p.date === today ? "Today" : dayDate(p.date)), p.skipped ? "Skipped" : p.changed && `Usually ${fmt(p.usual)}`].filter(Boolean).join(", ")}
+            more={`Change ${p.bill.name}${p.date ? ` on ${dayDate(p.date)}` : ` in ${monthOnly(month)}`}`}
+          />
+        ))}
+      </ul>
+      {paying && <PaymentDialog payment={paying} month={month} fmt={fmt} onClose={() => setPaying(null)} />}
+    </>
+  );
+}
 
-/** The regular costs or regular income card. `monthly` is the income from settings, which counts every month. */
-export function RegularPayments({ kind, bills, monthly = 0, month, today, currency }: {
-  kind: BillKind; bills: Bill[]; monthly?: number; month: string; today: string; currency: Currency;
-}) {
-  const w = WORDS[kind];
+/** The Regular tab: income, then the costs by category. `monthly` is the income from settings, which counts every month. */
+export function RegularPayments({ bills, incomes, monthly, month, today, fmt }: { bills: Bill[]; incomes: Bill[]; monthly: number; month: string; today: string; fmt: Fmt }) {
   const { run, busy, error } = useRun();
   const offerUndo = useUndo();
-  const [editing, setEditing] = useState<number | Start | null>(null);
-  const [paying, setPaying] = useState<Payment | null>(null);
-  const fmt = (n: number) => money(n, currency);
-  const all = allPayments(bills, month);
-  const undated = all.filter((p) => !p.date);
-  const past = all.filter((p) => p.date && p.date < today).reverse();
-  const ahead = all.filter((p) => p.date && p.date >= today);
-  const groups = [
-    { c: "Take-home income", total: monthly },
-    ...CATEGORIES_OF[kind].map((c) => ({ c, total: totalOf(all.filter((p) => p.bill.category === c)) })),
-  ].filter((g) => g.total > 0);
-  const quick = QUICK[kind].filter((q) => !bills.some((b) => b.name.toLowerCase() === q.name.toLowerCase()));
-  const bill = typeof editing === "number" ? bills.find((b) => b.id === editing) : undefined;
+  const [editing, setEditing] = useState<{ kind: BillKind; id?: number; start?: Start } | null>(null);
+  const bill = editing?.id === undefined ? undefined : [...bills, ...incomes].find((b) => b.id === editing.id);
   // prices and dates still to come are judged from the month on show
   const day = monthOf(today) === month ? today : `${month}-01`;
 
-  const payments = (rows: Payment[]) => (
-    <ul className="lines">
-      {rows.map((p) => (
-        <li key={`${p.bill.id} ${p.key}`}>
-          <span>
-            {p.bill.name}
-            <small>
-              {[p.date && (p.date === today ? "Today" : dayDate(p.date)), p.skipped ? "Skipped" : p.changed && `Usually ${fmt(p.usual)}`].filter(Boolean).join(", ")}
-            </small>
-          </span>
-          <span>{fmt(p.amount)}</span>
-          <button className="link quiet" onClick={() => setPaying(p)} aria-label={`Change ${p.bill.name}${p.date ? ` on ${dayDate(p.date)}` : ` in ${monthOnly(month)}`}`}>Change</button>
+  const details = (rows: Bill[], first?: ReactNode) => {
+    const payments = allPayments(rows, month);
+    return (
+      <>
+        <ul className="lines">
+          {first}
+          {rows.map((b) => {
+            const here = paymentsIn(b, month).filter((p) => !p.skipped);
+            return (
+              <Line
+                key={b.id} name={b.name} amount={fmt(priceOn(b, day))} more={`Change ${b.name}`}
+                note={<>{schedule(b)}{[here.length > 1 && `${here.length} times in ${monthOnly(month)}, ${fmt(totalOf(here))}`, ...notes(b, day, fmt)].filter(Boolean).map((n) => <span key={String(n)}>{n}</span>)}</>}
+                actions={[
+                  { label: "Edit", run: () => setEditing({ kind: b.kind, id: b.id }) },
+                  { label: "Remove", run: () => run(async () => offerUndo(`${b.name} removed`, await deleteBill({ data: { id: b.id } }))) },
+                ]}
+              />
+            );
+          })}
+        </ul>
+        {payments.length > 0 && <Fold title={`Change one payment in ${monthOnly(month)}`}><PaymentLines rows={payments} month={month} today={today} fmt={fmt} /></Fold>}
+      </>
+    );
+  };
+  const income = monthly + totalOf(allPayments(incomes, month));
+  const costs = totalOf(allPayments(bills, month));
+  const rows: LedgerRow[] = [
+    {
+      id: "Income", title: "Income", amount: fmt(income), note: list([monthly > 0 && "Take-home", ...incomes.map((b) => b.name)].filter((x) => x !== false)) || "None added yet",
+      body: details(incomes, (
+        <li className="tap">
+          <span>Take-home income<small>Every month, from your settings</small></span>
+          <span>{fmt(monthly)}</span>
+          <Link to="/setup" className="line-link" aria-label={`${monthly ? "Edit" : "Add"} your take-home income in settings`}>{monthly ? "Edit" : "Add"}</Link>
         </li>
-      ))}
-    </ul>
-  );
+      )),
+    },
+    ...BILL_CATEGORIES.map((c) => ({ c, all: bills.filter((b) => b.category === c) })).filter((g) => g.all.length > 0).map(({ c, all }) => ({
+      id: c, title: c, amount: `−${fmt(totalOf(allPayments(all, month)))}`, note: list(all.map((b) => b.name)), body: details(all),
+    })),
+  ];
+  const left = income - costs;
 
   return (
-    <section className="card">
-      <h2>{w.title}</h2>
+    <>
       <ErrorLine error={error} />
-      {bills.length === 0 && <p className="muted">{w.empty}</p>}
-      {(bills.length > 0 || kind === "income") && (
-        <>
-          <p className="figure"><strong>{fmt(monthly + totalOf(all))}</strong> in {monthName(month)}</p>
-          {all.length > 0 && (
-            <p className="muted">
-              {[past.length > 0 && `${fmt(totalOf(past))} ${w.past.toLowerCase()}`, ahead.length > 0 && `${fmt(totalOf(ahead))} to come`, undated.length > 0 && `${fmt(totalOf(undated))} with no date set`].filter(Boolean).join(", ")}
-            </p>
-          )}
-          {groups.length > 1 && <dl className="sum pairs">{groups.map((g) => <div key={g.c}><dt>{g.c}</dt><dd>{fmt(g.total)}</dd></div>)}</dl>}
-          {ahead.length > 0 && (
-            <div>
-              <h3>Coming up</h3>
-              {payments(ahead.slice(0, FEW))}
-              {ahead.length > FEW && <Fold title={`${ahead.length - FEW} more to come`}>{payments(ahead.slice(FEW))}</Fold>}
-            </div>
-          )}
-          {past.length > 0 && <Fold title={`${w.past} (${past.length})`}>{payments(past)}</Fold>}
-          {undated.length > 0 && <Fold title={`No date set (${undated.length})`}>{payments(undated)}</Fold>}
-          <Fold title={`${w.all} (${bills.length + (kind === "income" ? 1 : 0)})`} open={bills.length < FEW}>
-            <ul className="lines">
-              {kind === "income" && (
-                <li>
-                  <span>Take-home income<small>Every month, from your settings</small></span>
-                  <span>{fmt(monthly)}</span>
-                  <Link to="/setup" aria-label={`${monthly ? "Edit" : "Add"} your take-home income in settings`}>{monthly ? "Edit" : "Add"}</Link>
-                </li>
-              )}
-              {bills.map((b) => {
-                const here = paymentsIn(b, month).filter((p) => !p.skipped);
-                return (
-                  <li key={b.id}>
-                    <span>
-                      {b.name}
-                      <small>{schedule(b)}</small>
-                      {here.length > 1 && <small>{here.length} times in {monthOnly(month)}, {fmt(totalOf(here))}</small>}
-                      {notes(b, day, fmt).map((n) => <small key={n}>{n}</small>)}
-                    </span>
-                    <span>{fmt(priceOn(b, day))}</span>
-                    <button className="link" onClick={() => setEditing(b.id)} aria-label={`Edit ${b.name}`}>Edit</button>
-                    <button className="link quiet" disabled={busy} onClick={() => run(async () => offerUndo(`${b.name} removed`, await deleteBill({ data: { id: b.id } })))} aria-label={`Remove ${b.name}`}>Remove</button>
-                  </li>
-                );
-              })}
-            </ul>
-          </Fold>
-        </>
+      {bills.length === 0 && <p className="muted">Add rent, energy, nursery fees and anything else you pay regularly, and when each is due.</p>}
+      <Ledger rows={rows} start={rows[1]?.id ?? "Income"} total={["Left after regular costs", left < 0 ? `−${fmt(-left)}` : fmt(left)]}>
+        <div className="row">
+          <button disabled={busy} onClick={() => setEditing({ kind: "cost" })}>Add a cost</button>
+          <button disabled={busy} className="secondary" onClick={() => setEditing({ kind: "income" })}>Add income</button>
+        </div>
+        {(["cost", "income"] as const).map((kind) => {
+          const have = kind === "cost" ? bills : incomes;
+          const quick = QUICK[kind].filter((q) => !have.some((b) => b.name.toLowerCase() === q.name.toLowerCase()));
+          return quick.length > 0 && (
+            <Fold key={kind} title={WORDS[kind].ideas} open={kind === "cost" && bills.length === 0}>
+              <div className="chips" role="group" aria-label={WORDS[kind].ideas}>
+                {quick.map((q) => <button key={q.name} onClick={() => setEditing({ kind, start: q })} aria-label={`Add ${q.name}`}>+ {q.name}</button>)}
+              </div>
+            </Fold>
+          );
+        })}
+      </Ledger>
+      {editing && (editing.id === undefined || bill) && (
+        <BillDialog kind={editing.kind} bill={bill} start={editing.start ?? {}} today={today} fmt={fmt} onClose={() => setEditing(null)} />
       )}
-      {quick.length > 0 && (
-        <Fold title={w.ideas} open={bills.length === 0}>
-          <div className="row" role="group" aria-label={w.add}>
-            {quick.map((q) => <button key={q.name} className="secondary small" onClick={() => setEditing(q)} aria-label={`Add ${q.name}`}>+ {q.name}</button>)}
-          </div>
-        </Fold>
-      )}
-      <div className="row"><button className="small" onClick={() => setEditing({})}>{w.another}</button></div>
-      {editing !== null && (typeof editing !== "number" || bill) && (
-        <BillDialog kind={kind} bill={bill} start={typeof editing === "number" ? {} : editing} today={today} fmt={fmt} onClose={() => setEditing(null)} />
-      )}
-      {paying && <PaymentDialog payment={paying} month={month} fmt={fmt} onClose={() => setPaying(null)} />}
-    </section>
+    </>
   );
 }
 

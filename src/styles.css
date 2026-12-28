@@ -25,7 +25,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
 a { color: var(--link); text-underline-offset: 3px; }
-h1, h2, h3, legend, .brand, .figure strong { font-family: "Fredoka Variable", system-ui, sans-serif; font-weight: 600; line-height: 1.2; text-wrap: balance; }
+h1, h2, h3, legend, .figure strong { font-family: "Fredoka Variable", system-ui, sans-serif; font-weight: 600; line-height: 1.2; text-wrap: balance; }
 h1 { font-size: 2rem; margin: 0; }
 h2 { font-size: 1.25rem; margin: 0; }
 h3 { font-size: 1.05rem; margin: 20px 0 6px; }
@@ -41,7 +41,9 @@ small { font-size: 0.85rem; color: var(--muted); }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; flex-wrap: wrap; padding: 10px 24px; background: var(--surface); border-bottom: 3px solid var(--outline); }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; color: var(--text); text-decoration: none; }
+.brand { display: flex; }
+/* a little taller than the row, so the bar keeps its height */
+.brand img { margin-block: -6px; }
 .topbar nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .topbar nav a:not(.button) { padding: 8px 12px; border-radius: 999px; text-decoration: none; color: var(--text); font-weight: 550; }
 .topbar nav a.active:not(.button) { background: var(--track); }
@@ -242,8 +244,7 @@ button.account-trigger:hover .avatar, button.account-trigger[aria-expanded="true
 @media (max-width: 720px) {
   .topbar { column-gap: 12px; }
   .topbar-end { margin-left: auto; gap: 4px; }
-  .brand { gap: 4px; }
-  .brand img { width: 42px; height: 42px; }
+  .brand img { width: 176px; height: 46px; margin-block: -2px; }
 }
 
 .fold summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 1rem; }

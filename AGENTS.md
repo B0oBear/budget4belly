@@ -52,7 +52,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   or a goal they typed. Recipes are written for a 1,500 kcal plan, so amounts are scaled: always pass `householdOf(settings).size` to `costPerPerson` and `nutrition`,
   and `people * size` as the portions to `shoppingList` and `pickMeals`. `pickMeals` keeps each day near `DAY_KCAL` in single portions, which `size` turns into the goal.
 - Plans fill `PLANNED_SLOTS` (`lib/food.ts`), snacks included. `MAIN_SLOTS` is the three meals, for counting what's missing from a day.
-- Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the list on `/recipes`, or in a recipe's details. `menuFor` puts them on the menu when
+- Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the list on `/recipes`, in a recipe's details, or in a planned meal's dialog (`MealDialog.tsx`). `menuFor` puts them on the menu when
   it's given them, and `planPool` leaves out thumbs down ("no"), so pick anything automatic from `planPool`. People can still add those themselves.
   `pickMeals` tries "love" and "like" meals more often (`LIKELIER`, `lib/plan.ts`).
 - Colour themes: names in `src/lib/themes.ts`, colours in `src/styles.css` under the same ids, picked in `components/ThemePicker.tsx` (account menu) and saved per device in

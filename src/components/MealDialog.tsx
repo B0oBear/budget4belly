@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 import { batches, bestPicks, mealKey } from "../lib/advice";
 import { householdOf } from "../lib/eaters";
@@ -9,7 +8,7 @@ import { dayName } from "../lib/plan";
 import { setMeal, setMeals } from "../server/planner";
 import { Dialog } from "./Dialog";
 import { MealSearch } from "./MealSearch";
-import { RATING_LABELS, RatingIcon } from "./Rating";
+import { RATING_LABELS, RatingButtons } from "./Rating";
 import { RecipeDetails } from "./RecipeDetails";
 import { ErrorLine, list, useRun } from "./ui";
 
@@ -58,11 +57,6 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
             {recipe && (
               <>
                 <RecipeDetails recipe={recipe} household={householdOf(d.settings)} needs={d.needs} pricing={pricing} days={1 + (batch?.feeds?.length ?? 0)}>
-                  {(recipe.rating === "ok" || recipe.rating === "no") && (
-                    <p className="note">
-                      <RatingIcon rating={recipe.rating} /> <strong>{recipe.rating === "ok" ? "You rated this just OK before." : "You gave this a thumbs down."}</strong> You may want to swap it for one below, or <Link to="/recipes">change your rating</Link>.
-                    </p>
-                  )}
                   {batch?.from && (
                     <div className="note">
                       <strong>Already cooked on {dayName(batch.from)}</strong>
@@ -72,6 +66,12 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
                   )}
                   {batch?.feeds && <p className="note"><strong>Cook enough for {list(batch.feeds.map(dayName))} too.</strong> The amounts below cover it all. Cool the rest quickly and put it in the fridge within an hour or two.</p>}
                 </RecipeDetails>
+                <h3>Your rating</h3>
+                <RatingButtons recipeId={recipe.id} name={recipe.name} rating={recipe.rating} />
+                {/* under the buttons, so they don't move when it appears */}
+                {(recipe.rating === "ok" || recipe.rating === "no") && (
+                  <p className="note"><strong>{recipe.rating === "ok" ? "You rated this just OK." : "You gave this a thumbs down."}</strong> You may want to swap it for one below.</p>
+                )}
                 <button className="secondary" disabled={busy} onClick={() => save(() => setMeal({ data: { date, slot, recipeId: null } }))}>Take off the plan</button>
               </>
             )}

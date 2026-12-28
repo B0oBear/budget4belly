@@ -8,12 +8,12 @@ import { ErrorLine, list, Meter, useRun } from "../../components/ui";
 import { PriceCredit } from "../../components/PriceCredit";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { costPerPerson, money, nutrition, plannable, PLANNED_SLOTS, planPool, recipesFor, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
-import { batches, mealKey, shopByMonth, stockWorth, type PlannedWeek } from "../../lib/advice";
+import { batches, mealKey, shopByMonth, stockWorth } from "../../lib/advice";
 import { budgetFor, showRange } from "../../lib/budget";
-import { loadPlanner } from "../../lib/load";
+import { loadPlanner, plannedWeek } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
 import { addDays, dayName, monthOnly, shortDate, weekDays, weekMonths } from "../../lib/plan";
-import { planWeek, setMeal, setMeals } from "../../server/planner";
+import { planWeek } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/meals")({
   validateSearch: weekSearch,
@@ -33,14 +33,10 @@ function Meals() {
   const budget = budgetFor(d, week);
   const fmt = (n: number) => money(n, s.currency);
   const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
-  const w = useMemo((): PlannedWeek => ({
-    week, today: d.today, meals: d.meals, menu, people: s.people, stock: d.stock,
-    pricing: { currency: s.currency, prices: d.prices, base: d.base, items: d.items },
-    have: new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have")),
-  }), [d, menu]);
-  const { pricing, have } = w;
+  const w = useMemo(() => plannedWeek(d, menu), [d, menu]);
+  const { pricing, have, people, size } = w;
   const doubles = useMemo(() => batches(d.meals, menu), [d.meals, menu]);
-  const items = shoppingList(menu, d.meals.map((m) => m.recipeId), s.people, pricing, d.stock);
+  const items = shoppingList(menu, d.meals.map((m) => m.recipeId), people * size, pricing, d.stock);
   const total = shopTotal(items, have);
   const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;
@@ -51,8 +47,7 @@ function Meals() {
   const disliked = none.filter((slot) => recipesFor(slot, menu).some((x) => plannable(x, pricing)));
   const unfit = none.filter((slot) => !disliked.includes(slot));
   // slots a plan could still fill
-  const empty = (PLANNED_SLOTS.length - none.length) * 7 - d.meals.filter((m) => m.slot !== "snack" && !none.includes(m.slot)).length;
-  const snacks = d.meals.some((m) => m.slot === "snack");
+  const empty = (PLANNED_SLOTS.length - none.length) * 7 - d.meals.filter((m) => !none.includes(m.slot)).length;
   const planned = d.meals.some((m) => m.slot !== "snack");
   // once the shopping's done, swapping meals or ticking the cupboard saves nothing
   const shopped = d.weekGroceries > 0 || Object.values(d.marks).includes("bought");
@@ -72,7 +67,7 @@ function Meals() {
           <div className="row">
             {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{busy ? "Planning…" : planned ? "Fill the gaps" : "Plan my week"}</button>}
             {planned && (
-              <button className="secondary" disabled={busy} onClick={() => confirm(`Replace every meal this week with a new plan?${snacks ? " Your snacks will stay." : ""}`) && plan(true)}>
+              <button className="secondary" disabled={busy} onClick={() => confirm("Replace every meal and snack this week with a new plan?") && plan(true)}>
                 Start a new plan
               </button>
             )}
@@ -93,8 +88,9 @@ function Meals() {
         {byMonth && <p>This week is in two months: {months.map((m) => `${fmt(byMonth[m.month])} counts towards ${monthOnly(m.month)}'s budget`).join(" and ")}.</p>}
         {carried > 0 && <p>You have about {fmt(carried)} of food left from last week, so the shop doesn't buy it again. <Link to="/shopping" search={{ week }}>Check it's still there</Link></p>}
         {noPrice > 0 && <p>That doesn't count {noPrice} {noPrice === 1 ? "ingredient" : "ingredients"} with no price yet. <Link to="/recipes">Add prices</Link></p>}
-        {disliked.length > 0 && <p className="error">You've given every {disliked.join(" and ")} we could plan a thumbs down, so plans leave those empty. You can <Link to="/recipes" hash="meals-list">change your ratings</Link>.</p>}
-        {unfit.length > 0 && <p className="error">We have no {unfit.join(" or ")} recipes we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
+        {disliked.length > 0 && <p className="error">You've given every {disliked.join(" and ")} we could plan a thumbs down, so plans leave those empty. You can <Link to="/recipes">change your ratings</Link>.</p>}
+        {unfit.length > 0 && <p className="error">We have no {unfit.join(" or ")} recipes that we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
+        {!s.eaters && <p>We've sized this for 2,000 kcal a day each. <Link to="/setup">Tell us who you're feeding</Link> to use the right amounts.</p>}
         <ErrorLine error={error} />
       </section>
 
@@ -109,16 +105,16 @@ function Meals() {
       <div className="week">
         {weekDays(week).map((date) => {
           const eaten = SLOTS.flatMap((slot) => menu.get(at(date, slot) ?? "") ?? []);
-          const n = nutrition(eaten, d.items);
+          const n = nutrition(eaten, d.items, size);
           // adds up the rounded prices on the cards, so the day matches what's shown
-          const each = eaten.reduce((sum, x) => sum + costPerPerson(x, pricing), 0);
+          const each = eaten.reduce((sum, x) => sum + costPerPerson(x, pricing, size), 0);
           const missing = eaten.some((x) => unpriced(Object.keys(x.uses), pricing).length > 0);
           return (
             <section key={date} className={date === d.today ? "day today" : "day"}>
               <header>
                 <h2>{dayName(date)}</h2>
                 <p className="muted">{date === d.today ? "Today" : shortDate(date)}</p>
-                {n.kcal > 0 && <p className="muted small">{n.portions} fruit and veg<br />{n.protein}g protein<br />{n.kcal} kcal</p>}
+                {n.kcal > 0 && <p className="muted small facts"><span>{n.kcal} kcal</span><span>{n.portions} fruit and veg</span><span>{n.protein}g protein</span></p>}
               </header>
               {SLOTS.map((slot) => {
                 const recipe = menu.get(at(date, slot) ?? "");
@@ -127,7 +123,7 @@ function Meals() {
                   <button key={slot} className={recipe ? "meal" : "meal empty"} onClick={() => setOpen({ date, slot })}>
                     <small>{slot}</small>
                     <span>{recipe?.name ?? (slot === "snack" ? "Add a snack" : "Add a meal")}</span>
-                    {recipe && <small>{unpriced(Object.keys(recipe.uses), pricing).length ? "Needs a price" : `${fmt(costPerPerson(recipe, pricing))} each`}{batch?.from ? ", already cooked" : recipe.mins && `, ${recipe.mins} min`}</small>}
+                    {recipe && <small className="cost">{unpriced(Object.keys(recipe.uses), pricing).length ? "Needs a price" : `${fmt(costPerPerson(recipe, pricing, size))} each`}{batch?.from ? ", already cooked" : recipe.mins && `, ${recipe.mins} min`}</small>}
                     {batch && <small className="batch">{batch.from ? `Leftovers from ${dayName(batch.from)}` : `Cook extra for ${list(batch.feeds!.map(dayName))}`}</small>}
                     {recipe?.rating === "ok" && <small className="rated"><RatingIcon rating="ok" /> You rated this just OK. Swap it?</small>}
                     {recipe?.rating === "no" && <small className="rated"><RatingIcon rating="no" /> You gave this a thumbs down</small>}
@@ -137,8 +133,8 @@ function Meals() {
               {eaten.length > 0 && (
                 <p className="day-total">
                   <small>Day total</small>
-                  <strong>{fmt(each * s.people)}</strong>
-                  {s.people > 1 && <small>{fmt(each)} each</small>}
+                  <strong>{fmt(each * people)}</strong>
+                  {people > 1 && <small>{fmt(each)} each</small>}
                   {missing && <small>Some prices missing</small>}
                 </p>
               )}
@@ -146,8 +142,8 @@ function Meals() {
           );
         })}
       </div>
-      {d.meals.length > 0 && <p className="muted small">Day totals count only the food you'd eat{s.people > 1 && ", for everyone you're feeding"}. The shop at the top costs more because you buy whole packs, and what's left over can go towards other meals.</p>}
-      <p className="muted small">Nutrition is a rough estimate per person for the meals and snacks shown. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted. Most adults need around 2,000 to 2,500 kcal a day, so add snacks, bigger portions and drinks to make up the rest.</p>
+      {d.meals.length > 0 && <p className="muted small">Day totals count only the food you'd eat{people > 1 && ", for everyone you're feeding"}. The shop at the top costs more because you buy whole packs, and what's left over can go towards other meals.</p>}
+      <p className="muted small">Nutrition is a rough estimate for {people > 1 ? "the average person you're feeding" : "one person"}, sized for about {Math.round(w.kcal).toLocaleString("en-GB")} kcal a day. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted.</p>
       {planned && (
         <>
           {toCome && <DayGuideCard w={w} show={s.dayGuide} />}
@@ -158,21 +154,7 @@ function Meals() {
       <PriceCredit base={d.base} />
 
       {budgeting && <BudgetDialog week={week} value={budget} own={!!d.budgets[week]} period={s.foodPeriod} onClose={() => setBudgeting(false)} />}
-      {open && (
-        <MealDialog
-          key={`${open.date} ${open.slot}`} {...open} recipeId={at(open.date, open.slot)} people={s.people} menu={menu} needs={d.needs} pricing={pricing} busy={busy}
-          batch={doubles.get(mealKey(open))}
-          onFresh={async () => {
-            const recipeId = at(open.date, open.slot);
-            if (recipeId) await run(() => setMeals({ data: { meals: [{ ...open, recipeId }] } }));
-          }}
-          onClose={() => setOpen(null)}
-          onPick={async (recipeId) => {
-            await run(() => setMeal({ data: { ...open, recipeId } }));
-            setOpen(null);
-          }}
-        />
-      )}
+      {open && <MealDialog key={`${open.date} ${open.slot}`} d={d} {...open} onClose={() => setOpen(null)} />}
     </main>
   );
 }

@@ -1,5 +1,8 @@
 import { redirect } from "@tanstack/react-router";
 import { getPlanner } from "../server/planner";
+import type { PlannedWeek } from "./advice";
+import { householdOf } from "./eaters";
+import type { Menu } from "./food";
 
 /** Loader for the planner pages: a new account fills in the food form, then the money one, first. */
 export async function loadPlanner(q: { week?: string; month?: string } = {}) {
@@ -7,4 +10,15 @@ export async function loadPlanner(q: { week?: string; month?: string } = {}) {
   if (!d.needs) throw redirect({ to: "/food" });
   if (!d.settings) throw redirect({ to: "/setup" });
   return { ...d, needs: d.needs, settings: d.settings };
+}
+export type Planner = Awaited<ReturnType<typeof loadPlanner>>;
+
+/** The week on show, as the sums in lib/advice.ts take it. */
+export function plannedWeek(d: Planner, menu: Menu): PlannedWeek {
+  const { people, size, kcal } = householdOf(d.settings);
+  return {
+    week: d.week, today: d.today, meals: d.meals, menu, people, size, kcal, stock: d.stock,
+    pricing: { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items },
+    have: new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have")),
+  };
 }

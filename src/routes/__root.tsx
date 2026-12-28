@@ -10,7 +10,9 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AccountMenu } from "../components/AccountMenu";
+import { TAB_ICONS } from "../components/icons";
 import { ThemeToggle } from "../components/ui";
+import { UndoProvider } from "../components/Undo";
 import { getUser, type User } from "../server/auth";
 import css from "../styles.css?url";
 
@@ -61,23 +63,24 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 const active = { activeProps: { className: "active" } };
+const TABS = [
+  { to: "/dashboard", label: "This week" }, { to: "/meals", label: "Meals" }, { to: "/recipes", label: "Recipes" },
+  { to: "/shopping", label: "Shopping" }, { to: "/budget", label: "Budget" },
+] as const;
 
 function Layout() {
   const { user } = Route.useRouteContext();
   return (
-    <>
-      <header className="topbar">
+    <UndoProvider>
+      <header className={user ? "topbar has-tabs" : "topbar"}>
         <Link to={user ? "/dashboard" : "/"} className="brand">
           <img src="/favicon.svg" alt="" width={44} height={44} />
           Budget for Your Belly
         </Link>
         {user ? (
-          <nav aria-label="Main">
-            <Link to="/dashboard" {...active}>This week</Link>
-            <Link to="/meals" {...active}>Meals</Link>
-            <Link to="/recipes" {...active}>Recipes</Link>
-            <Link to="/shopping" {...active}>Shopping</Link>
-            <Link to="/budget" {...active}>Budget</Link>
+          // along the bottom of the screen on phones
+          <nav aria-label="Main" className="tabs">
+            {TABS.map((t) => <Link key={t.to} to={t.to} {...active}>{TAB_ICONS[t.to]}{t.label}</Link>)}
           </nav>
         ) : (
           <nav aria-label="Account">
@@ -86,12 +89,11 @@ function Layout() {
           </nav>
         )}
         <div className="topbar-end">
-          <ThemeToggle />
-          {user && <AccountMenu user={user} />}
+          {user ? <AccountMenu user={user} /> : <ThemeToggle />}
         </div>
       </header>
       <Outlet />
-    </>
+    </UndoProvider>
   );
 }
 

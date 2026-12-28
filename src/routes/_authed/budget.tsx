@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { BudgetDialog } from "../../components/BudgetFields";
 import { RegularPayments } from "../../components/RegularPayments";
 import { SpendForm } from "../../components/SpendForm";
+import { useUndo } from "../../components/Undo";
 import { CostBar, ErrorLine, Fold, Meter, toMinor, useRun } from "../../components/ui";
 import { budgetFor, budgetInMonth, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money } from "../../lib/food";
@@ -28,6 +29,7 @@ function Budget() {
   const d = Route.useLoaderData();
   const { settings: s } = d;
   const { run, busy, error } = useRun();
+  const offerUndo = useUndo();
   const fmt = (n: number) => money(n, s.currency);
   const p = monthPlan(d);
   const [budgetWeek, setBudgetWeek] = useState<string | null>(null);
@@ -57,7 +59,7 @@ function Budget() {
       {rows.map((x) => (
         <li key={x.id}>
           <span>{x.note || x.category}<small>{shortDate(x.date)}{x.note && `, ${x.category}`}</small></span><span>{fmt(x.amount)}</span>
-          <button className="link quiet" onClick={() => run(() => deleteExpense({ data: { id: x.id } }))} aria-label={`Remove ${x.note || x.category} ${fmt(x.amount)}`}>Remove</button>
+          <button className="link quiet" onClick={() => run(async () => offerUndo(`${x.note || x.category} removed`, await deleteExpense({ data: { id: x.id } })))} aria-label={`Remove ${x.note || x.category} ${fmt(x.amount)}`}>Remove</button>
         </li>
       ))}
     </ul>
@@ -67,7 +69,7 @@ function Budget() {
       {rows.map((x) => (
         <li key={x.id}>
           <span>{shortDate(x.date)}{x.week && <small>Left from the food budget</small>}</span><span>{fmt(x.amount)}</span>
-          <button className="link quiet" onClick={() => run(() => deleteSaving({ data: { id: x.id } }))} aria-label={`Remove ${fmt(x.amount)} saved on ${shortDate(x.date)}`}>Remove</button>
+          <button className="link quiet" onClick={() => run(async () => offerUndo(`${fmt(x.amount)} removed from savings`, await deleteSaving({ data: { id: x.id } })))} aria-label={`Remove ${fmt(x.amount)} saved on ${shortDate(x.date)}`}>Remove</button>
         </li>
       ))}
     </ul>

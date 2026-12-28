@@ -1,0 +1,45 @@
+// What someone just removed, kept in kv for a few minutes so they can have it back.
+import { kv } from "cresslet";
+import { orm } from "./db.server";
+import { billChanges, bills, expenses, savings, todos } from "./schema";
+
+type Removed =
+  | { kind: "bill"; row: typeof bills.$inferSelect; changes: (typeof billChanges.$inferSelect)[] }
+  | { kind: "expense"; row: typeof expenses.$inferSelect }
+  | { kind: "saving"; row: typeof savings.$inferSelect }
+  | { kind: "todo"; row: typeof todos.$inferSelect };
+
+/** Longer than the message with the button stays up. */
+const KEEP_SECONDS = 600;
+const keyOf = (userId: number, token: string) => `undo:${userId}:${token}`;
+
+/** Keeps what was removed, and returns the token that brings it back. */
+export async function keepForUndo(userId: number, removed: Removed) {
+  const token = crypto.randomUUID();
+  await kv.set(keyOf(userId, token), removed, { ttl: KEEP_SECONDS });
+  return token;
+}
+
+/** Puts it back. False when it's too late, or was put back already. Rows get a new id, because the old one may have been reused. */
+export async function putBack(userId: number, token: string) {
+  const key = keyOf(userId, token);
+  const removed = await kv.get<Removed>(key);
+  if (!removed) return false;
+  await kv.delete(key);
+  if (removed.kind === "bill") {
+    const { id: _, ...row } = removed.row;
+    const { id } = await orm.insert(bills).values(row).returning({ id: bills.id }).get();
+    if (removed.changes.length) await orm.insert(billChanges).values(removed.changes.map((c) => ({ ...c, billId: id })));
+  } else if (removed.kind === "expense") {
+    const { id: _, ...row } = removed.row;
+    await orm.insert(expenses).values(row);
+  } else if (removed.kind === "saving") {
+    const { id: _, ...row } = removed.row;
+    // that week's leftover may have been moved again since
+    await orm.insert(savings).values(row).onConflictDoNothing();
+  } else {
+    const { id: _, ...row } = removed.row;
+    await orm.insert(todos).values(row);
+  }
+  return true;
+}

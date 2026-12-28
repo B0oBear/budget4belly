@@ -7,6 +7,7 @@ import {
 import { money, type Currency } from "../lib/food";
 import { addDays, dayDate, dayName, fullDate, monthName, monthOf, monthOnly } from "../lib/plan";
 import { deleteBill, saveBill, setBillPayment, setBillPrice } from "../server/planner";
+import { useUndo } from "./Undo";
 import { ErrorLine, Fold, fromMinor, toMinor, useRun } from "./ui";
 
 type Start = { name?: string; category?: string; repeats?: Repeat };
@@ -33,6 +34,7 @@ export function RegularPayments({ kind, bills, monthly = 0, month, today, curren
 }) {
   const w = WORDS[kind];
   const { run, busy, error } = useRun();
+  const offerUndo = useUndo();
   const [editing, setEditing] = useState<number | Start | null>(null);
   const [paying, setPaying] = useState<Payment | null>(null);
   const fmt = (n: number) => money(n, currency);
@@ -110,7 +112,7 @@ export function RegularPayments({ kind, bills, monthly = 0, month, today, curren
                     </span>
                     <span>{fmt(priceOn(b, day))}</span>
                     <button className="link" onClick={() => setEditing(b.id)} aria-label={`Edit ${b.name}`}>Edit</button>
-                    <button className="link quiet" disabled={busy} onClick={() => run(() => deleteBill({ data: { id: b.id } }))} aria-label={`Remove ${b.name}`}>Remove</button>
+                    <button className="link quiet" disabled={busy} onClick={() => run(async () => offerUndo(`${b.name} removed`, await deleteBill({ data: { id: b.id } })))} aria-label={`Remove ${b.name}`}>Remove</button>
                   </li>
                 );
               })}

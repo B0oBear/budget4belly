@@ -113,6 +113,20 @@
       "when": 1798292672436,
       "tag": "0015_products",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798493378220,
+      "tag": "0016_puzzling_maestro",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798494048440,
+      "tag": "0017_fixed_smasher",
+      "breakpoints": true
     }
   ]
 }

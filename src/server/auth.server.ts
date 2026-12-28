@@ -9,7 +9,7 @@ import { orm } from "./db.server";
 import { users } from "./schema";
 
 /** `owner`: runs the app, and may change the shared prices. */
-export type User = { id: number; email: string; name: string; owner: boolean };
+export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean };
 
 const COOKIE = "sid";
 const SESSION_DAYS = 30;
@@ -46,7 +46,7 @@ const sessionKey = async (token: string) => `session:${await sha256(token)}`;
 
 export async function startSession(userId: number) {
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
-  await kv.set(await sessionKey(token), { userId }, { ttl: SESSION_DAYS * 86400 });
+  await kv.set(await sessionKey(token), { userId, at: Date.now() }, { ttl: SESSION_DAYS * 86400 });
   setCookie(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -66,15 +66,32 @@ export async function endSession() {
 export async function currentUser(): Promise<User | null> {
   const token = getCookie(COOKIE);
   if (!token) return null;
-  const session = await kv.get<{ userId: number }>(await sessionKey(token));
+  // `at` is missing from sessions started before passwords could change
+  const session = await kv.get<{ userId: number; at?: number }>(await sessionKey(token));
   if (!session) return null;
-  const user = await orm.select({ id: users.id, email: users.email, name: users.name }).from(users)
+  const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, sessionsFrom: users.sessionsFrom }).from(users)
     .where(eq(users.id, session.userId)).get();
-  if (!user) return null;
+  if (!row || (session.at ?? 0) < row.sessionsFrom) return null;
+  const { recoveryHash, sessionsFrom: _, ...user } = row;
   // sign-up doesn't check that people own their email: only set OWNER_EMAIL once the owner's account exists
   const owner = secrets.optional("OWNER_EMAIL")?.trim().toLowerCase();
-  return { ...user, owner: !!owner && user.email === owner };
+  return { ...user, owner: !!owner && user.email === owner, hasRecoveryCode: recoveryHash !== null };
 }
+
+// no 0/O, 1/I/L or U, which are easy to misread or miscopy
+const LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+const CODE_LENGTH = 20;
+/** A code like "7KQM-…" that resets a forgotten password, and what to store of it. It's random enough (98 bits) not to need a slow hash. */
+export async function newRecoveryCode() {
+  let code = "";
+  while (code.length < CODE_LENGTH) {
+    // 240 is a multiple of 30, so every letter is as likely
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 240 && code.length < CODE_LENGTH) code += LETTERS[b % LETTERS.length];
+  }
+  return { code: code.match(/.{4}/g)!.join("-"), hash: await sha256(code) };
+}
+/** The stored form of a code someone typed, however they spaced it. */
+export const recoveryHashOf = (typed: string) => sha256(typed.toUpperCase().replace(/[^A-Z0-9]/g, ""));
 
 /** An error whose message is safe to show the user. */
 export class UserError extends Error {}

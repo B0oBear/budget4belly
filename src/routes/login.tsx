@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { AuthForm } from "../components/AuthForm";
 import { signIn } from "../server/auth";
 
@@ -24,6 +24,7 @@ function Login() {
         { name: "email", label: "Email", type: "email", autoComplete: "email" },
         { name: "password", label: "Password", type: "password", autoComplete: "current-password" },
       ]}
+      extra={<p><Link to="/recover">Forgotten your password?</Link></p>}
       alt={{ text: "No account yet?", to: "/signup", label: "Sign up" }}
     />
   );

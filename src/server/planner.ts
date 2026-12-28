@@ -5,6 +5,7 @@ import { leftovers, shopByMonth } from "../lib/advice";
 import { byWeek, CATEGORIES_OF, REPEATS, type Bill, type BillChange, type BillKind, type Repeat } from "../lib/bills";
 import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
 import { budgetFor } from "../lib/budget";
+import { checkEaters, householdOf, type Eater } from "../lib/eaters";
 import { CURRENCIES, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
@@ -14,12 +15,14 @@ import { authed } from "./auth";
 import { getBasePrices } from "./basePrices";
 import { pickedItems } from "./catalogue.server";
 import { orm } from "./db.server";
+import { keepForUndo } from "./undo.server";
 import { getItems } from "./items";
 import { billChanges, bills, expenses, foodNeeds, marks, meals, prices, ratings, recipes, savings, settings, stock, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
+/** `people` is how many `eaters` there are; they're null until someone has said who they're feeding (lib/eaters.ts). */
 export type Settings = {
-  currency: Currency; people: number; weeklyFood: number; weeklyFoodMin: number;
+  currency: Currency; people: number; eaters: Eater[] | null; weeklyFood: number; weeklyFoodMin: number;
   foodPeriod: FoodPeriod; monthlyFood: number; monthlyFoodMin: number;
   monthlyIncome: number; monthlySaving: number; goalName: string; goalTarget: number;
   /** 0 is Sunday, 6 is Saturday. */
@@ -287,11 +290,13 @@ export const saveSettings = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator((d: unknown): Settings => {
     const x = rec(d);
+    const eaters = checkEaters(x.eaters);
     const weeklyFood = int(x.weeklyFood, "weekly food budget", 0);
     const monthlyFood = int(x.monthlyFood, "monthly food budget", 0);
     return {
       currency: oneOf(x.currency, Object.keys(CURRENCIES) as Currency[], "currency"),
-      people: int(x.people, "number of people", 1, 12),
+      people: eaters.length,
+      eaters,
       weeklyFood,
       weeklyFoodMin: int(x.weeklyFoodMin, "weekly food budget", 0, weeklyFood),
       foodPeriod: oneOf<FoodPeriod>(x.foodPeriod, ["week", "month"], "kind of food budget"),
@@ -364,10 +369,11 @@ export const setBillPayment = createServerFn({ method: "POST" })
 export const deleteBill = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)
   .handler(async ({ data, context }) => {
-    await orm.batch([
-      orm.delete(billChanges).where(and(eq(billChanges.billId, data.id), eq(billChanges.userId, context.user.id))),
-      orm.delete(bills).where(and(eq(bills.id, data.id), eq(bills.userId, context.user.id))),
+    const [changes, [row]] = await orm.batch([
+      orm.delete(billChanges).where(and(eq(billChanges.billId, data.id), eq(billChanges.userId, context.user.id))).returning(),
+      orm.delete(bills).where(and(eq(bills.id, data.id), eq(bills.userId, context.user.id))).returning(),
     ]);
+    return row ? keepForUndo(context.user.id, { kind: "bill", row, changes }) : null;
   });
 
 export const addExpense = createServerFn({ method: "POST" })
@@ -382,7 +388,8 @@ export const addExpense = createServerFn({ method: "POST" })
 export const deleteExpense = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)
   .handler(async ({ data, context }) => {
-    await orm.delete(expenses).where(and(eq(expenses.id, data.id), eq(expenses.userId, context.user.id)));
+    const row = await orm.delete(expenses).where(and(eq(expenses.id, data.id), eq(expenses.userId, context.user.id))).returning().get();
+    return row ? keepForUndo(context.user.id, { kind: "expense", row }) : null;
   });
 
 export const addSaving = createServerFn({ method: "POST" })
@@ -396,10 +403,11 @@ export const addSaving = createServerFn({ method: "POST" })
 export const deleteSaving = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)
   .handler(async ({ data, context }) => {
-    await orm.delete(savings).where(and(eq(savings.id, data.id), eq(savings.userId, context.user.id)));
+    const row = await orm.delete(savings).where(and(eq(savings.id, data.id), eq(savings.userId, context.user.id))).returning().get();
+    return row ? keepForUndo(context.user.id, { kind: "saving", row }) : null;
   });
 
-/** Plans the week to fit the food budget. `replace` starts again, keeping the snacks; otherwise only empty slots are filled. */
+/** Plans the week to fit the food budget. `replace` starts again; otherwise only empty slots are filled. */
 export const planWeek = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true }))
@@ -413,8 +421,9 @@ const readWeek = async (me: number, day: string) => {
   const [current, markRows, stockMap, priceMap, { items, base }, ratingMap] = await Promise.all([
     readMeals(me, week), readMarks(me, week), readStock(me, week), readPrices(me), readFood(own), readRatings(me),
   ]);
+  const { people, size, kcal } = householdOf(set);
   return {
-    set, week, today: today(), meals: current, menu: menuFor(needs, own, items, ratingMap), people: set.people, stock: stockMap,
+    set, week, today: today(), meals: current, menu: menuFor(needs, own, items, ratingMap), people, size, kcal, stock: stockMap,
     pricing: { currency: set.currency, prices: priceMap, base, items },
     have: new Set(markRows.filter((m) => m.state === "have").map((m) => m.item)),
   };
@@ -474,10 +483,10 @@ const writeMeal = (me: number, { date, slot, recipeId, leftover = false }: Meal)
 async function fillWeek(me: number, day: string, replace: boolean) {
   const { set, meals: current, ...w } = await readWeek(me, day);
   const budgets = await readBudgets(me, set.weekStart);
-  const picked = pickMeals({ ...w, keep: replace ? current.filter((m) => m.slot === "snack") : current, budget: budgetFor({ settings: set, budgets }, w.week) });
+  const picked = pickMeals({ ...w, portions: w.people * w.size, keep: replace ? [] : current, budget: budgetFor({ settings: set, budgets }, w.week) });
   // a new plan has nothing to put over a thumbs down meal when it's all there is for that slot, so it comes off
   const filled = new Set(picked.map((m) => `${m.date} ${m.slot}`));
-  const drop = replace ? current.filter((m) => m.slot !== "snack" && w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];
+  const drop = replace ? current.filter((m) => w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];
   const [first, ...rest] = [
     ...picked.map((m) => writeMeal(me, m)),
     ...drop.map((m) => orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, m.date), eq(meals.slot, m.slot)))),

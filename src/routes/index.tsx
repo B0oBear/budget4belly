@@ -29,7 +29,7 @@ function Home() {
             </div>
           )}
         </div>
-        <img src="/favicon.svg" alt="Budget for Your Belly logo: a cartoon stomach with a hungry, rumbling face" width={360} height={360} />
+        <img src="/logo.webp" alt="Budget for Your Belly logo: a cartoon stomach with a hungry, rumbling face" width={360} height={360} />
       </section>
       <section className="card">
         <h2>Five of the cheapest dinners</h2>

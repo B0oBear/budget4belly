@@ -59,6 +59,18 @@ export function CostBar({ cost, budget, label, text }: { cost: number; budget: n
   );
 }
 
+/** What's gone from the money left after the plan: green for spending, red for food over its budget and anything past the end. */
+export function SpendBar({ spent, foodOver, max, text }: { spent: number; foodOver: number; max: number; /** says it in words */ text: string }) {
+  const full = Math.max(max, spent + foodOver, 1);
+  const good = Math.min(spent, Math.max(0, max));
+  return (
+    <div className="meter cost" role="meter" aria-label="Spending this month" aria-valuemin={0} aria-valuemax={full} aria-valuenow={spent + foodOver} aria-valuetext={text}>
+      <span className="under" style={{ width: `${(good / full) * 100}%` }} />
+      {spent + foodOver > good && <span className="over" style={{ width: `${((spent + foodOver - good) / full) * 100}%` }} />}
+    </div>
+  );
+}
+
 /** A list that stays folded away until it's asked for, so a long one doesn't fill the page. */
 export function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
   return <details className="fold" open={open}><summary>{title}</summary>{children}</details>;

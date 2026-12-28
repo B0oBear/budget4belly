@@ -254,6 +254,7 @@ input[type="file"] { width: 100%; height: auto; }
 .rating-key .rating-icon { flex: none; width: 28px; justify-content: center; }
 .rating-key small { display: block; line-height: 1.35; }
 dialog > .muted + .note { margin-top: 12px; }
+dialog > .rating:not(:last-child), dialog > .rating + .note { margin-bottom: 14px; }
 .meal .rated { color: var(--link); font-weight: 550; }
 .meal .rated svg { width: 16px; height: 16px; }
 

@@ -55,6 +55,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - Ratings (`ratings` table, `components/Rating.tsx`): people rate meals in the list on `/recipes`, or in a recipe's details. `menuFor` puts them on the menu when
   it's given them, and `planPool` leaves out thumbs down ("no"), so pick anything automatic from `planPool`. People can still add those themselves.
   `pickMeals` tries "love" and "like" meals more often (`LIKELIER`, `lib/plan.ts`).
+- Colour themes: names in `src/lib/themes.ts`, colours in `src/styles.css` under the same ids, picked in `components/ThemePicker.tsx` (account menu) and saved per device in
+  `localStorage`. Never write a hex colour for anything a theme should change: use the variables. `tests/themes.test.ts` checks every theme's text is readable.
 - Shared pieces: `components/MealSearch.tsx` (search and filters, on `/recipes` and when swapping a meal), `RecipeDetails.tsx`, `Dialog.tsx`, `icons.tsx`.
 - Bars and amounts have two colours everywhere: green is good, red is over or too low. Don't add others.
 - `src/lib/advice.ts` — the suggestion cards on the Meals page (`components/MealAdvice.tsx`): swaps, cupboard, daily guide, cooking double and

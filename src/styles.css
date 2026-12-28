@@ -1,24 +1,55 @@
 @import "@fontsource-variable/fredoka";
 
-/* Every colour comes from the logo: cream circle, maroon outline, coral body, rose shading. */
+/* The colour themes, named in lib/themes.ts: a light one (--l-…) and a dark one (--d-…) are always set, by data-light and data-dark
+   on <html>. The first of each is the default, and comes from the logo: cream circle, maroon outline, coral body, rose shading. */
+:root, [data-light="belly-cream"] { --l-bg: #fdebd0; --l-surface: #fff8ec; --l-text: #451214; --l-muted: #7b4a45; --l-border: #ecd2ae; --l-outline: #501618; --l-accent: #fc7e74; --l-on-accent: #3d0f11; --l-link: #a82f38; --l-track: #f6dcc0; }
+[data-light="strawberry-milk"] { --l-bg: #fde4ea; --l-surface: #fff6f8; --l-text: #4a1026; --l-muted: #7d4257; --l-border: #f3c6d2; --l-outline: #6b1736; --l-accent: #f77fa3; --l-on-accent: #3d0a1e; --l-link: #a01c54; --l-track: #f9d3dd; }
+[data-light="satsuma"] { --l-bg: #ffe6d0; --l-surface: #fff8f1; --l-text: #45200a; --l-muted: #7a4a2c; --l-border: #f5cdab; --l-outline: #6b300c; --l-accent: #ff9a45; --l-on-accent: #3d1a02; --l-link: #9a3f06; --l-track: #fcd6b6; }
+[data-light="lemon-curd"] { --l-bg: #fdf3c0; --l-surface: #fffceb; --l-text: #3d2f06; --l-muted: #6b571d; --l-border: #ebdc94; --l-outline: #5a4508; --l-accent: #f7c83a; --l-on-accent: #3a2b02; --l-link: #814b00; --l-track: #f7e9a8; }
+[data-light="matcha-latte"] { --l-bg: #e9eed6; --l-surface: #fafcf0; --l-text: #2a3315; --l-muted: #59633a; --l-border: #d0d9ae; --l-outline: #3c4a1a; --l-accent: #a9c25a; --l-on-accent: #222b08; --l-link: #4d6310; --l-track: #dce4bf; }
+[data-light="mint-choc"] { --l-bg: #dcf3e6; --l-surface: #f6fdf8; --l-text: #3a2218; --l-muted: #5f5245; --l-border: #b9dfca; --l-outline: #4a2a1c; --l-accent: #6fd0a4; --l-on-accent: #12301f; --l-link: #17604f; --l-track: #cbead8; }
+[data-light="sea-salt"] { --l-bg: #dcf0f5; --l-surface: #f5fcfe; --l-text: #0c3140; --l-muted: #3f6170; --l-border: #b8dde7; --l-outline: #124a5e; --l-accent: #52bcd6; --l-on-accent: #06262f; --l-link: #0c5f78; --l-track: #c9e6ee; }
+[data-light="blueberry-yoghurt"] { --l-bg: #e4e6fb; --l-surface: #f8f8ff; --l-text: #1e1c4a; --l-muted: #545280; --l-border: #c7caf0; --l-outline: #2d2a68; --l-accent: #8f97f5; --l-on-accent: #14123a; --l-link: #3f3cae; --l-track: #d6d9f7; }
+[data-light="parma-violet"] { --l-bg: #f0e6f8; --l-surface: #fcf8ff; --l-text: #371a4a; --l-muted: #6a4d7c; --l-border: #dcc8ec; --l-outline: #4d2468; --l-accent: #c490e6; --l-on-accent: #2c0f3d; --l-link: #7a2fa3; --l-track: #e5d5f1; }
+[data-light="oat-milk"] { --l-bg: #f1ece3; --l-surface: #fdfbf7; --l-text: #2e2a25; --l-muted: #645c51; --l-border: #ddd4c5; --l-outline: #463d33; --l-accent: #d9a877; --l-on-accent: #2f1c0a; --l-link: #7d4a1c; --l-track: #e6ddcf; }
+[data-light="clean-plate"] { --l-bg: #f3f4f6; --l-surface: #ffffff; --l-text: #1d2129; --l-muted: #565d69; --l-border: #dcdfe5; --l-outline: #2b303a; --l-accent: #fc7e74; --l-on-accent: #3d0f11; --l-link: #a82f38; --l-track: #e5e7ec; }
+
+:root, [data-dark="belly-maroon"] { --d-bg: #1f0b0d; --d-surface: #311416; --d-text: #fdebd0; --d-muted: #d3a99c; --d-border: #55282a; --d-outline: #fdac9e; --d-accent: #fc7e74; --d-on-accent: #3d0f11; --d-link: #fdac9e; --d-track: #4a2022; }
+[data-dark="cherry-cola"] { --d-bg: #1c0716; --d-surface: #33102a; --d-text: #ffe3f1; --d-muted: #d6a0be; --d-border: #5a2148; --d-outline: #ff9cc4; --d-accent: #ff6fa5; --d-on-accent: #3d0420; --d-link: #ff9cc4; --d-track: #4a1a3b; }
+[data-dark="dark-chocolate"] { --d-bg: #1a110c; --d-surface: #2b1d14; --d-text: #f7e8d7; --d-muted: #c9ab90; --d-border: #4d3625; --d-outline: #e8b483; --d-accent: #e0a066; --d-on-accent: #331a05; --d-link: #eeb784; --d-track: #3f2b1d; }
+[data-dark="burnt-toast"] { --d-bg: #171512; --d-surface: #26231d; --d-text: #f8f0df; --d-muted: #bfb39b; --d-border: #454035; --d-outline: #ffd27a; --d-accent: #ffc04d; --d-on-accent: #332100; --d-link: #ffd27a; --d-track: #39342a; }
+[data-dark="avocado"] { --d-bg: #13180b; --d-surface: #212916; --d-text: #eff5dc; --d-muted: #b3bf95; --d-border: #3d4a28; --d-outline: #c8e07c; --d-accent: #b5d160; --d-on-accent: #1f2a04; --d-link: #c8e07c; --d-track: #323d20; }
+[data-dark="after-dinner-mint"] { --d-bg: #081a15; --d-surface: #122b24; --d-text: #dff7ec; --d-muted: #9cc4b4; --d-border: #23493d; --d-outline: #86e5c2; --d-accent: #5fd3a8; --d-on-accent: #04281b; --d-link: #86e5c2; --d-track: #1c3d33; }
+[data-dark="squid-ink"] { --d-bg: #07181e; --d-surface: #10292f; --d-text: #dcf4f9; --d-muted: #98bfc9; --d-border: #214650; --d-outline: #7fdcee; --d-accent: #4fc4dc; --d-on-accent: #03262e; --d-link: #7fdcee; --d-track: #1a3b44; }
+[data-dark="midnight-snack"] { --d-bg: #0c1324; --d-surface: #18223b; --d-text: #e3eaff; --d-muted: #a3b0d3; --d-border: #2f3d62; --d-outline: #a5bdff; --d-accent: #7ea2ff; --d-on-accent: #0a1738; --d-link: #a5bdff; --d-track: #263253; }
+[data-dark="blackberry"] { --d-bg: #160c21; --d-surface: #271837; --d-text: #f2e6fd; --d-muted: #bda4d2; --d-border: #452d5e; --d-outline: #dab4fb; --d-accent: #c58cf5; --d-on-accent: #2a0d42; --d-link: #dab4fb; --d-track: #38254d; }
+[data-dark="cast-iron"] { --d-bg: #1d2228; --d-surface: #2a3139; --d-text: #eceff2; --d-muted: #adb6c0; --d-border: #434c57; --d-outline: #ffb99f; --d-accent: #ff9d7a; --d-on-accent: #3d1505; --d-link: #ffb99f; --d-track: #39424c; }
+[data-dark="liquorice"] { --d-bg: #0b0b0d; --d-surface: #18181b; --d-text: #f3f1f3; --d-muted: #aeaab1; --d-border: #343439; --d-outline: #fdac9e; --d-accent: #fc7e74; --d-on-accent: #3d0f11; --d-link: #fdac9e; --d-track: #2a2a2f; }
+
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fdebd0, #1f0b0d);
-  --surface: light-dark(#fff8ec, #311416);
-  --text: light-dark(#451214, #fdebd0);
-  --muted: light-dark(#7b4a45, #d3a99c);
-  --border: light-dark(#ecd2ae, #55282a);
-  --outline: light-dark(#501618, #fdac9e);
-  --accent: #fc7e74;
-  --on-accent: #3d0f11;
-  --link: light-dark(#a82f38, #fdac9e);
+  --bg: light-dark(var(--l-bg), var(--d-bg));
+  --surface: light-dark(var(--l-surface), var(--d-surface));
+  --text: light-dark(var(--l-text), var(--d-text));
+  --muted: light-dark(var(--l-muted), var(--d-muted));
+  --border: light-dark(var(--l-border), var(--d-border));
+  --outline: light-dark(var(--l-outline), var(--d-outline));
+  --accent: light-dark(var(--l-accent), var(--d-accent));
+  --on-accent: light-dark(var(--l-on-accent), var(--d-on-accent));
+  --link: light-dark(var(--l-link), var(--d-link));
+  --track: light-dark(var(--l-track), var(--d-track));
+  /* the same in every theme: green is good, red is over */
   --over: light-dark(#a3222c, #ff9c94);
   --under: light-dark(#2c6a37, #97d69d);
   --good: light-dark(#4f9a5c, #6fb97a);
-  --track: light-dark(#f6dcc0, #4a2022);
+  /* ticks are a deeper coral in the default themes */
+  --check: light-dark(var(--l-accent), var(--d-accent));
   --radius: 18px;
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+:root:not([data-light]) { --check: light-dark(#e4565a, var(--d-accent)); }
+:root:not([data-dark]) { --check: light-dark(var(--l-accent), #e4565a); }
+:root:not([data-light], [data-dark]) { --check: #e4565a; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -82,7 +113,7 @@ button, .button {
   display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 600; min-height: 44px; padding: 8px 18px;
   border-radius: 999px; border: 2.5px solid var(--outline); background: var(--accent); color: var(--on-accent); cursor: pointer; text-decoration: none;
 }
-button:hover, .button:hover { background: #fd968c; }
+button:hover, .button:hover { background: color-mix(in srgb, var(--accent), white 18%); }
 button:disabled { opacity: 0.6; cursor: default; }
 button.secondary, .button.secondary { background: transparent; color: var(--text); }
 button.secondary:hover, .button.secondary:hover { background: var(--track); }
@@ -92,7 +123,7 @@ button.link.quiet { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
 
 input, select { font: inherit; min-height: 44px; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--muted); background: var(--bg); color: var(--text); }
 input::placeholder { color: var(--muted); opacity: 0.8; }
-input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: #e4565a; }
+input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--check); }
 .row > input { flex: 1 1 140px; }
 .row > input.short { flex: 0 1 100px; }
 label.grow { flex: 1 1 180px; }
@@ -189,7 +220,7 @@ dialog.lookup[open] { display: flex; flex-direction: column; gap: 14px; }
 .choice.wide { grid-column: 1 / -1; }
 .choice:has(input:checked) { border-color: var(--outline); background: var(--track); }
 .choice small { display: block; font-weight: 400; line-height: 1.35; }
-input[type="radio"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: #e4565a; }
+input[type="radio"] { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--check); }
 summary { font-family: "Fredoka Variable", system-ui, sans-serif; font-weight: 600; font-size: 1.15rem; cursor: pointer; }
 details > p { margin: 12px 0; }
 
@@ -240,6 +271,22 @@ button.account-trigger:hover .avatar, button.account-trigger[aria-expanded="true
 .account-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 4px 0; }
 .account-foot span { display: flex; flex-direction: column; min-width: 0; font-size: 0.88rem; font-weight: 550; }
 .account-foot small { overflow-wrap: anywhere; }
+
+/* Choosing a colour theme (ThemePicker.tsx). Each swatch has its theme's data-light or data-dark, so its --l- or --d- colours are its own. */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 8px; }
+button.theme { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; padding: 6px 6px 8px; border: 2.5px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--text); font-size: 0.88rem; line-height: 1.25; }
+button.theme:hover { background: var(--track); }
+button.theme[aria-pressed="true"] { border-color: var(--outline); background: var(--track); }
+button.theme[aria-pressed="true"] .theme-name::before { content: "✓ "; }
+.swatch { display: flex; align-items: flex-end; gap: 6px; height: 52px; padding: 8px; border-radius: 9px; border: 1px solid; }
+.swatch i { flex: 1; height: 24px; border-radius: 6px; border: 1px solid; }
+.swatch b { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid; }
+.swatch[data-light] { background: var(--l-bg); border-color: var(--l-border); }
+.swatch[data-light] i { background: var(--l-surface); border-color: var(--l-border); }
+.swatch[data-light] b { background: var(--l-accent); border-color: var(--l-outline); }
+.swatch[data-dark] { background: var(--d-bg); border-color: var(--d-border); }
+.swatch[data-dark] i { background: var(--d-surface); border-color: var(--d-border); }
+.swatch[data-dark] b { background: var(--d-accent); border-color: var(--d-outline); }
 /* phones: keep the initials on the brand's row, so the panel opens on screen */
 @media (max-width: 720px) {
   .topbar { column-gap: 12px; }

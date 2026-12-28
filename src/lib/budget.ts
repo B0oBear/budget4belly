@@ -4,7 +4,8 @@ import { monthOf, weekDays, weekMonths, weeksIn } from "./plan";
 export type FoodPeriod = "week" | "month";
 export type Range = { min: number; max: number };
 export type WeekBudgets = Record<string, Range>;
-/** What each week's food costs in one month: the groceries logged once it's been shopped for, the planned meals until then. */
+/** What each week's food costs in one month: the groceries logged once it's been shopped for, the planned meals until then.
+ * Only counts the week's days in that month. */
 export type MonthFood = Record<string, { planned: number; shopped: boolean; cost: number }>;
 
 /** The food budget for one week: its own if one was set, else the usual one. `min` is 0 for a single amount, `max` is 0 when
@@ -50,8 +51,13 @@ function dayShare({ settings: s, budgets }: FoodBudget, month: string): Range {
 /** The part of a week's budget that comes out of one month. */
 export function budgetInMonth(d: FoodBudget, week: string, month: string): Range {
   const days = weekMonths(week).find((m) => m.month === month)?.days.length ?? 0;
-  return whole([d.budgets[week] ? times(d.budgets[week], days / 7) : times(dayShare(d, month), days)]);
+  const { settings: s } = d;
+  const own = d.budgets[week] ?? (s.foodPeriod === "week" ? { min: s.weeklyFoodMin, max: s.weeklyFood } : null);
+  return whole([own ? times(own, days / 7) : times(dayShare(d, month), days)]);
 }
+/** The part of a week's shop that feeds the days in one month, for weekly budgets. */
+export const shopInMonth = (amount: number, week: string, month: string) =>
+  Math.round((amount * (weekMonths(week).find((m) => m.month === month)?.days.length ?? 0)) / 7);
 /** The two kinds of usual budget, as the settings form shows them: the saved one, or a rough match for the other kind. */
 export function usualBudget(s: FoodBudget["settings"], period: FoodPeriod): Range {
   const week = { min: s.weeklyFoodMin, max: s.weeklyFood };
@@ -67,11 +73,15 @@ export const goalLabel = (s: { goalName: string }) => s.goalName || "Savings";
 
 type Row = { category: string; amount: number };
 
-/** The month's plan: income (the amount in settings and any regular income), less regular costs, food and saving, leaves "everything else". Groceries only count against food. */
+/**
+ * The month's plan. Income (the amount in settings and any regular income), less regular costs, food and saving, leaves `other`, and `otherLeft` is
+ * the "Left to spend" every page shows: `other` less what's been spent on it and any food over its budget. Food under budget stays set aside for food.
+ */
 export function monthPlan(d: {
-  settings: { monthlyIncome: number; monthlySaving: number; weeklyFood: number; foodPeriod: FoodPeriod; monthlyFood: number };
+  settings: FoodBudget["settings"] & { monthlyIncome: number; monthlySaving: number };
   month: string;
   budgets: WeekBudgets;
+  food: MonthFood;
   bills: Bill[];
   incomes: Bill[];
   expenses: Row[];
@@ -79,11 +89,11 @@ export function monthPlan(d: {
   const add = (rows: { amount: number }[]) => rows.reduce((n, x) => n + x.amount, 0);
   const income = d.settings.monthlyIncome + totalOf(allPayments(d.incomes, d.month));
   const bills = totalOf(allPayments(d.bills, d.month));
-  // the most each week may cost; weeks with their own budget move the month up or down
-  const changed = Object.entries(d.budgets).filter(([week]) => week.startsWith(d.month)).reduce((n, [, b]) => n + b.max - d.settings.weeklyFood, 0);
-  const food = d.settings.foodPeriod === "month" ? d.settings.monthlyFood : Math.max(0, Math.round((d.settings.weeklyFood * 52) / 12) + changed);
+  // a weekly budget counts for the days in this month, as the costs do, so keeping to it every week is never over
+  const food = d.settings.foodPeriod === "month" ? d.settings.monthlyFood : weeksIn(d.month, d.settings.weekStart).reduce((n, w) => n + budgetInMonth(d, w, d.month).max, 0);
+  const foodCost = Object.values(d.food).reduce((n, w) => n + w.cost, 0);
+  const foodOver = Math.max(0, foodCost - food);
   const other = income - bills - food - d.settings.monthlySaving;
-  const foodSpent = add(d.expenses.filter((e) => e.category === "Groceries"));
-  const otherSpent = add(d.expenses) - foodSpent;
-  return { income, bills, food, other, foodSpent, otherSpent, otherLeft: other - otherSpent };
+  const otherSpent = add(d.expenses.filter((e) => e.category !== "Groceries"));
+  return { income, bills, food, foodCost, foodOver, other, otherSpent, otherLeft: other - otherSpent - foodOver };
 }

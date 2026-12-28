@@ -62,10 +62,13 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   carried into next week. Built-in lunches and dinners that reheat well go in `REHEATS`. The `stock` table is what a week has left from the one before.
 - `src/lib/budget.ts` — food budgets are weekly or monthly (`settings.foodPeriod`). Always get a week's from `budgetFor`: a monthly one is shared out by day, so
   a week in two months takes some from each. `shopByMonth` (`lib/advice.ts`) splits a week's shop the same way, and `logShop` logs it as one expense per month.
-  `getMonthFood` gives the actual food cost the Budget page compares with the budget: groceries logged in a week, or its planned meals until there are some.
+  `getMonthFood` gives the actual food cost: groceries logged in a week, or its planned meals until there are some. Weeks in two months count by day.
+  "Left to spend" is `monthPlan(d).otherLeft` on every page (load the page with `loadBudget`): food over its budget comes off it, food under doesn't add to it.
+- `src/routes/_authed/budget.tsx` — three tabs in the URL (`?tab=regular`, `?tab=savings`). Its rows are a `Ledger` (`components/Ledger.tsx`): the open one's details show underneath
+  on phones and beside the list on wider screens, so they're rendered twice and CSS shows one. Keep dialogs' state in the page, not in a row's details, unless they can stand alone.
 - `src/lib/bills.ts` — regular costs and regular income (`bills` table, told apart by `kind`; `getPlanner` returns them as `bills` and `incomes`): when each is due, start/end dates, price changes and single changed or skipped payments (`bill_changes`).
   Costs don't fall evenly, so always get a month's total from `allPayments`, never by adding up `bills.amount`. Bills from before due dates have `due` null.
-  A month's income is `monthPlan(d).income` (`lib/budget.ts`): `settings.monthlyIncome` plus the regular income. Both cards are `components/RegularPayments.tsx`.
+  A month's income is `monthPlan(d).income` (`lib/budget.ts`): `settings.monthlyIncome` plus the regular income. The Regular tab is `components/RegularPayments.tsx`.
 - `src/lib/basePrice.ts` — how to say where a price comes from. Show `PriceCredit` where costs are shown.
 - `src/lib/recipes.ts` — people's own recipes: checks, units, and matching typed ingredients to ours by exact name. Anything
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it

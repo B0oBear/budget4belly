@@ -244,7 +244,8 @@ button.account-trigger:hover .avatar, button.account-trigger[aria-expanded="true
 @media (max-width: 720px) {
   .topbar { column-gap: 12px; }
   .topbar-end { margin-left: auto; gap: 4px; }
-  .brand img { width: 36px; height: 36px; }
+  .brand { gap: 4px; }
+  .brand img { width: 42px; height: 42px; }
 }
 
 /* The Budget page: a lot of figures, so tighter than the others. */

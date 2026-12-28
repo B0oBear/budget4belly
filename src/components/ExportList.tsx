@@ -58,7 +58,7 @@ export function ExportList({ list, week }: { list: TakeAway; week: string }) {
           <ErrorLine error={error} />
         </div>
       )}
-      <p role="status">{done}</p>
+      <p role="status" className="says">{done}</p>
     </details>
   );
 }

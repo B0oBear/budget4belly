@@ -1,20 +1,20 @@
 // The Meals page's suggestions: cheaper swaps, cupboard checks, leftovers, daily food and cooking double. All sums, no server imports.
-import { type Items, type Menu, type Pricing, type Recipe, type ShopItem, type Slot, INGREDIENTS, isCustom, ingredient, noNutrition, nutrition, packPrice, planPool, PLANNED_SLOTS, shoppingList, shopTotal, unpriced } from "./food";
+import { type Items, type Menu, type Pricing, type Recipe, type ShopItem, type Slot, INGREDIENTS, isCustom, ingredient, noNutrition, nutrition, packPrice, planPool, MAIN_SLOTS, shoppingList, shopTotal, unpriced } from "./food";
 import { addDays, type Meal, monthOf, weekDays, weekMonths } from "./plan";
 
-/** One planned week, with everything the sums need. `stock` is what's left from the week before. */
+/** One planned week, with everything the sums need. `stock` is what's left from the week before. `size` and `kcal` are the average person's (lib/eaters.ts). */
 export type PlannedWeek = {
-  week: string; today: string; meals: Meal[]; menu: Menu; people: number; pricing: Pricing; stock: Record<string, number>; have: Set<string>;
+  week: string; today: string; meals: Meal[]; menu: Menu; people: number; size: number; kcal: number; pricing: Pricing; stock: Record<string, number>; have: Set<string>;
 };
-const listFor = (w: PlannedWeek, meals = w.meals) => shoppingList(w.menu, meals.map((m) => m.recipeId), w.people, w.pricing, w.stock);
+const listFor = (w: PlannedWeek, meals = w.meals) => shoppingList(w.menu, meals.map((m) => m.recipeId), w.people * w.size, w.pricing, w.stock);
 const totalFor = (w: PlannedWeek, meals = w.meals) => shopTotal(listFor(w, meals), w.have);
 const eatenOn = (w: PlannedWeek, meals: Meal[], date: string) => meals.filter((m) => m.date === date).flatMap((m) => w.menu.get(m.recipeId) ?? []);
 const known = (x: Recipe | undefined, items: Items) => !!x && noNutrition(x, items).length === 0;
 
 /** What a change does to one day, or null when it would leave people noticeably less well fed. */
 function dayChange(w: PlannedWeek, before: Meal[], after: Meal[], date: string) {
-  const a = nutrition(eatenOn(w, before, date), w.pricing.items);
-  const b = nutrition(eatenOn(w, after, date), w.pricing.items);
+  const a = nutrition(eatenOn(w, before, date), w.pricing.items, w.size);
+  const b = nutrition(eatenOn(w, after, date), w.pricing.items, w.size);
   if (b.kcal < a.kcal - 50 || b.portions < Math.min(5, a.portions) || b.protein < Math.min(50, a.protein)) return null;
   return { kcal: b.kcal - a.kcal, protein: b.protein - a.protein, portions: b.portions - a.portions };
 }
@@ -50,6 +50,22 @@ export function cheaperSwaps(w: PlannedWeek, max: number): { swaps: Swap[]; save
     ({ total, meals } = best);
   }
   return { swaps, save: start - total };
+}
+
+/** Meals to suggest first for one slot: about as filling as what's there, not on this week's plan already, and adding least to the shop. `change` is what that does to the shop's total. */
+export function bestPicks(w: PlannedWeek, at: { date: string; slot: Slot }): { recipe: Recipe; change: number }[] {
+  const now = w.meals.find((m) => mealKey(m) === mealKey(at));
+  const from = now && w.menu.get(now.recipeId);
+  const rest = w.meals.filter((m) => m !== now);
+  const total = totalFor(w);
+  // a meal they like is worth paying a bit more for
+  const bonus = (x: Recipe) => (x.rating === "love" ? 100 : x.rating === "like" ? 50 : 0);
+  return planPool(at.slot, w.menu, w.pricing)
+    .filter((x) => known(x, w.pricing.items) && !w.meals.some((m) => m.recipeId === x.id))
+    .map((recipe) => ({ recipe, after: [...rest, { ...at, recipeId: recipe.id }] }))
+    .filter(({ after }) => !known(from, w.pricing.items) || dayChange(w, w.meals, after, at.date))
+    .map(({ recipe, after }) => ({ recipe, change: totalFor(w, after) - total }))
+    .sort((a, b) => a.change - bonus(a.recipe) - (b.change - bonus(b.recipe)) || a.recipe.name.localeCompare(b.recipe.name)).slice(0, 3);
 }
 
 /** Cupboard food the week uses less than half of what it buys: people often have some already. Dearest first. */
@@ -127,13 +143,14 @@ export function shopByMonth(w: PlannedWeek): Record<string, number> {
   if (!second) return { [first.month]: total };
   const need: Record<string, number> = {};
   for (const m of w.meals.filter((x) => monthOf(x.date) === first.month)) {
-    for (const [id, q] of Object.entries(w.menu.get(m.recipeId)?.uses ?? {})) need[id] = (need[id] ?? 0) + q * w.people;
+    for (const [id, q] of Object.entries(w.menu.get(m.recipeId)?.uses ?? {})) need[id] = (need[id] ?? 0) + q * w.people * w.size;
   }
   const part = Math.round(bought.reduce((sum, i) => sum + (i.cost * (need[i.ing.id] ?? 0)) / i.need, 0));
   return { [first.month]: part, [second.month]: total - part };
 }
 
-export const KCAL_GUIDE = 2000;
+/** How far a day can be from the calorie goal and still count as on target. */
+export const NEAR = 150;
 export type DayFood = {
   date: string; kcal: number; portions: number; protein: number; planned: number;
   /** Some of the day's food has no nutrition, so the figures are too low. */
@@ -148,18 +165,18 @@ export function dailyFood(w: PlannedWeek): DayFood[] {
   const bump = (id: string) => times.set(id, (times.get(id) ?? 0) + 1);
   w.meals.filter((m) => m.slot === "snack").forEach((m) => bump(m.recipeId));
   const pool = planPool("snack", w.menu, w.pricing).filter((x) => known(x, w.pricing.items)).map((recipe) => ({
-    recipe, n: nutrition([recipe], w.pricing.items),
+    recipe, n: nutrition([recipe], w.pricing.items, w.size),
     adds: Math.max(0, totalFor(w, [...w.meals, { date: w.week, slot: "snack", recipeId: recipe.id }]) - base),
   }));
   return weekDays(w.week).map((date) => {
     const eaten = eatenOn(w, w.meals, date);
-    const n = nutrition(eaten, w.pricing.items);
+    const n = nutrition(eaten, w.pricing.items, w.size);
     const planned = eaten.filter((x) => x.slot !== "snack").length;
     const partial = eaten.some((x) => !known(x, w.pricing.items));
     const day: DayFood = { date, ...n, planned, partial };
-    const short = n.kcal < KCAL_GUIDE - 150 || n.portions < 5;
-    if (!short || partial || planned < PLANNED_SLOTS.length || date < w.today || eaten.some((x) => x.slot === "snack")) return day;
-    const fits = pool.filter((s) => (times.get(s.recipe.id) ?? 0) < 3 && (n.kcal >= KCAL_GUIDE - 150 || s.n.kcal >= 120));
+    const short = n.kcal < w.kcal - NEAR || n.portions < 5;
+    if (!short || partial || planned < MAIN_SLOTS.length || date < w.today || eaten.some((x) => x.slot === "snack")) return day;
+    const fits = pool.filter((s) => (times.get(s.recipe.id) ?? 0) < 3 && (n.kcal >= w.kcal - NEAR || s.n.kcal >= 120));
     // fruit and veg first when the day is short of it, then what costs least to add, then what fills most
     fits.sort((a, b) => (n.portions < 5 ? Number(b.n.portions > 0) - Number(a.n.portions > 0) : 0) || a.adds - b.adds || b.n.kcal - a.n.kcal);
     if (fits[0]) {

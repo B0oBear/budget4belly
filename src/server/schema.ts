@@ -2,6 +2,7 @@
 // migration into drizzle/), commit drizzle/. Never edit or delete a migration that has been deployed.
 import type { BillCategory, BillChange, BillKind, Repeat } from "../lib/bills";
 import type { FoodPeriod } from "../lib/budget";
+import type { Eater } from "../lib/eaters";
 import type { ItemDiet, Level, Rating, Slot } from "../lib/food";
 import type { Line } from "../lib/recipes";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -12,6 +13,13 @@ export const users = sqliteTable("users", {
   email: text().notNull().unique(),
   name: text().notNull(),
   passwordHash: text("password_hash").notNull(),
+  /** SHA-256 of the code that resets a forgotten password. Null for accounts that haven't made one. */
+  recoveryHash: text("recovery_hash"),
+  /** SHA-256 of a one-time code the owner made for someone locked out, and when it stops working (ms). Works as well as their own code. */
+  helpHash: text("help_hash"),
+  helpUntil: integer("help_until"),
+  /** Sessions started before this don't count: it's set when the password changes. */
+  sessionsFrom: integer("sessions_from").notNull().default(0),
   createdAt: integer("created_at").notNull(),
 });
 
@@ -23,6 +31,8 @@ export const settings = sqliteTable("settings", {
   userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   currency: text().notNull(),
   people: integer().notNull(),
+  /** Who they're feeding, one for each of `people` (lib/eaters.ts). Null until they've said. */
+  eaters: text({ mode: "json" }).$type<Eater[]>(),
   /** The usual week's food budget: up to weeklyFood, and from weeklyFoodMin when it's a range (0 when it isn't).
    *  Money left blank on the form is 0, and a goal without a name is "". */
   weeklyFood: integer("weekly_food").notNull(),

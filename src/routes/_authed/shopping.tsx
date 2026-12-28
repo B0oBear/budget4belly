@@ -4,8 +4,10 @@ import { ExportList } from "../../components/ExportList";
 import { LabelNote } from "../../components/LabelNote";
 import { PriceCredit } from "../../components/PriceCredit";
 import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
+import { useUndo } from "../../components/Undo";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { priceNote } from "../../lib/basePrice";
+import { householdOf } from "../../lib/eaters";
 import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
 import { budgetFor, goalLabel, showRange } from "../../lib/budget";
 import { takeAway } from "../../lib/exportList";
@@ -27,10 +29,12 @@ function Shopping() {
   const d = Route.useLoaderData();
   const { settings: s, week } = d;
   const { run, busy, error } = useRun();
-  const [editing, setEditing] = useState<string | null>(null);
+  const offerUndo = useUndo();
+  const [open, setOpen] = useState<string | null>(null);
+  const { people, size } = householdOf(s);
   const fmt = (n: number) => money(n, s.currency);
   const pricing = { currency: s.currency, prices: d.prices, base: d.base, items: d.items };
-  const items = shoppingList(menuFor(d.needs, d.own, d.items), d.meals.map((m) => m.recipeId), s.people, pricing, d.stock);
+  const items = shoppingList(menuFor(d.needs, d.own, d.items), d.meals.map((m) => m.recipeId), people * size, pricing, d.stock);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const total = shopTotal(items, have);
   const toBuy = items.filter((i) => !have.has(i.ing.id) && i.packs > 0);
@@ -68,29 +72,38 @@ function Shopping() {
     // abroad, a UK price is only a starting point
     const note = d.prices[id] !== undefined ? "your price" : priceNote(s.currency === "GBP" ? d.base[id] : undefined);
     const per = custom ? (unit ? `${pack}${unit}` : "one") : "one pack";
+    const unknown = noPrice.includes(id);
+    const shown = open === id;
     return (
       <li key={id} className={d.marks[id] === "bought" ? "done" : ""}>
         <label>
           <input type="checkbox" checked={d.marks[id] === "bought"} onChange={(e) => mark(id, e.target.checked ? "bought" : null)} />
-          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}, uses ${amount(i.need, unit)}${i.stock ? `, with ${amount(i.stock, unit)} left from last week` : ""}. Price: ${note}`}</small></span>
+          <span>{name}<small>{custom ? amount(i.need, unit) : `${i.packs} × ${amount(pack, unit)}`}</small></span>
         </label>
-        {editing === id ? (
-          <form
-            className="row price"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const v = String(new FormData(e.currentTarget).get("price") ?? "").trim();
-              if (await run(() => setPrice({ data: { item: id, price: v ? toMinor(v) : null } }))) setEditing(null);
-            }}
-          >
-            <input name="price" inputMode="decimal" autoFocus defaultValue={noPrice.includes(id) ? "" : fromMinor(i.each)} aria-label={`Price of ${per} of ${name}. Leave empty to ${custom ? "clear it" : "go back to ours"}.`} />
-            {custom && <small>{unit ? `per ${per}` : "each"}</small>}
-            <button className="small" disabled={busy}>Save</button>
-          </form>
-        ) : (
-          <button className="link" onClick={() => setEditing(id)} aria-label={noPrice.includes(id) ? `Add a price for ${name}` : `${name} ${fmt(i.cost)}. Change the price`}>{noPrice.includes(id) ? "Add price" : fmt(i.cost)}</button>
+        <strong className="cost">{unknown ? <small>No price</small> : fmt(i.cost)}</strong>
+        <button className="more" aria-expanded={shown} aria-label={`More about ${name}`} onClick={() => setOpen(shown ? null : id)}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+        </button>
+        {shown && (
+          <div className="item-more note">
+            {!custom && <p>Your meals use {amount(i.need, unit)}{i.stock ? `, and you have ${amount(i.stock, unit)} left from last week` : ""}. {fmt(i.each)} a pack: {note}.</p>}
+            <form
+              className="row price"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const v = String(new FormData(e.currentTarget).get("price") ?? "").trim();
+                if (await run(() => setPrice({ data: { item: id, price: v ? toMinor(v) : null } }))) setOpen(null);
+              }}
+            >
+              <label>Your shop's price {custom ? (unit ? `per ${per}` : "each") : "for one pack"}
+                <input name="price" inputMode="decimal" defaultValue={unknown ? "" : fromMinor(i.each)} />
+              </label>
+              <button className="small" disabled={busy}>Save price</button>
+            </form>
+            <small>Leave the price empty to {custom ? "clear it" : "go back to ours"}.</small>
+            <button className="secondary small" disabled={busy} onClick={() => { setOpen(null); void mark(id, "have"); }}>I already have this</button>
+          </div>
         )}
-        <button className="link quiet" onClick={() => mark(id, "have")} aria-label={`I already have ${name}`}>Have it</button>
       </li>
     );
   };
@@ -110,22 +123,39 @@ function Shopping() {
       ) : (
         <>
           <section className="card">
-            <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget</p>
+            <div className="split">
+              <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget</p>
+              {budget.max > 0 && <strong className={total > budget.max ? "is-over" : "is-under"}>{total > budget.max ? `${fmt(total - budget.max)} over` : `${fmt(budget.max - total)} left`}</strong>}
+            </div>
             <Meter value={total} max={budget.max} from={budget.min} label="Shopping list against food budget" />
-            <p className="muted">{bought.length} of {toBuy.length} in the trolley. Tap a price to change it to what your shop charges.</p>
             {noPrice.length > 0 && <p>The total doesn't count {noPrice.length} {noPrice.length === 1 ? "item" : "items"} with no price yet.</p>}
           </section>
           <ExportList key={week} list={toExport} week={week} />
           <LabelNote needs={d.needs} />
+          {toBuy.length > 0 && (
+            <div className="trolley">
+              <div className="split">
+                <strong>{bought.length} of {toBuy.length} in the trolley</strong>
+                <span><strong>{fmt(shopTotal(bought, have))}</strong> <small>of {fmt(total)}</small></span>
+              </div>
+              <Meter value={bought.length} max={toBuy.length} label="Items in the trolley" />
+            </div>
+          )}
           {AISLES.map((aisle) => {
-            const here = toBuy.filter((i) => i.ing.aisle === aisle);
+            const here = toBuy.filter((i) => i.ing.aisle === aisle && d.marks[i.ing.id] !== "bought");
             return here.length > 0 && (
               <section key={aisle}>
-                <h2>{aisle}</h2>
-                <ul className="lines">{here.map(line)}</ul>
+                <h2>{aisle} <small>{here.length} left</small></h2>
+                <ul className="lines shop">{here.map(line)}</ul>
               </section>
             );
           })}
+          {bought.length > 0 && (
+            <section>
+              <h2>In the trolley <small>{bought.length}</small></h2>
+              <ul className="lines shop">{bought.map(line)}</ul>
+            </section>
+          )}
           {home.length > 0 && (
             <section>
               <h2>Already at home</h2>
@@ -151,7 +181,7 @@ function Shopping() {
                 <input type="checkbox" checked={t.done} onChange={() => run(() => toggleTodo({ data: { id: t.id } }))} />
                 <span>{t.title}</span>
               </label>
-              <button className="link quiet" onClick={() => run(() => deleteTodo({ data: { id: t.id } }))} aria-label={`Remove ${t.title}`}>Remove</button>
+              <button className="link quiet" onClick={() => run(async () => offerUndo(`${t.title} removed`, await deleteTodo({ data: { id: t.id } })))} aria-label={`Remove ${t.title}`}>Remove</button>
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
-import { cheaperSwaps, cookDouble, cupboardChecks, dailyFood, keepsDays, KCAL_GUIDE, leftovers, type DayChange, type PlannedWeek, whereItGoes } from "../lib/advice";
-import { amount, money, PLANNED_SLOTS } from "../lib/food";
+import { cheaperSwaps, cookDouble, cupboardChecks, dailyFood, keepsDays, leftovers, NEAR, type DayChange, type PlannedWeek, whereItGoes } from "../lib/advice";
+import { amount, MAIN_SLOTS, money } from "../lib/food";
 import { addDays, dayName } from "../lib/plan";
 import { markItem, planFromLeftovers, setDayGuide, setMeals } from "../server/planner";
 import { ErrorLine, list, useRun } from "./ui";
@@ -62,12 +62,10 @@ export function CupboardCard({ w }: Props) {
   const fmt = fmtFor(w);
   if (!items.length) return null;
   const off = items.reduce((sum, i) => sum + (w.have.has(i.ing.id) ? i.cost : 0), 0);
+  const upTo = items.reduce((sum, i) => sum + i.cost, 0);
   return (
-    <section className="card">
-      <div className="split">
-        <h2>Already in your cupboard?</h2>
-        {off > 0 && <strong>{fmt(off)} off this shop</strong>}
-      </div>
+    <details className="card">
+      <summary>Check your cupboard<small>{off > 0 ? `${fmt(off)} off this shop so far` : `${items.length} ${items.length === 1 ? "item" : "items"}, up to ${fmt(upTo)} off the shop`}</small></summary>
       <p className="muted">You only need a little of each of these this week. Tick what you've got enough of and it comes off the shop.</p>
       <div className="choices">
         {items.map((i) => (
@@ -81,7 +79,7 @@ export function CupboardCard({ w }: Props) {
         ))}
       </div>
       <ErrorLine error={error} />
-    </section>
+    </details>
   );
 }
 
@@ -97,14 +95,15 @@ export function DayGuideCard({ w, show }: Props & { show: boolean }) {
         <h2>Is each day enough?</h2>
         <button className="link" disabled={busy} onClick={() => toggle(false)}>Hide this guide</button>
       </div>
-      <p className="muted">A rough guide for one adult: 5 fruit and veg, and {KCAL_GUIDE.toLocaleString("en-GB")} kcal or more. Children usually need less, and everyone's different.</p>
+      <p className="muted">For {w.people > 1 ? "the average person you're feeding" : "you"}: at least 5 fruit and veg, and about {Math.round(w.kcal).toLocaleString("en-GB")} kcal. <Link to="/setup">Change who you're feeding</Link></p>
       <ul className="lines">
         {days.map((d) => {
-          const gap = KCAL_GUIDE - d.kcal;
+          const gap = Math.round((w.kcal - d.kcal) / 10) * 10;
+          const full = d.planned === MAIN_SLOTS.length && !d.partial;
           const note: ReactNode = d.planned === 0 ? "No meals planned"
-            : d.planned < PLANNED_SLOTS.length ? `${d.kcal} kcal from ${d.planned} of ${PLANNED_SLOTS.length} meals`
+            : d.planned < MAIN_SLOTS.length ? `${d.kcal} kcal from ${d.planned} of ${MAIN_SLOTS.length} meals`
             : d.partial ? `At least ${d.kcal} kcal. We can't count some of your own ingredients`
-            : gap > 0 ? `${d.kcal} kcal, about ${gap} to go` : `${d.kcal} kcal`;
+            : gap > NEAR ? `${d.kcal} kcal, about ${gap} short` : gap < -NEAR ? `${d.kcal} kcal, about ${-gap} over` : `${d.kcal} kcal, on target`;
           return (
             <li key={d.date} className="guide">
               <strong>{dayName(d.date)}</strong>
@@ -112,7 +111,7 @@ export function DayGuideCard({ w, show }: Props & { show: boolean }) {
                 {[0, 1, 2, 3, 4].map((k) => <i key={k} className={k < d.portions ? "on" : ""} />)}
               </span>
               <div>
-                <div className="meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (d.kcal / KCAL_GUIDE) * 100)}%` }} /></div>
+                <div className="meter" aria-hidden="true"><span className={full && Math.abs(gap) > NEAR ? "over" : ""} style={{ width: `${Math.min(100, (d.kcal / w.kcal) * 100)}%` }} /></div>
                 <small>{note}</small>
               </div>
               {d.snack && (
@@ -144,7 +143,7 @@ export function CookDoubleCard({ w }: Props) {
             <span>
               <strong>{d.recipe.name}</strong>
               <small>
-                Cook {w.people * 2} portions for {dayName(d.cook)} {d.slot} and eat the rest on {dayName(d.eat)}{d.instead && `, instead of ${d.instead.name}`}.
+                Make a double batch for {dayName(d.cook)} {d.slot} and eat the rest on {dayName(d.eat)}{d.instead && `, instead of ${d.instead.name}`}.
                 {keepsDays(d.recipe) === 1 && " It has rice in, so eat it by the next day."}
               </small>
               <small>{[d.mins > 0 && `About ${d.mins} minutes less cooking`, d.save > 0 && `${fmt(d.save)} off the shop`].filter(Boolean).join(", ")}</small>

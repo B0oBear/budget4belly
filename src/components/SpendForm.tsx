@@ -2,13 +2,16 @@ import type { FormEvent } from "react";
 import { addExpense, CATEGORIES } from "../server/planner";
 import { ErrorLine, toMinor, useRun } from "./ui";
 
-export function SpendForm({ today }: { today: string }) {
+export function SpendForm({ today, onAdded }: { today: string; onAdded?: () => void }) {
   const { run, busy, error } = useRun();
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const f = new FormData(form);
-    if (await run(() => addExpense({ data: { date: f.get("date"), category: f.get("category"), note: f.get("note"), amount: toMinor(f.get("amount")) } }))) form.reset();
+    if (await run(() => addExpense({ data: { date: f.get("date"), category: f.get("category"), note: f.get("note"), amount: toMinor(f.get("amount")) } }))) {
+      form.reset();
+      onAdded?.();
+    }
   }
   return (
     <form className="spend" onSubmit={onSubmit}>

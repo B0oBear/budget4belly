@@ -1,51 +1,80 @@
-import { costPerPerson, type Menu, money, type Pricing, type Rating, RATINGS, type Ratings, type Recipe, RECIPES, SLOTS, unpriced } from "../lib/food";
+import { useState } from "react";
+import type { Household } from "../lib/eaters";
+import { costPerPerson, type Menu, money, type Pricing, type Rating, RATINGS, type Ratings, type Recipe, RECIPES, unpriced } from "../lib/food";
+import type { FoodNeeds } from "../lib/needs";
+import { Dialog } from "./Dialog";
+import { MealSearch } from "./MealSearch";
 import { RATING_LABELS, RatingButtons, RatingIcon } from "./Rating";
-
-const HEADINGS = { breakfast: "Breakfasts", lunch: "Lunches", dinner: "Dinners", snack: "Snacks" };
+import { RecipeDetails } from "./RecipeDetails";
+import { Fold } from "./ui";
 
 const EFFECTS: Record<Rating, string> = {
   love: "Planned most often", like: "Planned more often", ok: "Can be planned, but marked in case you want to swap it", no: "Never picked for a new plan",
 };
 
-/** Every meal, ours and the user's own, to rate. */
-export function MealsList({ own, menu, ratings, pricing }: { own: Recipe[]; menu: Menu; ratings: Ratings; pricing: Pricing }) {
-  const all = [...RECIPES, ...own].sort((a, b) => a.name.localeCompare(b.name, "en"));
+/** Every meal, ours and the user's own, to find, open and rate. */
+export function MealsList({ own, menu, ratings, pricing, needs, household }: {
+  own: Recipe[]; menu: Menu; ratings: Ratings; pricing: Pricing; needs: FoodNeeds; household: Household;
+}) {
+  const [open, setOpen] = useState<Recipe | null>(null);
+  const [rating, setRating] = useState<string | null>(null);
+  const rows = [...RECIPES, ...own].sort((a, b) => a.name.localeCompare(b.name, "en")).map((x) => {
+    // the menu's version has the swaps for their food needs, so it costs what the Meals page says
+    const fitted = menu.get(x.id);
+    return { x, rating: ratings[x.id], cost: fitted && !unpriced(Object.keys(fitted.uses), pricing).length ? costPerPerson(fitted, pricing, household.size) : null };
+  });
   return (
     <section className="card" id="meals-list">
-      <h2>Meals list</h2>
-      <p className="muted">Our meals and yours. Rate them to shape your plans, and change your mind whenever you like. Pick the same rating again to clear it.</p>
-      <ul className="rating-key">
-        {RATINGS.map((r) => (
-          <li key={r}>
-            <RatingIcon rating={r} />
-            <span>{RATING_LABELS[r]}<small>{EFFECTS[r]}</small></span>
-          </li>
-        ))}
-      </ul>
-      {SLOTS.map((slot) => {
-        const meals = all.filter((x) => x.slot === slot);
-        return (
-          <div key={slot}>
-            <h3>{HEADINGS[slot]}</h3>
-            <ul className="lines">
-              {meals.map((x) => {
-                // the menu's version has the swaps for their food needs, so it costs what the Meals page says
-                const fitted = menu.get(x.id);
-                const cost = fitted && !unpriced(Object.keys(fitted.uses), pricing).length && `about ${money(costPerPerson(fitted, pricing), pricing.currency)} each`;
-                return (
-                  <li key={x.id} className="rate">
-                    <span>
-                      {x.name}
-                      <small>{[x.own && "Your recipe", x.mins && `${x.mins} min`, cost, !fitted && "doesn't fit your food needs"].filter(Boolean).join(", ")}</small>
-                    </span>
-                    <RatingButtons recipeId={x.id} name={x.name} rating={ratings[x.id]} />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
+      <MealSearch rows={rows} items={pricing.items} currency={pricing.currency} bySlot>
+        {(shown) => (
+          <ul className="lines">
+            {shown.map(({ x, cost, rating: rated }) => (
+              <li key={x.id} className="rate">
+                <button type="button" className="row-button" onClick={() => setOpen(x)}>
+                  {x.name}
+                  <small>{[x.own && "Your recipe", x.mins && `${x.mins} min`, cost !== null && `about ${money(cost, pricing.currency)} each`, !menu.has(x.id) && "doesn't fit your food needs"].filter(Boolean).join(", ")}</small>
+                </button>
+                <button
+                  type="button" className={rated ? "rate-button on" : "rate-button"} aria-expanded={rating === x.id}
+                  aria-label={`${rated ? `You rated ${x.name} "${RATING_LABELS[rated].toLowerCase()}". Change it` : `Rate ${x.name}`}`} onClick={() => setRating(rating === x.id ? null : x.id)}
+                >
+                  {rated ? <RatingIcon rating={rated} /> : "Rate"}
+                </button>
+                {rating === x.id && <RatingButtons recipeId={x.id} name={x.name} rating={rated} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </MealSearch>
+      <Fold title="What ratings do">
+        <p className="muted">Pick the same rating again to clear it.</p>
+        <ul className="rating-key">
+          {RATINGS.map((r) => (
+            <li key={r}>
+              <RatingIcon rating={r} />
+              <span>{RATING_LABELS[r]}<small>{EFFECTS[r]}</small></span>
+            </li>
+          ))}
+        </ul>
+      </Fold>
+      {open && (
+        <Dialog label={open.name} onClose={() => setOpen(null)}>
+          {(close) => (
+            <>
+              <div className="split dialog-top">
+                <p className="muted cap">{open.slot}</p>
+                <button className="link" onClick={close}>Close</button>
+              </div>
+              <h2>{open.name}</h2>
+              <RecipeDetails recipe={menu.get(open.id) ?? open} household={household} needs={needs} pricing={pricing}>
+                {!menu.has(open.id) && <p className="note"><strong>This doesn't fit your food needs</strong>, so it's never on your plans.</p>}
+              </RecipeDetails>
+              <h3>Your rating</h3>
+              <RatingButtons recipeId={open.id} name={open.name} rating={ratings[open.id]} />
+            </>
+          )}
+        </Dialog>
+      )}
     </section>
   );
 }

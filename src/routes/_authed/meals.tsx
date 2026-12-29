@@ -41,7 +41,7 @@ function Meals() {
   const offerUndo = useUndo();
   const [planning, setPlanning] = useState(false);
   const [budgeting, setBudgeting] = useState(false);
-  const menu = useMemo(() => menuFor(d.needs, d.own, d.items, d.ratings), [d.needs, d.own, d.items, d.ratings]);
+  const menu = useMemo(() => menuFor(d.needs, d.own, d.items, d.exchanges, d.ratings), [d.needs, d.own, d.items, d.exchanges, d.ratings]);
   const budget = budgetFor(d, week);
   const fmt = (n: number) => money(n, s.currency);
   const at = (date: string, slot: Slot) => d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;

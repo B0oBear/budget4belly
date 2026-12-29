@@ -3,23 +3,25 @@ import { categoryOf } from "../lib/categories";
 import type { Household } from "../lib/eaters";
 import { costPerPerson, type Menu, money, type Pricing, type Rating, RATINGS, type Ratings, type Recipe, RECIPES, unpriced } from "../lib/food";
 import type { Tags } from "../lib/tags";
-import type { FoodNeeds } from "../lib/needs";
+import type { Exchanges } from "../lib/exchanges";
+import { clashes, type FoodNeeds } from "../lib/needs";
 import { Dialog } from "./Dialog";
 import { MealSearch } from "./MealSearch";
 import { RATING_LABELS, RatingButtons, RatingIcon } from "./Rating";
 import { RecipeDetails } from "./RecipeDetails";
 import { TagEditor } from "./Tags";
-import { Fold } from "./ui";
+import { Fold, list } from "./ui";
 
 const EFFECTS: Record<Rating, string> = {
   love: "Planned most often", like: "Planned more often", ok: "Can be planned, but marked in case you want to swap it", no: "Never picked for a new plan",
 };
 
 /** Every meal, ours and the user's own, to find, open and rate. */
-export function MealsList({ own, menu, ratings, tags, pricing, needs, household }: {
-  own: Recipe[]; menu: Menu; ratings: Ratings; tags: Tags; pricing: Pricing; needs: FoodNeeds; household: Household;
+export function MealsList({ own, menu, ratings, tags, exchanges, pricing, needs, household }: {
+  own: Recipe[]; menu: Menu; ratings: Ratings; tags: Tags; exchanges: Exchanges; pricing: Pricing; needs: FoodNeeds; household: Household;
 }) {
   const [open, setOpen] = useState<Recipe | null>(null);
+  const misfit = open && !menu.has(open.id) ? clashes(needs, open, pricing.items, exchanges) : null;
   const [rating, setRating] = useState<string | null>(null);
   const rows = [...RECIPES, ...own].map((x) => {
     // the menu's version has the swaps for their food needs, so it costs what the Meals page says
@@ -70,8 +72,8 @@ export function MealsList({ own, menu, ratings, tags, pricing, needs, household 
                 <button className="link" onClick={close}>Close</button>
               </div>
               <h2>{open.name}</h2>
-              <RecipeDetails recipe={menu.get(open.id) ?? open} household={household} needs={needs} pricing={pricing}>
-                {!menu.has(open.id) && <p className="note"><strong>This doesn't fit your food needs</strong>, so it's never on your plans.</p>}
+              <RecipeDetails recipe={menu.get(open.id) ?? misfit?.recipe ?? open} household={household} needs={needs} pricing={pricing}>
+                {misfit && <p className="note"><strong>This doesn't fit your food needs</strong>, so it's never on your plans. Swap the {list(misfit.names).toLowerCase()} below to use it.</p>}
               </RecipeDetails>
               <h3>Your rating</h3>
               <RatingButtons recipeId={open.id} name={open.name} rating={ratings[open.id]} />

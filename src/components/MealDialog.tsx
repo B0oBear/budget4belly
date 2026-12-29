@@ -17,7 +17,7 @@ import { ErrorLine, list, useRun } from "./ui";
 export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planner; date: string; slot: Slot; swap?: boolean; onClose: () => void }) {
   const { run, busy, error } = useRun();
   const swaps = useRef<HTMLHeadingElement>(null);
-  const w = useMemo(() => plannedWeek(d, menuFor(d.needs, d.own, d.items, d.ratings)), [d]);
+  const w = useMemo(() => plannedWeek(d, menuFor(d.needs, d.own, d.items, d.exchanges, d.ratings)), [d]);
   const { menu, pricing, size } = w;
   const recipeId = d.meals.find((m) => m.date === date && m.slot === slot)?.recipeId;
   const recipe = recipeId ? menu.get(recipeId) : undefined;

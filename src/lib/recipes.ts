@@ -1,7 +1,7 @@
 // Recipes people add themselves: checking what they typed, and turning it into a Recipe the planner can use.
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
 // allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
-import { customId, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
+import { baseId, customId, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
 import { categoryName } from "./categories";
 import { titleCase } from "./titleCase";
 
@@ -166,6 +166,14 @@ const EACH: Record<string, number> = {
   bagelthins: 45, wheatbiscuits: 19, oatcakes: 10, ricecakes: 7.5, chickenbreast: 150, turkeysteak: 100, beefsteak: 150, salmon: 120, trout: 120, cod: 140,
   haddock: 140, prawns: 8, dates: 8, apricots: 8,
 };
+/** Grams in one of an ingredient's unit, counting 1ml as 1g. Null when we don't know. */
+export function gramsEach(id: string, items: Items): number | null {
+  const { unit } = ingredient(id, items);
+  const base = baseId(id, items);
+  return unit === "g" || unit === "ml" ? 1 : EACH[base] ?? items[base]?.each ?? null;
+}
+/** Everything one of our foods or an added item goes by. */
+export const foodNames = (id: string, items: Items) => [ingredient(id, items).name, ...(SYNONYMS[id]?.split(", ") ?? [])];
 /** Grams in one ml, for spoons and cups. Solids not listed are about 0.6. */
 const DENSITY: Record<string, number> = {
   oats: 0.4, gfoats: 0.4, rice: 0.8, lentils: 0.8, pb: 1.05, yogurt: 1, lfyogurt: 1, soyayogurt: 1, coconutyogurt: 1, tomatoes: 1, beans: 1,
@@ -207,7 +215,7 @@ export function toRecipe(x: OwnRecipe, items: Items): Recipe {
     const pick = picked(l, food, items);
     const id = pick?.id ?? food;
     uses[id] = (uses[id] ?? 0) + q / x.servings;
-    return { id, food, name: pick?.name ?? l.name, unit: l.unit, qty: l.qty / x.servings };
+    return { id, food, name: pick?.name ?? l.name, unit: l.unit, qty: l.qty / x.servings, q: q / x.servings };
   });
   return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: !x.shared, shared: x.shared, category: x.category ?? undefined, portion: x.portion ?? undefined, lines };
 }

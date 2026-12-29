@@ -53,6 +53,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   People can type a category of their own (`recipes.category`), and `categoryName` turns "soup" into Soups.
 - The owner's own recipes are everyone's: `readRecipes` (`planner.ts`) adds them to each person's as `shared`, and only `readOwn` is for changing. Anyone else's stay theirs.
   The owner can add any number. Everyone else can add `LIMITS.recipes` of their own, and neither built-in nor shared ones count towards it.
+- `src/lib/exchanges.ts` — ingredients people swap in a recipe because they want to (`recipe_exchanges`, `components/Ingredients.tsx`), or leave out. They count every time that person has the recipe.
+  Food needs still decide: `menuFor` ignores one that no longer suits, and one that suits can bring a recipe onto the menu. Always pass `menuFor` the `exchanges`, and read what a recipe uses from the
+  menu, never from `RECIPES`. New ingredients go in `ALIKE` to be suggested, and in `STRENGTH` if much less of them is needed. Retiring a recipe has to move these too.
 - `src/lib/tags.ts` — tags people give any meal (`recipe_tags`, `components/Tags.tsx`), private to them, to filter by on `/recipes` and when picking a planned meal.
 - `src/lib/eaters.ts` — who the food is for (`settings.eaters`; null means `people` adults on 2,000 kcal) and their daily calories: a guide by woman/man and lose/maintain/gain,
   or a goal they typed. Recipes are written for a 1,500 kcal plan, so amounts are scaled: always pass `householdOf(settings).size` to `costPerPerson` and `nutrition`,

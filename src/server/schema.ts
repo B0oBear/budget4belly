@@ -161,6 +161,13 @@ export const recipeTags = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.recipeId, t.tag] })],
 );
 
+/** Ingredients someone swapped in a recipe, for every time they have it (lib/exchanges.ts). `item` is the recipe's own, and `instead` is "" to leave it out. */
+export const recipeExchanges = sqliteTable(
+  "recipe_exchanges",
+  { userId: owner(), recipeId: text("recipe_id").notNull(), item: text().notNull(), instead: text().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.recipeId, t.item] })],
+);
+
 /** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */
 export const marks = sqliteTable(
   "marks",

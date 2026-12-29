@@ -25,6 +25,21 @@ export const authed = createMiddleware({ type: "function" }).server(async ({ nex
   return next({ context: { user } });
 });
 
+/**
+ * For changes a page can save up and send later (`lib/offlineStore.ts`): each says whose it is in `userId`, and is refused if someone else has signed in since.
+ * Pages from before they said it are refused too. Their changes stay on the device until the page is loaded again.
+ */
+export const authedAs = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context, data }) => {
+  const { userId } = record(data);
+  if (userId === undefined) {
+    // those pages try again as soon as they're refused
+    await new Promise((done) => setTimeout(done, 5000));
+    throw new UserError("This page is out of date. Reload it to save your changes.");
+  }
+  if (userId !== context.user.id) throw new UserError("Sign in first");
+  return next();
+});
+
 /** For server functions only the app's owner may use. */
 export const owner = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context }) => {
   if (!context.user.owner) throw new UserError("Only the app's owner can do this");

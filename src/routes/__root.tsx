@@ -91,7 +91,7 @@ function App() {
   const router = useRouter();
   useAppShell(!!user);
   useOwner(user?.id ?? null);
-  useSync(user ? () => router.invalidate() : undefined);
+  useSync(user?.id ?? null, () => router.invalidate());
   return (
     <UndoProvider>
       <header className={user ? "topbar has-tabs" : "topbar"}>

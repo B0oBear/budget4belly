@@ -11,17 +11,17 @@ const list = (x: Partial<SavedList> = {}): SavedList => ({
 });
 
 test("the last change to an item is the one that counts", () => {
-  let changes: Change[] = addChange([], { kind: "mark", week: "2026-12-28", item: "onion", state: "bought" }, "a");
-  changes = addChange(changes, { kind: "mark", week: "2026-12-28", item: "rice", state: null }, "b");
-  changes = addChange(changes, { kind: "mark", week: "2026-12-28", item: "onion", state: null }, "c");
+  let changes: Change[] = addChange([], 1, { kind: "mark", week: "2026-12-28", item: "onion", state: "bought" }, "a");
+  changes = addChange(changes, 1, { kind: "mark", week: "2026-12-28", item: "rice", state: null }, "b");
+  changes = addChange(changes, 1, { kind: "mark", week: "2026-12-28", item: "onion", state: null }, "c");
   assert.deepEqual(changes.map((c) => c.key), ["c", "b"]);
   assert.deepEqual(applyChanges(list(), changes).marks, {});
 });
 
 test("marks only change their own week, extras change on every list", () => {
   const changes: Change[] = [
-    { kind: "mark", week: "2027-01-04", item: "onion", state: "bought", key: "a" },
-    { kind: "done", id: 7, done: true, key: "b" },
+    { kind: "mark", week: "2027-01-04", item: "onion", state: "bought", userId: 1, key: "a" },
+    { kind: "done", id: 7, done: true, userId: 1, key: "b" },
   ];
   const after = applyChanges(list(), changes);
   assert.deepEqual(after.marks, { rice: "have" });
@@ -29,10 +29,10 @@ test("marks only change their own week, extras change on every list", () => {
 });
 
 test("an extra added offline can be ticked before it's sent, and shows once after", () => {
-  let changes = addChange([], { kind: "add", title: "Soap", done: false, at: 200 }, "a");
+  let changes = addChange([], 1, { kind: "add", title: "Soap", done: false, at: 200 }, "a");
   const soap = applyChanges(list(), changes).extras[1];
   assert.ok(soap.id < 0);
-  changes = addChange(changes, tickExtra(soap, true), "b");
+  changes = addChange(changes, 1, tickExtra(soap, true), "b");
   assert.equal(changes.length, 1);
   // the server has it now, but the change hasn't been dropped yet
   const sent = list({ extras: [{ id: 8, title: "Soap", done: false, at: 200 }] });
@@ -40,7 +40,7 @@ test("an extra added offline can be ticked before it's sent, and shows once afte
 });
 
 test("applying the same changes twice does nothing more", () => {
-  const changes: Change[] = [{ kind: "add", title: "Soap", done: true, at: 200, key: "a" }, { kind: "mark", week: "2026-12-28", item: "onion", state: "bought", key: "b" }];
+  const changes: Change[] = [{ kind: "add", title: "Soap", done: true, at: 200, userId: 1, key: "a" }, { kind: "mark", week: "2026-12-28", item: "onion", state: "bought", userId: 1, key: "b" }];
   const once = applyChanges(list(), changes);
   assert.deepEqual(applyChanges(once, changes), once);
 });

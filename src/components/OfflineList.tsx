@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AISLES, money } from "../lib/food";
-import { applyChanges, type SavedItem, tickExtra } from "../lib/offline";
+import { applyChanges, type Edit, type SavedItem, tickExtra } from "../lib/offline";
 import { change, forgetExtra, useSaved, useSync } from "../lib/offlineStore";
 import { addDays, shortDate } from "../lib/plan";
 import { useAppShell } from "./InstallApp";
@@ -39,18 +39,20 @@ function useOnline() {
 /** The shopping list with no internet, from the copy on this device. Links here are plain ones: they load the page afresh, which is how you get back online. */
 export function OfflineList() {
   useAppShell();
-  useSync();
   const online = useOnline();
-  const { lists, changes, problem } = useSaved();
+  const { userId, lists, changes, problem } = useSaved();
+  // it doesn't know who's signed in, so the server refuses these if it's someone else
+  useSync(userId);
   const [week, setWeek] = useState<string | null>(null);
   const saved = lists.find((l) => l.week === week) ?? lists[0];
   const list = saved && applyChanges(saved, changes);
+  const edit = (e: Edit) => { if (userId !== null) change(userId, e); };
 
   function onExtra(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const title = String(new FormData(e.currentTarget).get("title") ?? "").trim();
     if (!title) return;
-    change({ kind: "add", title, done: false, at: Date.now() });
+    edit({ kind: "add", title, done: false, at: Date.now() });
     e.currentTarget.reset();
   }
 
@@ -86,17 +88,17 @@ export function OfflineList() {
               Saved {new Date(list.savedAt).toLocaleString("en-GB", { weekday: "long", hour: "numeric", minute: "2-digit" })}. Changes made on another device since then won't show.
             </p>
             {list.checkLabels && <LabelWarning />}
-            <Items items={list.items} marks={list.marks} week={list.week} fmt={(n) => money(n, list.currency)} />
+            <Items items={list.items} marks={list.marks} week={list.week} edit={edit} fmt={(n) => money(n, list.currency)} />
             <section>
               <h2>Anything else</h2>
               <ul className="lines">
                 {list.extras.map((t) => (
                   <li key={t.at} className={t.done ? "done" : ""}>
                     <label>
-                      <input type="checkbox" checked={t.done} onChange={(e) => change(tickExtra(t, e.target.checked))} />
+                      <input type="checkbox" checked={t.done} onChange={(e) => edit(tickExtra(t, e.target.checked))} />
                       <span>{t.title}</span>
                     </label>
-                    {t.id < 0 && <button type="button" className="link quiet" aria-label={`Remove ${t.title}`} onClick={() => forgetExtra(t.at)}>Remove</button>}
+                    {t.id < 0 && <button type="button" className="link quiet" aria-label={`Remove ${t.title}`} onClick={() => userId !== null && forgetExtra(userId, t.at)}>Remove</button>}
                   </li>
                 ))}
               </ul>
@@ -112,8 +114,8 @@ export function OfflineList() {
   );
 }
 
-function Items({ items, marks, week, fmt }: { items: SavedItem[]; marks: Record<string, string>; week: string; fmt: (minor: number) => string }) {
-  const mark = (item: string, state: "bought" | "have" | null) => change({ kind: "mark", week, item, state });
+function Items({ items, marks, week, edit, fmt }: { items: SavedItem[]; marks: Record<string, string>; week: string; edit: (e: Edit) => void; fmt: (minor: number) => string }) {
+  const mark = (item: string, state: "bought" | "have" | null) => edit({ kind: "mark", week, item, state });
   const atHome = (i: SavedItem) => i.stocked || marks[i.id] === "have";
   const toBuy = items.filter((i) => !atHome(i));
   const home = items.filter(atHome);

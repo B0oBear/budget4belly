@@ -1,7 +1,7 @@
 // Todo server functions: every one runs as the signed-in user (`authed` middleware) and only touches their rows.
 import { createServerFn } from "@tanstack/react-start";
 import { and, asc, desc, eq, not } from "drizzle-orm";
-import { authed } from "./auth";
+import { authed, authedAs } from "./auth";
 import { orm } from "./db.server";
 import { todos } from "./schema";
 import { keepForUndo } from "./undo.server";
@@ -23,7 +23,7 @@ export const listTodos = createServerFn({ method: "GET" })
   );
 
 export const addTodo = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([authedAs])
   .validator((d: unknown) => {
     const title = String((d as { title?: unknown })?.title ?? "").trim();
     if (!title || title.length > 500) throw new Error("title must be 1-500 characters");
@@ -40,7 +40,7 @@ export const addTodo = createServerFn({ method: "POST" })
 
 /** Sets `done`, or switches it for pages opened before they said which. */
 export const toggleTodo = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([authedAs])
   .validator((d: unknown) => {
     const { done } = (d ?? {}) as { done?: unknown };
     return { ...id(d), done: typeof done === "boolean" ? done : null };

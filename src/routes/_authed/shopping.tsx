@@ -31,7 +31,7 @@ function Shopping() {
   const loaded = Route.useLoaderData();
   const { user } = Route.useRouteContext();
   // ticks and extras show straight away, and are sent in the background, so they work with no signal
-  const { changes, problem } = useSaved();
+  const { changes, problem } = useSaved(user.id);
   const d = useMemo(() => applyChanges(loaded, changes), [loaded, changes]);
   const { settings: s, week } = d;
   const { run, busy, error } = useRun();
@@ -59,7 +59,7 @@ function Shopping() {
   const budget = budgetFor(d, week);
   const left = budget.max - d.weekGroceries;
   const months = weekMonths(week);
-  const mark = (item: string, state: Mark | null) => change({ kind: "mark", week, item, state });
+  const mark = (item: string, state: Mark | null) => change(user.id, { kind: "mark", week, item, state });
 
   async function onLog(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -70,7 +70,7 @@ function Shopping() {
     e.preventDefault();
     const title = String(new FormData(e.currentTarget).get("title") ?? "").trim();
     if (!title) return;
-    change({ kind: "add", title, done: false, at: Date.now() });
+    change(user.id, { kind: "add", title, done: false, at: Date.now() });
     e.currentTarget.reset();
   }
 
@@ -190,10 +190,10 @@ function Shopping() {
           {d.extras.map((t) => (
             <li key={t.at} className={t.done ? "done" : ""}>
               <label>
-                <input type="checkbox" checked={t.done} onChange={(e) => change(tickExtra(t, e.target.checked))} />
+                <input type="checkbox" checked={t.done} onChange={(e) => change(user.id, tickExtra(t, e.target.checked))} />
                 <span>{t.title}</span>
               </label>
-              <button className="link quiet" onClick={() => (t.id < 0 ? forgetExtra(t.at) : run(async () => offerUndo(`${t.title} removed`, await deleteTodo({ data: { id: t.id } }))))} aria-label={`Remove ${t.title}`}>Remove</button>
+              <button className="link quiet" onClick={() => (t.id < 0 ? forgetExtra(user.id, t.at) : run(async () => offerUndo(`${t.title} removed`, await deleteTodo({ data: { id: t.id } }))))} aria-label={`Remove ${t.title}`}>Remove</button>
             </li>
           ))}
         </ul>

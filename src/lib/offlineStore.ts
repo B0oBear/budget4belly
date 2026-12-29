@@ -12,7 +12,9 @@ type Saved = { /** whose lists they are */ userId: number | null; lists: SavedLi
 export type Problem = { kind: "offline" | "signin" } | { kind: "error"; message: string } | null;
 type State = Saved & { problem: Problem };
 
-const KEY = "shopping-offline";
+const KEY = "shopping-offline-2";
+/** Pages from before each change said whose it was still use this one, so never save who's signed in now to it. */
+const OLD_KEY = "shopping-offline";
 const EMPTY: State = { userId: null, lists: [], changes: [], problem: null };
 const SEND_MS = 15_000;
 const RETRY_MS = 20_000;
@@ -20,19 +22,32 @@ const RETRY_MS = 20_000;
 let state: State | null = null;
 const listeners = new Set<() => void>();
 
-function read(): Saved {
+function parse(key: string): { userId: number | null; lists: SavedList[]; changes: (Change | Omit<Change, "userId">)[] } | null {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Saved> | null;
-    if (s && Array.isArray(s.lists) && Array.isArray(s.changes)) {
-      const userId = s.userId ?? null;
-      // ones saved before each said whose it was belong to whoever the lists do
-      const changes = s.changes.map((c) => ({ ...c, userId: c.userId ?? userId })).filter((c) => c.userId !== null);
-      return { userId, lists: s.lists, changes };
-    }
+    const s = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<Saved> | null;
+    if (s && Array.isArray(s.lists) && Array.isArray(s.changes)) return { userId: s.userId ?? null, lists: s.lists, changes: s.changes };
   } catch {
     // blocked or damaged: start again
   }
-  return EMPTY;
+  return null;
+}
+function read(): Saved {
+  const saved = (parse(KEY) as Saved | null) ?? EMPTY;
+  const old = parse(OLD_KEY);
+  if (!old || (!old.lists.length && !old.changes.length)) return saved;
+  // theirs, by the old record's own `userId`: this one's may be someone who has signed in since. With nobody's, they can't be sent
+  const { userId } = old;
+  const had = new Set(saved.changes.map((c) => c.key));
+  const moved = userId === null ? [] : old.changes.filter((c) => !had.has(c.key)).map((c) => ({ ...c, userId }) as Change);
+  const next = { ...(saved.userId === null ? { userId, lists: old.lists } : { userId: saved.userId, lists: saved.lists }), changes: [...saved.changes, ...moved] };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+    // it stays theirs, for anything else that page saves
+    localStorage.setItem(OLD_KEY, JSON.stringify({ userId, lists: [], changes: [] }));
+  } catch {
+    // full: they're still in the old one
+  }
+  return next;
 }
 const get = () => (state ??= { ...read(), problem: null });
 function set(next: Partial<State>) {
@@ -47,7 +62,7 @@ function set(next: Partial<State>) {
 }
 /** Another tab changed it. */
 const onStorage = (e: StorageEvent) => {
-  if (e.key !== KEY && e.key !== null) return;
+  if (e.key !== KEY && e.key !== OLD_KEY && e.key !== null) return;
   state = { ...read(), problem: get().problem };
   for (const l of listeners) l();
 };

@@ -31,7 +31,11 @@ export const authed = createMiddleware({ type: "function" }).server(async ({ nex
  */
 export const authedAs = createMiddleware({ type: "function" }).middleware([authed]).server(async ({ next, context, data }) => {
   const { userId } = record(data);
-  if (userId === undefined) throw new UserError("This page is out of date. Reload it to save your changes.");
+  if (userId === undefined) {
+    // those pages try again as soon as they're refused
+    await new Promise((done) => setTimeout(done, 5000));
+    throw new UserError("This page is out of date. Reload it to save your changes.");
+  }
   if (userId !== context.user.id) throw new UserError("Sign in first");
   return next();
 });

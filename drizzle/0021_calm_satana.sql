@@ -1,0 +1,1 @@
+ALTER TABLE `savings` ADD `note` text DEFAULT '' NOT NULL;

@@ -72,6 +72,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   a week in two months takes some from each. `shopByMonth` (`lib/advice.ts`) splits a week's shop the same way, and `logShop` logs it as one expense per month.
   `getMonthFood` gives the actual food cost: groceries logged in a week, or its planned meals until there are some. Weeks in two months count by day.
   "Left to spend" is `monthPlan(d).otherLeft` on every page (load the page with `loadBudget`): food over its budget comes off it, food under doesn't add to it.
+  Savings come off by what was really added that month (`savings`, minus amounts are money taken out), never by `settings.monthlySaving`, which is only an aim.
+  Food leftovers moved to savings (`week` set) don't come off, because the food budget already did.
 - `src/routes/_authed/budget.tsx` — three tabs in the URL (`?tab=regular`, `?tab=savings`). Its rows are a `Ledger` (`components/Ledger.tsx`): the open one's details show underneath
   on phones and beside the list on wider screens, so they're rendered twice and CSS shows one. Keep dialogs' state in the page, not in a row's details, unless they can stand alone.
 - `src/lib/bills.ts` — regular costs and regular income (`bills` table, told apart by `kind`; `getPlanner` returns them as `bills` and `incomes`): when each is due, start/end dates, price changes and single changed or skipped payments (`bill_changes`).

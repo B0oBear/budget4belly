@@ -111,10 +111,10 @@ export const expenses = sqliteTable(
   (t) => [index("expenses_user").on(t.userId, t.date)],
 );
 
-/** Money moved to the savings pot. `week` is set when it's what was left of that week's food budget (once a week). */
+/** Money added to the savings pot, or taken out of it (a minus amount), and why if they said. `week` is set when it's what was left of that week's food budget (once a week). */
 export const savings = sqliteTable(
   "savings",
-  { id: integer().primaryKey(), userId: owner(), date: text().notNull(), amount: integer().notNull(), week: text() },
+  { id: integer().primaryKey(), userId: owner(), date: text().notNull(), amount: integer().notNull(), week: text(), note: text().notNull().default("") },
   (t) => [uniqueIndex("savings_user_week").on(t.userId, t.week)],
 );
 

@@ -15,7 +15,7 @@ import { AccountMenu } from "../components/AccountMenu";
 import { TAB_ICONS } from "../components/icons";
 import { installScript, useAppShell } from "../components/InstallApp";
 import { OfflineList } from "../components/OfflineList";
-import { hasUnsavedCode, UnsavedCode } from "../components/RecoveryCode";
+import { UnsavedCode } from "../components/RecoveryCode";
 import { ThemeToggle } from "../components/ui";
 import { onDeleted, openFresh, showing, switched } from "../lib/fresh";
 import { isOffline } from "../lib/offline";
@@ -29,8 +29,8 @@ export const Route = createRootRouteWithContext<{ user: User | null }>()({
   // runs on the server for the first page, then before each client navigation
   beforeLoad: async ({ location }) => {
     const user = await getUser();
-    // someone else's pages could still be in memory. A recovery code covers them until it's saved, even if they press Back, and then the next page does this
-    if (switched(user?.id ?? null) && !hasUnsavedCode()) throw redirect({ href: location.href, reloadDocument: true });
+    // someone else's pages could still be in memory.
+    if (switched(user?.id ?? null)) throw redirect({ href: location.href, reloadDocument: true });
     return { user };
   },
   head: () => ({

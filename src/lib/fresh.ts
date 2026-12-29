@@ -5,8 +5,11 @@
 let shown: number | null | undefined;
 /** Only from an effect: on the server this would be shared by everyone. */
 export const showing = (userId: number | null) => { if (shown === undefined) shown = userId; };
-/** Whether someone else, or nobody, is signed in now. */
-export const switched = (userId: number | null) => shown !== undefined && shown !== userId;
+let held = false;
+/** While a recovery code nobody has saved is up, over every page: loading the page afresh would lose it, so that waits. */
+export const hold = (on: boolean) => { held = on; };
+/** Whether someone else, or nobody, is signed in now, so the page has to be loaded afresh. */
+export const switched = (userId: number | null) => !held && shown !== undefined && shown !== userId;
 
 /** Loads a page of ours from the server. It never resolves, so nothing after it runs on the old page. */
 export function openFresh(path: string): Promise<never> {

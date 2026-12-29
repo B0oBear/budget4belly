@@ -50,7 +50,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     `src/start.ts` leaves it out of the CSRF check. The script only sends to https or localhost, and a load can be `MAX_LOAD` at most (`src/lib/priceLoad.ts`). "Get the latest prices" on `/prices` works where the API answers.
 - `src/routes/privacy.tsx` — tells people what's kept, why, how long and who can see it. Change it with anything that makes it untrue: something new stored, a different time limit, another service that gets data.
 - `src/lib/fresh.ts` — data the router has loaded outlives signing out, so `__root.tsx` loads the page afresh when who's signed in changes, in this tab or another. After signing in or out, go on
-  with `router.navigate` or `openFresh`, and never keep anything personal in a way that survives a page load, except in `lib/offlineStore.ts`.
+  with `router.navigate` or `openFresh`, load `getPlanner` through `lib/load.ts`, which checks the data is for the person the page is for,
+  and never keep anything personal in a way that survives a page load, except in `lib/offlineStore.ts`.
 - `src/lib/matching.ts` — which item a product counts as, from its name. Free-from versions and other forms (frozen, tinned) must stay apart from the ordinary item, because its
   allergens and nutrition are used for every product that counts as it. Add cases to `tests/matching.test.ts`. `src/lib/shops.ts` works out how much is in a product: new drained tins,
   and counted items also sold by weight, need `LABEL_GRAMS`. A new built-in item needs a rule in `RULES` to get a price; until it has one it uses the estimate in `ROWS`.

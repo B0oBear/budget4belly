@@ -5,7 +5,6 @@ import { addTodo, toggleTodo } from "../server/todos";
 import { type Planner, plannedWeek } from "./load";
 import { TOO_FAST } from "./limits";
 import { menuFor, mustCheckLabels } from "./needs";
-import { openFresh, switched } from "./fresh";
 import { addChange, applyChanges, type Change, dropOld, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
 import { shoppingList, unpriced } from "./food";
 
@@ -122,8 +121,6 @@ export const forgetExtra = (userId: number, at: number) => set({ changes: get().
 export function useSaveList(d: Planner) {
   const { userId } = d;
   useEffect(() => {
-    // someone else signed in between the page asking who it's for and getting this, so it says the wrong name
-    if (switched(userId)) void openFresh(location.pathname + location.search);
     own(userId);
     const w = plannedWeek(d, menuFor(d.needs, d.own, d.items, d.exchanges));
     const items = shoppingList(w.menu, w.meals.map((m) => m.recipeId), w.people * w.size, w.pricing, w.stock);

@@ -1,6 +1,7 @@
 // Who's signed in, for the offline page (askWho in lib/offlineStore.ts). GET /api/session
 // Null must only ever mean nobody is: it clears the saved shopping list. Anything going wrong has to be an error instead.
 // `?ids=` asks which of those accounts have been deleted (`gone`), which clears what's waiting to be sent to them (dropGone).
+// It has to work signed out, so anyone can ask whether an account number is in use. It never says whose, and new numbers can't be guessed.
 import { createFileRoute } from "@tanstack/react-router";
 import { inArray } from "drizzle-orm";
 import { currentUser } from "../../server/auth.server";

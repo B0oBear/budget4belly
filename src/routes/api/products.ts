@@ -1,8 +1,10 @@
 // POST /api/products: replaces the supermarket catalogue. For scripts/load-prices.ts, because the live app can't reach the prices API itself.
-// The key is the app's own SUPERMARKET_PRICES_API_KEY, which whoever runs the script already needs.
+// The key is the PRICE_LOAD_KEY secret, used for nothing else. Until it's set, or while it's the same as the prices API's, this refuses everyone.
 import { createFileRoute } from "@tanstack/react-router";
 import { secrets } from "cresslet";
+import { MAX_LOAD, readUpTo } from "../../lib/priceLoad";
 import type { ShopProduct } from "../../lib/shops";
+import { rateLimit, UserError } from "../../server/auth.server";
 import { saveCatalogue } from "../../server/catalogue.server";
 import { getItems } from "../../server/items";
 
@@ -26,10 +28,26 @@ export const Route = createFileRoute("/api/products")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const key = secrets.optional("SUPERMARKET_PRICES_API_KEY");
+        // counted before checking, so guesses made at once can't get past it. The right key takes its own back
+        let refund: () => Promise<void>;
+        try {
+          refund = await rateLimit("price-load", 10, 600);
+        } catch (e) {
+          if (e instanceof UserError) return Response.json({ error: e.message }, { status: 429 });
+          throw e;
+        }
+        const key = secrets.optional("PRICE_LOAD_KEY");
         const given = /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1];
-        if (!key || !given || !(await same(key, given))) return Response.json({ error: "Wrong key" }, { status: 401 });
-        const body = (await request.json().catch(() => null)) as unknown;
+        if (!key || key === secrets.optional("SUPERMARKET_PRICES_API_KEY") || !given || !(await same(key, given))) return Response.json({ error: "Wrong key" }, { status: 401 });
+        await refund();
+        const sent = await readUpTo(request, MAX_LOAD);
+        if (sent === null) return Response.json({ error: `That's over ${MAX_LOAD / 1_000_000} MB, which is too much` }, { status: 413 });
+        let body: unknown = null;
+        try {
+          body = JSON.parse(sent);
+        } catch {
+          // not JSON: refused below
+        }
         if (!Array.isArray(body) || body.length > 50_000) return Response.json({ error: "Send a list of products" }, { status: 400 });
         try {
           return Response.json(await saveCatalogue(body.filter(isProduct), await getItems()));

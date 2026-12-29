@@ -32,8 +32,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     allergens. Built-in recipes can't use them: they're only in the database.
   - `supermarketPrices.server.ts` — client for the Supermarket Prices API (`supermarketPrices()` in a handler: `stores`, `products`, `product`,
     `allProducts`). Its key is the `SUPERMARKET_PRICES_API_KEY` secret. Its prices are pounds, ours are pence. They're scraped now and then: show `observed_at`.
-  - The live app gets a 403 from that API, so load prices from a computer with `npm run prices:load` (`scripts/load-prices.ts`, key in `.env.cresslet`). It posts them to
-    `/api/products`, which checks the same key instead of a cookie, so `src/start.ts` leaves it out of the CSRF check. "Get the latest prices" on `/prices` works where the API answers.
+  - The live app gets a 403 from that API, so load prices from a computer with `npm run prices:load` (`scripts/load-prices.ts`). It needs two keys in `.env.cresslet`: that API's, and
+    `PRICE_LOAD_KEY`, the app's secret for `/api/products` alone (unset, it refuses everyone; never let it take the API's key). The route checks that instead of a cookie, so
+    `src/start.ts` leaves it out of the CSRF check. The script only sends to https or localhost, and a load can be `MAX_LOAD` at most (`src/lib/priceLoad.ts`). "Get the latest prices" on `/prices` works where the API answers.
 - `src/lib/matching.ts` — which item a product counts as, from its name. Free-from versions and other forms (frozen, tinned) must stay apart from the ordinary item, because its
   allergens and nutrition are used for every product that counts as it. Add cases to `tests/matching.test.ts`. `src/lib/shops.ts` works out how much is in a product: new drained tins,
   and counted items also sold by weight, need `LABEL_GRAMS`. A new built-in item needs a rule in `RULES` to get a price; until it has one it uses the estimate in `ROWS`.

@@ -6,8 +6,7 @@ import { secured } from "./lib/headers";
 
 const entry: ServerEntry = {
   async fetch(request, ...rest) {
-    // "dev" is `npm run dev` and Cresslet Studio, whose preview shows the app in a frame. A deployed app's is an id
-    return secured(await handler.fetch(request, ...rest), { https: new URL(request.url).protocol === "https:", framed: app.deployId === "dev" });
+    return secured(await handler.fetch(request, ...rest), app);
   },
 };
 export default entry;

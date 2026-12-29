@@ -52,8 +52,12 @@ const sha256 = async (s: string) => b64(new Uint8Array(await crypto.subtle.diges
 const sessionKey = async (token: string) => `session:${await sha256(token)}`;
 
 export async function startSession(userId: number) {
-  // "sid" was the live app's cookie too. It's never read there now, so it's only cleared
-  if (cookie().name !== DEV_COOKIE && getCookie(DEV_COOKIE)) deleteCookie(DEV_COOKIE, { path: "/" });
+  // "sid" was the live app's cookie too. It never signs anyone in there now, so end what's left of it
+  const old = cookie().name === DEV_COOKIE ? undefined : getCookie(DEV_COOKIE);
+  if (old) {
+    await kv.delete(await sessionKey(old));
+    deleteCookie(DEV_COOKIE, { path: "/" });
+  }
   await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId, at: Date.now() });
 }
 

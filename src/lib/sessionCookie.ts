@@ -5,7 +5,7 @@ export const DEV_COOKIE = "sid";
 
 /** `app` is Cresslet's. Its `url` says whether the site is on https, as in lib/headers.ts: a request's own address (`requestUrl`) says http on the live app. */
 export function sessionCookie(app: { url: string; deployId: string }, requestUrl: URL) {
-  // `npm run dev` and Cresslet Studio's preview keep the plain name: a browser refuses a "__Host-" cookie over http
+  // `npm run dev` and Cresslet Studio's preview keep the plain name, and so does an app on http, where browsers refuse a "__Host-" cookie
   const live = app.deployId !== "dev" && app.url.startsWith("https:");
   return {
     name: live ? "__Host-sid" : DEV_COOKIE,

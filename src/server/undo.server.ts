@@ -1,11 +1,12 @@
 // What someone just removed, kept in kv for a few minutes so they can have it back.
 import { kv } from "cresslet";
 import { orm } from "./db.server";
-import { billChanges, bills, expenses, savings, todos } from "./schema";
+import { billChanges, bills, expenses, meals, savings, todos } from "./schema";
 
 type Removed =
   | { kind: "bill"; row: typeof bills.$inferSelect; changes: (typeof billChanges.$inferSelect)[] }
   | { kind: "expense"; row: typeof expenses.$inferSelect }
+  | { kind: "meals"; rows: (typeof meals.$inferSelect)[] }
   | { kind: "saving"; row: typeof savings.$inferSelect }
   | { kind: "todo"; row: typeof todos.$inferSelect };
 
@@ -33,6 +34,9 @@ export async function putBack(userId: number, token: string) {
   } else if (removed.kind === "expense") {
     const { id: _, ...row } = removed.row;
     await orm.insert(expenses).values(row);
+  } else if (removed.kind === "meals") {
+    // a day may have been given another meal since
+    await orm.insert(meals).values(removed.rows).onConflictDoNothing();
   } else if (removed.kind === "saving") {
     const { id: _, ...row } = removed.row;
     // that week's leftover may have been moved again since

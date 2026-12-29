@@ -407,11 +407,23 @@ export const deleteSaving = createServerFn({ method: "POST" })
     return row ? keepForUndo(context.user.id, { kind: "saving", row }) : null;
   });
 
-/** Plans the week to fit the food budget. `replace` starts again; otherwise only empty slots are filled. */
+/** Plans the week to fit the food budget. `replace` starts again; otherwise only empty slots are filled, or just one kind of meal's with `slot`. */
 export const planWeek = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true }))
-  .handler(({ data, context }) => fillWeek(context.user.id, data.day, data.replace));
+  .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true, slot: rec(d).slot == null ? undefined : oneOf<Slot>(rec(d).slot, SLOTS, "meal") }))
+  .handler(({ data, context }) => fillWeek(context.user.id, data.day, data.replace && !data.slot, data.slot));
+
+/** Takes every meal of one kind off a week, like all its snacks. */
+export const clearSlot = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => ({ day: date(rec(d).week), slot: oneOf<Slot>(rec(d).slot, SLOTS, "meal") }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const week = weekOf(data.day, await readWeekStart(me));
+    const rows = await orm.delete(meals)
+      .where(and(eq(meals.userId, me), eq(meals.slot, data.slot), gte(meals.date, week), lte(meals.date, addDays(week, 6)))).returning();
+    return rows.length ? keepForUndo(me, { kind: "meals", rows }) : null;
+  });
 
 /** One week as the sums in lib/advice.ts take it, with the settings it came from. */
 const readWeek = async (me: number, day: string) => {
@@ -483,10 +495,10 @@ export const logShop = createServerFn({ method: "POST" })
 const writeMeal = (me: number, { date, slot, recipeId, leftover = false }: Meal) =>
   orm.insert(meals).values({ date, slot, recipeId, leftover, userId: me })
     .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId, leftover } });
-async function fillWeek(me: number, day: string, replace: boolean) {
+async function fillWeek(me: number, day: string, replace: boolean, only?: Slot) {
   const { set, meals: current, ...w } = await readWeek(me, day);
   const budgets = await readBudgets(me, set.weekStart);
-  const picked = pickMeals({ ...w, portions: w.people * w.size, keep: replace ? [] : current, budget: budgetFor({ settings: set, budgets }, w.week) });
+  const picked = pickMeals({ ...w, only, portions: w.people * w.size, keep: replace ? [] : current, budget: budgetFor({ settings: set, budgets }, w.week) });
   // a new plan has nothing to put over a thumbs down meal when it's all there is for that slot, so it comes off
   const filled = new Set(picked.map((m) => `${m.date} ${m.slot}`));
   const drop = replace ? current.filter((m) => w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];

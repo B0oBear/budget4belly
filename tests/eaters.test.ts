@@ -53,3 +53,15 @@ test("still fits the budget", () => {
     assert.ok(total <= max, `${total} against ${max}`);
   }
 });
+test("fills one kind of meal and leaves the rest alone", () => {
+  const week = "2026-12-28";
+  const fill = (keep: ReturnType<typeof pickMeals>, only: "breakfast" | "snack") =>
+    pickMeals({ week, keep, menu, portions: 2, budget: { min: 2000, max: 5000 }, pricing, have: new Set(), stock: {}, only });
+  const snacks = fill([], "snack");
+  assert.deepEqual(snacks.map((m) => m.slot), Array(7).fill("snack"));
+  // two days already have a breakfast
+  const kept = fill([], "breakfast").slice(0, 2);
+  const added = fill([...snacks, ...kept], "breakfast");
+  assert.deepEqual(added.map((m) => `${m.date} ${m.slot}`), weekDays(week).slice(2).map((d) => `${d} breakfast`));
+  assert.deepEqual(fill([...kept, ...added], "breakfast"), []);
+});

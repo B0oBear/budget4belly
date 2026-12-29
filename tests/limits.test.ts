@@ -89,6 +89,12 @@ test("undo brings a bill back with its changes, and keeps to the limits", async 
   const [first, ...rest] = Array.from({ length: STORED.todos.max }, (_, n) => orm.insert(todos).values({ ...todo, id: undefined, createdAt: n }));
   await orm.batch([first, ...rest]);
   await assert.rejects(putBack(ME, token), /You can keep up to 2,000 extra shopping items/);
+  // it's kept for when there's room, and only comes back once
+  await orm.delete(todos).where(eq(todos.createdAt, 5));
+  const tries = await Promise.all(Array.from({ length: 5 }, () => putBack(ME, token)));
+  assert.equal(tries.filter(Boolean).length, 1);
+  assert.equal(await putBack(ME, token), false);
+  assert.equal(await orm.$count(todos, eq(todos.title, "Soap")), STORED.todos.max);
 });
 
 test("changes are limited by account", async () => {

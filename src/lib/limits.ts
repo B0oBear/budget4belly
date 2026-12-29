@@ -24,5 +24,5 @@ export const STORED = {
 export type Stored = keyof typeof STORED;
 export const fullMessage = (kind: Stored) => `You can keep up to ${STORED[kind].max.toLocaleString("en-GB")} ${STORED[kind].what}. ${STORED[kind].fix}`;
 
-/** Changes one account can make in `seconds`. A phone sending a few weeks' ticks after no signal makes hundreds at once, and that has to fit. */
-export const CHANGES = { max: 1_000, seconds: 300 };
+/** Changes one account can make in `seconds`. A phone sending a few weeks' ticks after no signal makes hundreds at once, and that has to fit, from more than one. */
+export const CHANGES = { max: 2_000, seconds: 300 };

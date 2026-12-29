@@ -23,12 +23,25 @@ export async function keepForUndo(userId: number, removed: Removed) {
   return token;
 }
 
-/** Puts it back. False when it's too late, or was put back already. Rows get a new id, because the old one may have been reused. */
+/** Puts it back. False when it's too late, or was put back already. If it can't be saved, it's still kept to try again. */
 export async function putBack(userId: number, token: string) {
   const key = keyOf(userId, token);
   const removed = await kv.get<Removed>(key);
   if (!removed) return false;
+  // only the first of several at once
+  const claim = `${key}:used`;
+  if ((await kv.incr(claim, 1, { ttl: KEEP_SECONDS })) > 1) return false;
+  try {
+    await restore(userId, removed);
+  } catch (e) {
+    await kv.delete(claim);
+    throw e;
+  }
   await kv.delete(key);
+  return true;
+}
+/** Rows get a new id, because the old one may have been reused. */
+async function restore(userId: number, removed: Removed) {
   if (removed.kind === "bill") {
     const { id: _, ...row } = removed.row;
     await saveWithin(userId, ["bills", "billChanges"], [
@@ -50,5 +63,4 @@ export async function putBack(userId: number, token: string) {
     const { id: _, ...row } = removed.row;
     await saveWithin(userId, "todos", [orm.insert(todos).values(row)]);
   }
-  return true;
 }

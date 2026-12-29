@@ -281,7 +281,8 @@ export const importRecipes = createServerFn({ method: "POST" })
         ? orm.update(recipes).set(recipe).where(and(eq(recipes.id, old.id), eq(recipes.userId, me)))
         : orm.insert(recipes).values({ ...recipe, userId: me }) };
     });
-    if (!context.user.owner && own.length + writes.filter((w) => !w.old).length > LIMITS.recipes) {
+    const added = writes.filter((w) => !w.old).length;
+    if (!context.user.owner && added && own.length + added > LIMITS.recipes) {
       throw new Error(`You can keep up to ${LIMITS.recipes} recipes, and you have ${own.length}. Delete some or import fewer`);
     }
     await saveWithin(me, context.user.owner ? [] : "recipes", writes.map((w) => w.write));
@@ -641,14 +642,18 @@ export const logShop = createServerFn({ method: "POST" })
 const writeMeal = (me: number, { date, slot, recipeId, leftover = false }: Meal) =>
   orm.insert(meals).values({ date, slot, recipeId, leftover, userId: me })
     .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId, leftover } });
-async function fillWeek(me: number, day: string, replace: boolean, only?: Slot) {
+/** `left` is what the week before leaves for this one, saved with the plan. */
+async function fillWeek(me: number, day: string, replace: boolean, only?: Slot, left?: { item: string; qty: number }[]) {
   const { set, meals: current, ...w } = await readWeek(me, day);
+  if (left) w.stock = Object.fromEntries(left.map((l) => [l.item, l.qty]));
+  const week = weekKey(w.week);
   const budgets = await readBudgets(me, set.weekStart);
   const picked = pickMeals({ ...w, only, portions: w.people * w.size, keep: replace ? [] : current, budget: budgetFor({ settings: set, budgets }, w.week) });
   // a new plan has nothing to put over a thumbs down meal when it's all there is for that slot, so it comes off
   const filled = new Set(picked.map((m) => `${m.date} ${m.slot}`));
   const drop = replace ? current.filter((m) => w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];
-  await saveWithin(me, "meals", [
+  await saveWithin(me, left ? ["stock", "meals"] : "meals", [
+    ...(left ? [orm.delete(stock).where(and(eq(stock.userId, me), eq(stock.week, week))), ...left.map((l) => orm.insert(stock).values({ ...l, userId: me, week }))] : []),
     ...picked.map((m) => writeMeal(me, m)),
     ...drop.map((m) => orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, m.date), eq(meals.slot, m.slot)))),
   ]);
@@ -661,14 +666,8 @@ export const planFromLeftovers = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
     const w = await readWeek(me, data.day);
-    const next = addDays(w.week, 7);
-    const week = weekKey(next);
     const keep = leftovers(w).filter((l) => l.keep !== "soon");
-    await saveWithin(me, "stock", [
-      orm.delete(stock).where(and(eq(stock.userId, me), eq(stock.week, week))),
-      ...keep.map((l) => orm.insert(stock).values({ userId: me, week, item: l.ing.id, qty: l.qty })),
-    ]);
-    await fillWeek(me, next, false);
+    await fillWeek(me, addDays(w.week, 7), false, undefined, keep.map((l) => ({ item: l.ing.id, qty: l.qty })));
   });
 
 /** Takes one leftover off a week, when it's gone or was never there, so the shop buys it again. */

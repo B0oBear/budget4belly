@@ -14,10 +14,13 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used and whenever the password changes.
     Set `users.recoveryAt` wherever `recoveryHash` is set: `/profile` shows it. Show a new code with `showRecoveryCode` (`components/RecoveryCode.tsx`), which keeps it up in place of every page until they've saved it. Accounts from before
     codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
-    `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom`, which signs out older sessions.
+    `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom` (`moved`), which signs out older sessions.
+    Check that, never `passwordHash`, to tell whether a password has changed: signing in replaces an old hash (`upgradePassword`). Read a password someone is choosing with `readPassword`.
   - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
-  - `auth.server.ts` — PBKDF2 passwords, sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters, per client; returns a function that
+  - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are
+    upgraded when people sign in. `commonPasswords.server.ts` is the list nobody may choose from: only server code may import it.
+  - `auth.server.ts` — sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters, per client; returns a function that
     takes the attempt back, for limits that only count failures) and `limitGuesses` for passwords. The rules and numbers are in `src/lib/rateLimit.ts`: clients come from `cf-connecting-ip` only
     (never `x-forwarded-for`, which visitors can set), IPv6 by /64. Don't add a limit everyone shares, or one per account that refuses everybody: either lets one person lock others out.
   - `schema.ts` — the tables (Drizzle: `users`, `todos`). Change them here, then `npm run db:generate`.

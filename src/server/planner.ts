@@ -111,9 +111,11 @@ const canUse = async (userId: number, id: string) => Object.hasOwn(INGREDIENTS, 
 /** Once they can't keep any more prices, forgets those for ingredients that are no longer in any recipe: no page shows them, so nobody could clear them. */
 const dropOldPrices = async (userId: number) => {
   if ((await orm.$count(prices, eq(prices.userId, userId))) < STORED.prices.max) return;
+  // in this order, and only while they're still what we read: another request can add a recipe and save a price for it meanwhile
+  const had = await readPrices(userId);
   const can = await readReach(userId);
-  const old = JSON.stringify(Object.keys(await readPrices(userId)).filter((id) => !can(id)));
-  await orm.delete(prices).where(and(eq(prices.userId, userId), sql`${prices.item} in (select value from json_each(${old}))`));
+  const old = JSON.stringify(Object.fromEntries(Object.entries(had).filter(([id]) => !can(id))));
+  await orm.delete(prices).where(and(eq(prices.userId, userId), sql`(${prices.item}, ${prices.price}) in (select key, value from json_each(${old}))`));
 };
 /** Takes planned meals that aren't on the menu, or are now for another time of day, off the plan from this week on. */
 const pruneMeals = async (userId: number) => {

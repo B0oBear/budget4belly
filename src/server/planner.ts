@@ -1,4 +1,5 @@
 // Planner server functions: food needs, settings, budget, savings, meals and shopping marks. All run as the signed-in user.
+// Ones that change something use `changing`, and anything that can add rows saves them with `saveWithin` (limits.server.ts).
 import { createServerFn } from "@tanstack/react-start";
 import { and, desc, eq, gte, like, lte, ne, sql, sum } from "drizzle-orm";
 import { leftovers, shopByMonth } from "../lib/advice";
@@ -7,20 +8,22 @@ import { byWeek, CATEGORIES_OF, REPEATS, type Bill, type BillChange, type BillKi
 import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
 import { budgetFor, shopInMonth } from "../lib/budget";
 import { checkEaters, householdOf, type Eater } from "../lib/eaters";
-import { isChoice, MAX_ADDED, MAX_AMOUNT, type Exchanges } from "../lib/exchanges";
-import { baseId, CURRENCIES, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Items, type Ratings, type Slot } from "../lib/food";
+import { inReach, isChoice, MAX_ADDED, MAX_AMOUNT, type Exchanges } from "../lib/exchanges";
+import { baseId, CURRENCIES, INGREDIENTS, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Items, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, suits, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, sharedPrices, toRecipe, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { allTags, checkTags, type Tags } from "../lib/tags";
 import { titleCase } from "../lib/titleCase";
 import { authed, authedAs } from "./auth";
-import { ownerId } from "./auth.server";
+import { ownerId, UserError } from "./auth.server";
 import { getBasePrices } from "./basePrices";
 import { pickedItems } from "./catalogue.server";
 import { orm } from "./db.server";
 import { keepForUndo } from "./undo.server";
 import { getItems } from "./items";
+import { changing } from "./limits";
+import { saveWithin } from "./limits.server";
 import { billChanges, bills, expenses, foodNeeds, marks, meals, prices, ratings, recipeAdditions, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
@@ -96,6 +99,13 @@ const readFood = async (own: OwnRecipe[]) => {
     getBasePrices(), readSharedPrices(own, mine), pickedItems(own.flatMap((x) => x.ingredients.flatMap((l) => l.product ?? [])), mine),
   ]);
   return { items: { ...mine, ...picks.items }, base: { ...shared, ...base, ...picks.base } };
+};
+/** Whether they can price or tick off this ingredient (`inReach`). */
+const canUse = async (userId: number, id: string) => {
+  if (Object.hasOwn(INGREDIENTS, id)) return true;
+  const [mine, own] = await Promise.all([getItems(), readRecipes(userId)]);
+  const picks = await pickedItems(own.flatMap((x) => x.ingredients.flatMap((l) => l.product ?? [])), mine);
+  return inReach(id, own, { ...mine, ...picks.items });
 };
 /** Takes planned meals that aren't on the menu, or are now for another time of day, off the plan from this week on. */
 const pruneMeals = async (userId: number) => {
@@ -210,7 +220,7 @@ export const getPlanner = createServerFn({ method: "GET" })
 
 /** Saves the food form, and takes meals that no longer fit off the plan from this week on. */
 export const saveFood = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown): FoodNeeds => {
     const x = rec(d);
     const ids = (v: unknown, options: { id: string }[], name: string) => {
@@ -234,7 +244,7 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Adds one of the user's own recipes, or changes it when `id` is set. */
 export const saveRecipe = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ id: rec(d).id == null ? null : rowId(d).id, recipe: checkRecipe(rec(d).recipe) }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
@@ -243,7 +253,8 @@ export const saveRecipe = createServerFn({ method: "POST" })
     if (own.some((x) => x.id !== id && sameName(x.name, recipe.name))) throw new Error(`You already have a recipe called ${recipe.name}`);
     if (id === null) {
       if (!context.user.owner && own.length >= LIMITS.recipes) throw new Error(`You can keep up to ${LIMITS.recipes} recipes. Delete one to make room`);
-      await orm.insert(recipes).values({ ...recipe, userId: me });
+      const add = orm.insert(recipes).values({ ...recipe, userId: me });
+      await saveWithin(me, context.user.owner ? [] : "recipes", [add]);
     } else {
       await orm.update(recipes).set(recipe).where(and(eq(recipes.id, id), eq(recipes.userId, me)));
       await pruneMeals(me);
@@ -253,7 +264,7 @@ export const saveRecipe = createServerFn({ method: "POST" })
 
 /** Saves a file's worth of recipes, all or none. One with the name of a recipe they already have replaces it. */
 export const importRecipes = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown): RecipeInput[] => {
     const list = rec(d).recipes;
     if (!Array.isArray(list) || !list.length || list.length > LIMITS.recipes) throw new Error(`Import between 1 and ${LIMITS.recipes} meals at a time`);
@@ -273,8 +284,7 @@ export const importRecipes = createServerFn({ method: "POST" })
     if (!context.user.owner && own.length + writes.filter((w) => !w.old).length > LIMITS.recipes) {
       throw new Error(`You can keep up to ${LIMITS.recipes} recipes, and you have ${own.length}. Delete some or import fewer`);
     }
-    const [first, ...rest] = writes.map((w) => w.write);
-    await orm.batch([first, ...rest]);
+    await saveWithin(me, context.user.owner ? [] : "recipes", writes.map((w) => w.write));
     await pruneMeals(me);
     if (context.user.owner) await pruneOthers(me);
   });
@@ -285,7 +295,7 @@ const checkKnown = async (me: number, recipeId: string) => {
 
 /** Sets all of one meal's tags. */
 export const setTags = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ recipeId: text(rec(d).recipeId, "meal", 60), tags: checkTags(rec(d).tags, []) }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
@@ -293,7 +303,7 @@ export const setTags = createServerFn({ method: "POST" })
     await checkKnown(me, recipeId);
     const { [recipeId]: _, ...others } = await readTags(me);
     const tags = checkTags(data.tags, allTags(others));
-    await orm.batch([
+    await saveWithin(me, "recipeTags", [
       orm.delete(recipeTags).where(and(eq(recipeTags.userId, me), eq(recipeTags.recipeId, recipeId))),
       ...tags.map((tag) => orm.insert(recipeTags).values({ userId: me, recipeId, tag })),
     ]);
@@ -301,7 +311,7 @@ export const setTags = createServerFn({ method: "POST" })
 
 /** Rates a meal, or forgets its rating when `rating` is null. Meals already planned stay where they are. */
 export const setRating = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     return { recipeId: text(x.recipeId, "meal", 60), rating: x.rating === null ? null : oneOf(x.rating, RATINGS, "rating") };
@@ -314,13 +324,13 @@ export const setRating = createServerFn({ method: "POST" })
       return;
     }
     await checkKnown(me, recipeId);
-    await orm.insert(ratings).values({ userId: me, recipeId, rating })
-      .onConflictDoUpdate({ target: [ratings.userId, ratings.recipeId], set: { rating } });
+    await saveWithin(me, "ratings", [orm.insert(ratings).values({ userId: me, recipeId, rating })
+      .onConflictDoUpdate({ target: [ratings.userId, ratings.recipeId], set: { rating } })]);
   });
 
 /** Swaps an ingredient in a recipe every time this user has it. `instead` is "" to leave it out, or null to go back to the recipe's own. */
 export const setExchange = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     return { recipeId: text(x.recipeId, "meal", 60), item: item(x.item), instead: x.instead === null ? null : x.instead === "" ? "" : item(x.instead) };
@@ -340,8 +350,8 @@ export const setExchange = createServerFn({ method: "POST" })
       if (instead && !suits(needs, items)(instead)) throw new Error("That doesn't fit your food needs");
       const next = { ...exchanges[recipeId]?.swaps, [item]: instead };
       if (has.every((id) => next[id] === "")) throw new Error("Keep at least one ingredient");
-      await orm.insert(recipeExchanges).values({ userId: me, recipeId, item, instead })
-        .onConflictDoUpdate({ target: [recipeExchanges.userId, recipeExchanges.recipeId, recipeExchanges.item], set: { instead } });
+      await saveWithin(me, "recipeExchanges", [orm.insert(recipeExchanges).values({ userId: me, recipeId, item, instead })
+        .onConflictDoUpdate({ target: [recipeExchanges.userId, recipeExchanges.recipeId, recipeExchanges.item], set: { instead } })]);
     }
     // going back can leave a recipe that no longer fits their food needs
     await pruneMeals(me);
@@ -349,7 +359,7 @@ export const setExchange = createServerFn({ method: "POST" })
 
 /** Adds a food to a recipe every time this user has it, or changes how much. `qty` is for one portion, or null to take it out again. */
 export const setAddition = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     if (x.qty !== null && !(typeof x.qty === "number" && x.qty > 0 && x.qty <= MAX_AMOUNT)) throw new Error("Check the amount");
@@ -368,13 +378,13 @@ export const setAddition = createServerFn({ method: "POST" })
     if (!needs || !suits(needs, items)(item)) throw new Error("That doesn't fit your food needs");
     const added = Object.keys(exchanges[recipeId]?.added ?? {});
     if (!added.includes(item) && added.length >= MAX_ADDED) throw new Error(`You can add up to ${MAX_ADDED} ingredients to a recipe`);
-    await orm.insert(recipeAdditions).values({ userId: me, recipeId, item, qty })
-      .onConflictDoUpdate({ target: [recipeAdditions.userId, recipeAdditions.recipeId, recipeAdditions.item], set: { qty } });
+    await saveWithin(me, "recipeAdditions", [orm.insert(recipeAdditions).values({ userId: me, recipeId, item, qty })
+      .onConflictDoUpdate({ target: [recipeAdditions.userId, recipeAdditions.recipeId, recipeAdditions.item], set: { qty } })]);
   });
 
 /** Deletes a recipe with its ratings, tags and changed ingredients, and takes it off every plan. The owner's can be on anyone's. */
 export const deleteRecipe = createServerFn({ method: "POST" })
-  .middleware([authed]).validator(rowId)
+  .middleware([changing]).validator(rowId)
   .handler(async ({ data, context }) => {
     const me = context.user.id;
     const gone = await orm.delete(recipes).where(and(eq(recipes.id, data.id), eq(recipes.userId, me))).returning({ id: recipes.id }).get();
@@ -392,7 +402,7 @@ export const deleteRecipe = createServerFn({ method: "POST" })
 
 /** Sets one week's food budget, or the usual one (`every`), or drops a week back to the usual one (`clear`). */
 export const setWeekBudget = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     const day = date(x.week);
@@ -405,8 +415,8 @@ export const setWeekBudget = createServerFn({ method: "POST" })
     const { range } = data;
     const week = await readWeekKey(me, data.day);
     if (range && !data.every) {
-      await orm.insert(weekBudgets).values({ userId: me, week, ...range })
-        .onConflictDoUpdate({ target: [weekBudgets.userId, weekBudgets.week], set: range });
+      await saveWithin(me, "weekBudgets", [orm.insert(weekBudgets).values({ userId: me, week, ...range })
+        .onConflictDoUpdate({ target: [weekBudgets.userId, weekBudgets.week], set: range })]);
       return;
     }
     const drop = orm.delete(weekBudgets).where(and(eq(weekBudgets.userId, me), eq(weekBudgets.week, week)));
@@ -415,7 +425,7 @@ export const setWeekBudget = createServerFn({ method: "POST" })
   });
 
 export const saveSettings = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown): Settings => {
     const x = rec(d);
     const eaters = checkEaters(x.eaters);
@@ -444,7 +454,7 @@ export const saveSettings = createServerFn({ method: "POST" })
 const optionalDate = (v: unknown) => (v == null ? null : date(v));
 /** Adds a regular cost or income, or saves changes to one when it has an id. */
 export const saveBill = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     const kind = oneOf<BillKind>(x.kind, ["cost", "income"], "kind of payment");
@@ -462,7 +472,7 @@ export const saveBill = createServerFn({ method: "POST" })
   .handler(async ({ data: { id, bill }, context }) => {
     const me = context.user.id;
     if (id === null) {
-      await orm.insert(bills).values({ ...bill, userId: me });
+      await saveWithin(me, "bills", [orm.insert(bills).values({ ...bill, userId: me })]);
       return;
     }
     const old = await readBill(me, id);
@@ -481,21 +491,21 @@ const setChange = async (userId: number, kind: BillChange["kind"], { id, date, a
   await readBill(userId, id);
   if (amount === null) await orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, kind), eq(billChanges.date, date)));
   else {
-    await orm.insert(billChanges).values({ billId: id, userId, kind, date, amount })
-      .onConflictDoUpdate({ target: [billChanges.billId, billChanges.kind, billChanges.date], set: { amount } });
+    await saveWithin(userId, "billChanges", [orm.insert(billChanges).values({ billId: id, userId, kind, date, amount })
+      .onConflictDoUpdate({ target: [billChanges.billId, billChanges.kind, billChanges.date], set: { amount } })]);
   }
 };
 const readChange = (d: unknown, min: number) => ({ ...rowId(d), date: date(rec(d).date), amount: rec(d).amount === null ? null : int(rec(d).amount, "amount", min) });
 /** A new amount from a date on. */
 export const setBillPrice = createServerFn({ method: "POST" })
-  .middleware([authed]).validator((d: unknown) => readChange(d, 1))
+  .middleware([changing]).validator((d: unknown) => readChange(d, 1))
   .handler(({ data, context }) => setChange(context.user.id, "from", data));
 /** One payment's own amount; 0 skips it. `date` is the payment's `key` (lib/bills.ts). */
 export const setBillPayment = createServerFn({ method: "POST" })
-  .middleware([authed]).validator((d: unknown) => readChange(d, 0))
+  .middleware([changing]).validator((d: unknown) => readChange(d, 0))
   .handler(({ data, context }) => setChange(context.user.id, "once", data));
 export const deleteBill = createServerFn({ method: "POST" })
-  .middleware([authed]).validator(rowId)
+  .middleware([changing]).validator(rowId)
   .handler(async ({ data, context }) => {
     const [changes, [row]] = await orm.batch([
       orm.delete(billChanges).where(and(eq(billChanges.billId, data.id), eq(billChanges.userId, context.user.id))).returning(),
@@ -505,16 +515,16 @@ export const deleteBill = createServerFn({ method: "POST" })
   });
 
 export const addExpense = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     return { date: date(x.date), category: oneOf(x.category, CATEGORIES, "category"), note: text(x.note, "note", 100, true), amount: int(x.amount, "amount", 1) };
   })
   .handler(async ({ data, context }) => {
-    await orm.insert(expenses).values({ ...data, userId: context.user.id });
+    await saveWithin(context.user.id, "expenses", [orm.insert(expenses).values({ ...data, userId: context.user.id })]);
   });
 export const deleteExpense = createServerFn({ method: "POST" })
-  .middleware([authed]).validator(rowId)
+  .middleware([changing]).validator(rowId)
   .handler(async ({ data, context }) => {
     const row = await orm.delete(expenses).where(and(eq(expenses.id, data.id), eq(expenses.userId, context.user.id))).returning().get();
     return row ? keepForUndo(context.user.id, { kind: "expense", row }) : null;
@@ -522,7 +532,7 @@ export const deleteExpense = createServerFn({ method: "POST" })
 
 /** Adds to the savings pot, or takes out of it with `out`. `week` says it's what was left of that week's food budget. */
 export const addSaving = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     return {
@@ -534,10 +544,11 @@ export const addSaving = createServerFn({ method: "POST" })
     const me = context.user.id;
     const week = data.day && (await readWeekKey(me, data.day));
     if (data.out && data.amount > (await readSaved(me))) throw new Error("That's more than you have in savings");
-    await orm.insert(savings).values({ amount: data.out ? -data.amount : data.amount, week, note: data.note, date: data.date, userId: me }).onConflictDoNothing();
+    const row = { amount: data.out ? -data.amount : data.amount, week, note: data.note, date: data.date, userId: me };
+    await saveWithin(me, "savings", [orm.insert(savings).values(row).onConflictDoNothing()]);
   });
 export const deleteSaving = createServerFn({ method: "POST" })
-  .middleware([authed]).validator(rowId)
+  .middleware([changing]).validator(rowId)
   .handler(async ({ data, context }) => {
     const row = await orm.delete(savings).where(and(eq(savings.id, data.id), eq(savings.userId, context.user.id))).returning().get();
     return row ? keepForUndo(context.user.id, { kind: "saving", row }) : null;
@@ -545,13 +556,13 @@ export const deleteSaving = createServerFn({ method: "POST" })
 
 /** Plans the week to fit the food budget. `replace` starts again; otherwise only empty slots are filled, or just one kind of meal's with `slot`. */
 export const planWeek = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true, slot: rec(d).slot == null ? undefined : oneOf<Slot>(rec(d).slot, SLOTS, "meal") }))
   .handler(({ data, context }) => fillWeek(context.user.id, data.day, data.replace && !data.slot, data.slot));
 
 /** Takes every meal of one kind off a week, like all its snacks. */
 export const clearSlot = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ day: date(rec(d).week), slot: oneOf<Slot>(rec(d).slot, SLOTS, "meal") }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
@@ -606,7 +617,7 @@ export const getMonthFood = createServerFn({ method: "GET" })
 
 /** Logs what a week's shop cost. With a monthly budget, a week in two months counts towards each for the meals planned in it. */
 export const logShop = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ day: date(rec(d).week), amount: int(rec(d).amount, "amount", 1) }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
@@ -616,7 +627,7 @@ export const logShop = createServerFn({ method: "POST" })
     const on = (days: string[]) => (days.includes(w.today) ? w.today : days[0]);
     const row = (day: string, amount: number, note: string) => orm.insert(expenses).values({ userId: me, date: day, category: "Groceries", note, amount });
     if (w.set.foodPeriod === "week" || months.length === 1) {
-      await row(on(months.flatMap((m) => m.days)), data.amount, "Weekly shop");
+      await saveWithin(me, "expenses", [row(on(months.flatMap((m) => m.days)), data.amount, "Weekly shop")]);
       return;
     }
     const planned = shopByMonth(w);
@@ -625,8 +636,7 @@ export const logShop = createServerFn({ method: "POST" })
     const first = Math.round(data.amount * (total ? planned[months[0].month] / total : months[0].days.length / 7));
     const parts = months.map((m, i) => ({ ...m, amount: i === 0 ? first : data.amount - first })).filter((p) => p.amount > 0)
       .map((p) => row(on(p.days), p.amount, `Weekly shop, food for ${shortDate(p.days[0])}${p.days.length > 1 ? ` to ${shortDate(p.days[p.days.length - 1])}` : ""}`));
-    const [one, ...rest] = parts;
-    await orm.batch([one, ...rest]);
+    await saveWithin(me, "expenses", parts);
   });
 const writeMeal = (me: number, { date, slot, recipeId, leftover = false }: Meal) =>
   orm.insert(meals).values({ date, slot, recipeId, leftover, userId: me })
@@ -638,16 +648,15 @@ async function fillWeek(me: number, day: string, replace: boolean, only?: Slot) 
   // a new plan has nothing to put over a thumbs down meal when it's all there is for that slot, so it comes off
   const filled = new Set(picked.map((m) => `${m.date} ${m.slot}`));
   const drop = replace ? current.filter((m) => w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];
-  const [first, ...rest] = [
+  await saveWithin(me, "meals", [
     ...picked.map((m) => writeMeal(me, m)),
     ...drop.map((m) => orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, m.date), eq(meals.slot, m.slot)))),
-  ];
-  if (first) await orm.batch([first, ...rest]);
+  ]);
 }
 
 /** Counts what this week leaves in the packs as food for next week, then fills the gaps in next week's plan with meals that use it. */
 export const planFromLeftovers = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ day: date(rec(d).week) }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
@@ -655,7 +664,7 @@ export const planFromLeftovers = createServerFn({ method: "POST" })
     const next = addDays(w.week, 7);
     const week = weekKey(next);
     const keep = leftovers(w).filter((l) => l.keep !== "soon");
-    await orm.batch([
+    await saveWithin(me, "stock", [
       orm.delete(stock).where(and(eq(stock.userId, me), eq(stock.week, week))),
       ...keep.map((l) => orm.insert(stock).values({ userId: me, week, item: l.ing.id, qty: l.qty })),
     ]);
@@ -664,7 +673,7 @@ export const planFromLeftovers = createServerFn({ method: "POST" })
 
 /** Takes one leftover off a week, when it's gone or was never there, so the shop buys it again. */
 export const dropStock = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ day: date(rec(d).week), item: item(rec(d).item) }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
@@ -672,7 +681,7 @@ export const dropStock = createServerFn({ method: "POST" })
   });
 
 export const setDayGuide = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ show: rec(d).show === true }))
   .handler(async ({ data, context }) => {
     await orm.update(settings).set({ dayGuide: data.show }).where(eq(settings.userId, context.user.id));
@@ -680,7 +689,7 @@ export const setDayGuide = createServerFn({ method: "POST" })
 
 /** Sets one meal, or clears it when `recipeId` is null. */
 export const setMeal = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
     const slot = oneOf<Slot>(x.slot, SLOTS, "meal");
@@ -694,7 +703,7 @@ export const setMeal = createServerFn({ method: "POST" })
       await orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, at.date), eq(meals.slot, at.slot)));
     } else {
       await checkMeals(me, [data as Meal]);
-      await writeMeal(me, { ...at, recipeId });
+      await saveWithin(me, "meals", [writeMeal(me, { ...at, recipeId })]);
     }
   });
 const checkMeals = async (me: number, list: Meal[]) => {
@@ -706,7 +715,7 @@ const checkMeals = async (me: number, list: Meal[]) => {
 
 /** Sets several meals at once, all or none: swaps, or a meal cooked double (`leftover` on the later one). */
 export const setMeals = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown): Meal[] => {
     const list = rec(d).meals;
     if (!Array.isArray(list) || !list.length || list.length > 28) throw new Error("Check the meals");
@@ -719,8 +728,7 @@ export const setMeals = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
     await checkMeals(me, data);
-    const [first, ...rest] = data.map((m) => writeMeal(me, m));
-    await orm.batch([first, ...rest]);
+    await saveWithin(me, "meals", data.map((m) => writeMeal(me, m)));
   });
 
 const item = (v: unknown) => {
@@ -728,7 +736,7 @@ const item = (v: unknown) => {
   return v;
 };
 export const markItem = createServerFn({ method: "POST" })
-  .middleware([authedAs])
+  .middleware([authedAs, changing])
   .validator((d: unknown) => {
     const x = rec(d);
     return { day: date(x.week), item: item(x.item), state: x.state === null ? null : oneOf(x.state, ["bought", "have"] as const, "item") };
@@ -740,20 +748,23 @@ export const markItem = createServerFn({ method: "POST" })
     if (state === null) {
       await orm.delete(marks).where(and(eq(marks.userId, me), eq(marks.week, at.week), eq(marks.item, at.item)));
     } else {
-      await orm.insert(marks).values({ ...at, state, userId: me })
-        .onConflictDoUpdate({ target: [marks.userId, marks.week, marks.item], set: { state } });
+      // not an error: a phone can send a tick from before the recipe changed, and would keep trying. It isn't on the list any more
+      if (!(await canUse(me, item))) return;
+      await saveWithin(me, "marks", [orm.insert(marks).values({ ...at, state, userId: me })
+        .onConflictDoUpdate({ target: [marks.userId, marks.week, marks.item], set: { state } })]);
     }
   });
 
 /** Saves the user's own price for a pack; null goes back to the shared one. */
 export const setPrice = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => ({ item: item(rec(d).item), price: rec(d).price === null ? null : int(rec(d).price, "price", 0, 100_000) }))
   .handler(async ({ data, context }) => {
     const me = context.user.id;
     if (data.price === null) await orm.delete(prices).where(and(eq(prices.userId, me), eq(prices.item, data.item)));
     else {
-      await orm.insert(prices).values({ item: data.item, price: data.price, userId: me })
-        .onConflictDoUpdate({ target: [prices.userId, prices.item], set: { price: data.price } });
+      if (!(await canUse(me, data.item))) throw new UserError("That ingredient isn't in any of your recipes any more");
+      await saveWithin(me, "prices", [orm.insert(prices).values({ item: data.item, price: data.price, userId: me })
+        .onConflictDoUpdate({ target: [prices.userId, prices.item], set: { price: data.price } })]);
     }
   });

@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
-import { authed } from "./auth";
+import { changing } from "./limits";
 import { putBack } from "./undo.server";
 
 /** Puts back something the user just removed, from the token its delete function returned. */
 export const undoRemove = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator((d: unknown) => {
     const token = (d as { token?: unknown } | null)?.token;
     if (typeof token !== "string" || token.length > 60) throw new Error("There's nothing to undo");

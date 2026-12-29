@@ -1,6 +1,8 @@
 // What someone just removed, kept in kv for a few minutes so they can have it back.
 import { kv } from "cresslet";
+import { sql } from "drizzle-orm";
 import { orm } from "./db.server";
+import { saveWithin } from "./limits.server";
 import { billChanges, bills, expenses, meals, savings, todos } from "./schema";
 
 type Removed =
@@ -29,21 +31,24 @@ export async function putBack(userId: number, token: string) {
   await kv.delete(key);
   if (removed.kind === "bill") {
     const { id: _, ...row } = removed.row;
-    const { id } = await orm.insert(bills).values(row).returning({ id: bills.id }).get();
-    if (removed.changes.length) await orm.insert(billChanges).values(removed.changes.map((c) => ({ ...c, billId: id })));
+    await saveWithin(userId, ["bills", "billChanges"], [
+      orm.insert(bills).values(row),
+      // SQLite gives a new row the highest id. One insert each, because many together would run past its limit on parameters
+      ...removed.changes.map((c) => orm.insert(billChanges).values({ ...c, billId: sql`(select max(${bills.id}) from ${bills})` })),
+    ]);
   } else if (removed.kind === "expense") {
     const { id: _, ...row } = removed.row;
-    await orm.insert(expenses).values(row);
+    await saveWithin(userId, "expenses", [orm.insert(expenses).values(row)]);
   } else if (removed.kind === "meals") {
     // a day may have been given another meal since
-    await orm.insert(meals).values(removed.rows).onConflictDoNothing();
+    await saveWithin(userId, "meals", [orm.insert(meals).values(removed.rows).onConflictDoNothing()]);
   } else if (removed.kind === "saving") {
     const { id: _, ...row } = removed.row;
     // that week's leftover may have been moved again since
-    await orm.insert(savings).values(row).onConflictDoNothing();
+    await saveWithin(userId, "savings", [orm.insert(savings).values(row).onConflictDoNothing()]);
   } else {
     const { id: _, ...row } = removed.row;
-    await orm.insert(todos).values(row);
+    await saveWithin(userId, "todos", [orm.insert(todos).values(row)]);
   }
   return true;
 }

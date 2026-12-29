@@ -23,6 +23,10 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `auth.server.ts` — sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters, per client; returns a function that
     takes the attempt back, for limits that only count failures) and `limitGuesses` for passwords. The rules and numbers are in `src/lib/rateLimit.ts`: clients come from `cf-connecting-ip` only
     (never `x-forwarded-for`, which visitors can set), IPv6 by /64. Don't add a limit everyone shares, or one per account that refuses everybody: either lets one person lock others out.
+  - `limits.ts`, `limits.server.ts` — how much each account can keep and how fast it can change things; the numbers and messages are in `src/lib/limits.ts`. Every server function that changes
+    what someone has uses the `changing` middleware instead of `authed` (`[authedAs, changing]` for ones sent from the offline list), and anything that can add rows to a table with a `userId` saves
+    them with `saveWithin`, never a bare insert. A new table like that needs a row in `STORED`. A price or tick is only for an ingredient `inReach` (`lib/exchanges.ts`): `markItem` quietly drops
+    others, because a phone would send an error again and again.
   - `schema.ts` — the tables (Drizzle: `users`, `todos`). Change them here, then `npm run db:generate`.
   - `db.server.ts` — `orm` (Drizzle on `db`) for queries, and `migrate()`, which `src/start.ts` runs before every
     request: the tables exist from the app's first request, so queries don't call `migrate()` themselves.

@@ -2,7 +2,7 @@
 // separate (SWAPS in lib/needs.ts), and those still decide: menuFor ignores an exchange that doesn't suit the household. Foods they add
 // to a recipe, like beef mince in a lentil bolognese, work the same way.
 import { baseId, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Ingredient, type Items } from "./food";
-import { foodNames, gramsEach } from "./recipes";
+import { foodNames, gramsEach, toRecipe, type OwnRecipe } from "./recipes";
 
 /**
  * What someone changed, by recipe id. `swaps` are by the recipe's own ingredient (its `baseId`): what to use instead, or "" to leave it out.
@@ -137,3 +137,8 @@ export function usualAmount(id: string): number | null {
 export const ALIKE_IDS = [...new Set(ALIKE.flat())];
 /** Whether an id is a food people can choose: one of ours, or one the owner added that's still there. */
 export const isChoice = (id: string, items: Items) => !isCustom(id) && (Object.hasOwn(INGREDIENTS, id) || (Object.hasOwn(items, id) && !items[id].of));
+/**
+ * Whether an id is something this person can price or tick off: a food people can choose, or something only added recipes have (a custom
+ * ingredient or an exact product) that's in one of `own`, the ones they can see.
+ */
+export const inReach = (id: string, own: OwnRecipe[], items: Items) => isChoice(id, items) || own.some((x) => Object.hasOwn(toRecipe(x, items).uses, id));

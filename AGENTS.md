@@ -14,7 +14,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used. Accounts from before
     codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
     `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom`, which signs out older sessions.
-  - `undo.server.ts` — deleting a bill, expense, saving or shopping extra calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
+  - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `auth.server.ts` — PBKDF2 passwords, sessions in `kv` (cookie `sid`, 30 days), `rateLimit` (kv counters).
   - `schema.ts` — the tables (Drizzle: `users`, `todos`). Change them here, then `npm run db:generate`.

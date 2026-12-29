@@ -6,6 +6,7 @@ import { MealDialog } from "../../components/MealDialog";
 import { RatingIcon } from "../../components/Rating";
 import { ErrorLine, list, Meter, useRun } from "../../components/ui";
 import { PriceCredit } from "../../components/PriceCredit";
+import { useUndo } from "../../components/Undo";
 import { WeekNav, weekSearch } from "../../components/WeekNav";
 import { costPerPerson, money, nutrition, plannable, PLANNED_SLOTS, planPool, recipesFor, shoppingList, shopTotal, SLOTS, type Slot, unpriced } from "../../lib/food";
 import { batches, mealKey, shopByMonth, stockWorth } from "../../lib/advice";
@@ -13,7 +14,7 @@ import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner, plannedWeek } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
 import { addDays, dayName, monthOnly, shortDate, weekDays, weekMonths } from "../../lib/plan";
-import { planWeek } from "../../server/planner";
+import { clearSlot, planWeek } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/meals")({
   validateSearch: weekSearch,
@@ -23,11 +24,22 @@ export const Route = createFileRoute("/_authed/meals")({
   component: Meals,
 });
 
+/** What a week's meals of one kind are called. */
+const KINDS: Record<Slot, { title: string; one: string; many: string }> = {
+  breakfast: { title: "Breakfast", one: "breakfast", many: "breakfasts" },
+  lunch: { title: "Lunch", one: "lunch", many: "lunches" },
+  dinner: { title: "Dinner", one: "dinner", many: "dinners" },
+  snack: { title: "Snacks", one: "snack", many: "snacks" },
+};
+const countOf = (n: number, slot: Slot) => `${n} ${n === 1 ? KINDS[slot].one : KINDS[slot].many}`;
+
 function Meals() {
   const d = Route.useLoaderData();
   const { settings: s, week } = d;
   const { run, busy, error } = useRun();
   const [open, setOpen] = useState<{ date: string; slot: Slot } | null>(null);
+  const offerUndo = useUndo();
+  const [planning, setPlanning] = useState(false);
   const [budgeting, setBudgeting] = useState(false);
   const menu = useMemo(() => menuFor(d.needs, d.own, d.items, d.ratings), [d.needs, d.own, d.items, d.ratings]);
   const budget = budgetFor(d, week);
@@ -53,7 +65,13 @@ function Meals() {
   const shopped = d.weekGroceries > 0 || Object.values(d.marks).includes("bought");
   const toCome = addDays(week, 6) >= d.today;
   const carried = stockWorth(d.stock, pricing);
-  const plan = (replace: boolean) => run(() => planWeek({ data: { week, replace } }));
+  const plan = async (replace: boolean) => {
+    setPlanning(true);
+    await run(() => planWeek({ data: { week, replace } }));
+    setPlanning(false);
+  };
+  const fill = (slot: Slot) => run(() => planWeek({ data: { week, slot } }));
+  const clear = (slot: Slot, n: number) => run(async () => offerUndo(`Removed ${countOf(n, slot)}`, await clearSlot({ data: { week, slot } })));
 
   return (
     <main className="page">
@@ -65,7 +83,7 @@ function Meals() {
         <div className="split">
           <p className="figure"><strong>{fmt(total)}</strong> of {showRange(budget, fmt)} food budget <button className="link" onClick={() => setBudgeting(true)}>Set budget</button></p>
           <div className="row">
-            {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{busy ? "Planning…" : planned ? "Fill the gaps" : "Plan my week"}</button>}
+            {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{planning ? "Planning…" : planned ? "Fill all gaps" : "Plan my week"}</button>}
             {planned && (
               <button className="secondary" disabled={busy} onClick={() => confirm("Replace every meal and snack this week with a new plan?") && plan(true)}>
                 Start a new plan
@@ -92,6 +110,22 @@ function Meals() {
         {unfit.length > 0 && <p className="error">We have no {unfit.join(" or ")} recipes that we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
         {!s.eaters && <p>We've sized this for 2,000 kcal a day each. <Link to="/setup">Tell us who you're feeding</Link> to use the right amounts.</p>}
         <ErrorLine error={error} />
+        <div className="kinds">
+          {PLANNED_SLOTS.map((slot) => {
+            const days = weekDays(week).map((date) => ({ date, has: !!at(date, slot) }));
+            const n = days.filter((x) => x.has).length;
+            return (
+              <div key={slot} className="kind" role="group" aria-label={KINDS[slot].title}>
+                <p className="split"><strong>{KINDS[slot].title}</strong><small>{n} of 7</small></p>
+                <div className="pips" aria-hidden="true">{days.map((x) => <i key={x.date} className={x.has ? "on" : ""} />)}</div>
+                <div className="kind-actions">
+                  {n < 7 && !none.includes(slot) && <button className="small" disabled={busy} aria-label={`Add ${countOf(7 - n, slot)}`} onClick={() => fill(slot)}>Add {7 - n}</button>}
+                  {n > 0 && <button className="secondary small" disabled={busy} aria-label={`Remove ${countOf(n, slot)}`} onClick={() => clear(slot, n)}>Remove</button>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {budget.max > 0 && left < 0 && <SaveInsteadCard over={-left} fmt={fmt} />}

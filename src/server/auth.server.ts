@@ -1,18 +1,20 @@
 // Email + password auth. Users live in `db` (the `users` table, through Drizzle); sessions and rate-limit counters in `kv` (both from "cresslet").
 // A session is a random token in an HttpOnly cookie; kv stores only its SHA-256, so a copy of the database holds no
 // live sessions. Passwords: PBKDF2-SHA256 via Web Crypto (100k iterations is the most workerd allows).
-import { kv, secrets } from "cresslet";
+import { app, kv, secrets } from "cresslet";
 import { eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
 import { clientOf, type Incr, perClient, take, takeGuess } from "../lib/rateLimit";
+import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
 import { orm } from "./db.server";
 import { users } from "./schema";
 
 /** `owner`: runs the app, and may change the shared prices. */
 export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean };
 
-const COOKIE = "sid";
+/** Always get the cookie's name and settings from here: they're different on the live app. */
+const cookie = () => sessionCookie(app, getRequestUrl());
 /** How long people stay signed in without opening the app. */
 const SESSION_DAYS = 30;
 const DAY = 86_400_000;
@@ -50,30 +52,32 @@ const sha256 = async (s: string) => b64(new Uint8Array(await crypto.subtle.diges
 const sessionKey = async (token: string) => `session:${await sha256(token)}`;
 
 export async function startSession(userId: number) {
+  // "sid" was the live app's cookie too. It never signs anyone in there now, so end what's left of it
+  const old = cookie().name === DEV_COOKIE ? undefined : getCookie(DEV_COOKIE);
+  if (old) {
+    await kv.delete(await sessionKey(old));
+    deleteCookie(DEV_COOKIE, { path: "/" });
+  }
   await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId, at: Date.now() });
 }
 
 /** Keeps the session for another 30 days, here and in their browser. */
 async function saveSession(token: string, session: Session) {
   await kv.set(await sessionKey(token), session, { ttl: SESSION_DAYS * 86400 });
-  setCookie(COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: getRequestUrl().protocol === "https:",
-    path: "/",
-    maxAge: SESSION_DAYS * 86400,
-  });
+  const { name, options } = cookie();
+  setCookie(name, token, { ...options, maxAge: SESSION_DAYS * 86400 });
 }
 
 export async function endSession() {
-  const token = getCookie(COOKIE);
+  const { name, options } = cookie();
+  const token = getCookie(name);
   if (token) await kv.delete(await sessionKey(token));
-  deleteCookie(COOKIE, { path: "/" });
+  deleteCookie(name, options);
 }
 
 /** The signed-in user, or null. `renew` starts their 30 days again, at most once a day. It sets the cookie, so don't use it where something else signs them in or out. */
 export async function currentUser({ renew = false } = {}): Promise<User | null> {
-  const token = getCookie(COOKIE);
+  const token = getCookie(cookie().name);
   if (!token) return null;
   const session = await kv.get<Session>(await sessionKey(token));
   if (!session) return null;

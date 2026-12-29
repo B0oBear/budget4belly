@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { ACCOUNT, CAREFUL, clientOf, type Incr, perClient, take, takeGuess } from "../src/lib/rateLimit.ts";
+
+// a window ending in the middle of a test would let more through
+mock.timers.enable({ apis: ["Date"], now: 0 });
 
 const counters = () => {
   const kv = new Map<string, number>();
@@ -46,6 +49,15 @@ test("right passwords don't use up any limit", async () => {
     await t.refund();
   }
   assert.deepEqual([...new Set(kv.values())], [0]);
+});
+test("a refund from a window that has ended doesn't add to the next one", async () => {
+  mock.timers.setTime(599_000);
+  const { incr } = counters();
+  const slow = await takeGuess(incr, "signin", "me", clientOf("192.0.2.1"));
+  mock.timers.setTime(601_000);
+  await slow.refund();
+  for (let i = 0; i < 10; i++) assert.equal(await guess(incr, "me", "192.0.2.1"), true);
+  assert.equal(await guess(incr, "me", "192.0.2.1"), false);
 });
 test("one client gets 10 guesses at an account and 30 in all, and uses up nobody else's", async () => {
   const { incr } = counters();

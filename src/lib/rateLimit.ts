@@ -47,8 +47,10 @@ export async function take(incr: Incr, limits: Limit[]): Promise<{ over: Limit |
   const taken: Limit[] = [];
   const refund = async () => { for (const l of taken.splice(0)) await incr(l.key, -1, { ttl: l.seconds }); };
   for (const l of limits) {
-    taken.push(l);
-    if ((await incr(l.key, 1, { ttl: l.seconds })) > l.max) return { over: l, refund };
+    // the window is part of the key, so a refund that comes after it ended can't add to the next one's allowance
+    const key = `${l.key}:${Math.floor(Date.now() / 1000 / l.seconds)}`;
+    taken.push({ ...l, key });
+    if ((await incr(key, 1, { ttl: l.seconds })) > l.max) return { over: l, refund };
   }
   return { over: null, refund };
 }

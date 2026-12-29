@@ -52,7 +52,8 @@ const readPassword = (v: unknown) => {
 };
 /** Throws unless it's the signed-in user's password. */
 const checkPassword = async (userId: number, password: unknown) => {
-  const right = await limitGuesses("password", String(userId));
+  // the id is in the scope too: they can only guess at their own account, so others on the same connection shouldn't count
+  const right = await limitGuesses(`password:${userId}`, String(userId));
   const row = await orm.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).get();
   if (!row || typeof password !== "string" || !(await verifyPassword(password, row.passwordHash))) throw new UserError("That isn't your current password");
   await right();

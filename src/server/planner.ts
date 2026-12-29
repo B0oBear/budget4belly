@@ -11,6 +11,7 @@ import { checkEaters, householdOf, type Eater } from "../lib/eaters";
 import { inReach, isChoice, MAX_ADDED, MAX_AMOUNT, type Exchanges } from "../lib/exchanges";
 import { baseId, CURRENCIES, INGREDIENTS, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Items, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, suits, type FoodNeeds } from "../lib/needs";
+import { STORED } from "../lib/limits";
 import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, sharedPrices, toRecipe, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { allTags, checkTags, type Tags } from "../lib/tags";
@@ -100,12 +101,19 @@ const readFood = async (own: OwnRecipe[]) => {
   ]);
   return { items: { ...mine, ...picks.items }, base: { ...shared, ...base, ...picks.base } };
 };
-/** Whether they can price or tick off this ingredient (`inReach`). */
-const canUse = async (userId: number, id: string) => {
-  if (Object.hasOwn(INGREDIENTS, id)) return true;
+/** What they can price or tick off (`inReach`). */
+const readReach = async (userId: number) => {
   const [mine, own] = await Promise.all([getItems(), readRecipes(userId)]);
   const picks = await pickedItems(own.flatMap((x) => x.ingredients.flatMap((l) => l.product ?? [])), mine);
-  return inReach(id, own, { ...mine, ...picks.items });
+  return inReach(own, { ...mine, ...picks.items });
+};
+const canUse = async (userId: number, id: string) => Object.hasOwn(INGREDIENTS, id) || (await readReach(userId))(id);
+/** Once they can't keep any more prices, forgets those for ingredients that are no longer in any recipe: no page shows them, so nobody could clear them. */
+const dropOldPrices = async (userId: number) => {
+  if ((await orm.$count(prices, eq(prices.userId, userId))) < STORED.prices.max) return;
+  const can = await readReach(userId);
+  const old = JSON.stringify(Object.keys(await readPrices(userId)).filter((id) => !can(id)));
+  await orm.delete(prices).where(and(eq(prices.userId, userId), sql`${prices.item} in (select value from json_each(${old}))`));
 };
 /** Takes planned meals that aren't on the menu, or are now for another time of day, off the plan from this week on. */
 const pruneMeals = async (userId: number) => {
@@ -763,6 +771,7 @@ export const setPrice = createServerFn({ method: "POST" })
     if (data.price === null) await orm.delete(prices).where(and(eq(prices.userId, me), eq(prices.item, data.item)));
     else {
       if (!(await canUse(me, data.item))) throw new UserError("That ingredient isn't in any of your recipes any more");
+      await dropOldPrices(me);
       await saveWithin(me, "prices", [orm.insert(prices).values({ item: data.item, price: data.price, userId: me })
         .onConflictDoUpdate({ target: [prices.userId, prices.item], set: { price: data.price } })]);
     }

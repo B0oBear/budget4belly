@@ -3,6 +3,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { markItem } from "../server/planner";
 import { addTodo, toggleTodo } from "../server/todos";
 import { type Planner, plannedWeek } from "./load";
+import { TOO_FAST } from "./limits";
 import { menuFor, mustCheckLabels } from "./needs";
 import { addChange, applyChanges, type Change, dropOld, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
 import { shoppingList, unpriced } from "./food";
@@ -166,7 +167,8 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
             else if (message === "Sign in first") problem = { kind: "signin" };
             else {
               problem = { kind: "error", message };
-              continue;
+              // the rest would only be refused too, so they wait for the next try
+              if (message !== TOO_FAST) continue;
             }
             break;
           }

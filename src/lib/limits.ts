@@ -26,3 +26,4 @@ export const fullMessage = (kind: Stored) => `You can keep up to ${STORED[kind].
 
 /** Changes one account can make in `seconds`. A phone sending a few weeks' ticks after no signal makes hundreds at once, and that has to fit, from more than one. */
 export const CHANGES = { max: 2_000, seconds: 300 };
+export const TOO_FAST = "You're making changes faster than we can keep up with. Wait a few minutes and try again.";

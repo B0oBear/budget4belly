@@ -138,7 +138,10 @@ export const ALIKE_IDS = [...new Set(ALIKE.flat())];
 /** Whether an id is a food people can choose: one of ours, or one the owner added that's still there. */
 export const isChoice = (id: string, items: Items) => !isCustom(id) && (Object.hasOwn(INGREDIENTS, id) || (Object.hasOwn(items, id) && !items[id].of));
 /**
- * Whether an id is something this person can price or tick off: a food people can choose, or something only added recipes have (a custom
+ * Tells whether an id is something this person can price or tick off: a food people can choose, or something only added recipes have (a custom
  * ingredient or an exact product) that's in one of `own`, the ones they can see.
  */
-export const inReach = (id: string, own: OwnRecipe[], items: Items) => isChoice(id, items) || own.some((x) => Object.hasOwn(toRecipe(x, items).uses, id));
+export function inReach(own: OwnRecipe[], items: Items): (id: string) => boolean {
+  const used = new Set(own.flatMap((x) => Object.keys(toRecipe(x, items).uses)));
+  return (id) => isChoice(id, items) || used.has(id);
+}

@@ -6,12 +6,14 @@ import { beforeEach, test } from "node:test";
 
 // stands in for the server: `cookie` is who's signed in
 type Sent = { userId: number; title?: string; item?: string; done?: boolean };
-const server = { cookie: null as number | null, online: true, saved: [] as Sent[] };
+const server = { cookie: null as number | null, online: true, saved: [] as Sent[], /** how many changes until it says they're too fast */ room: Infinity, tooFast: "", asked: 0 };
 Object.assign(globalThis, { server });
 const stub = (code: string) => `data:text/javascript,${encodeURIComponent(code)}`;
 const SEND = `async ({ data }) => {
   if (!server.online) throw new TypeError("Failed to fetch");
   if (server.cookie !== data.userId) throw new Error("Sign in first");
+  server.asked++;
+  if (server.saved.length >= server.room) throw new Error(server.tooFast);
   server.saved.push(data);
 }`;
 const authImports = /import \{ (.*) \} from "\.\/auth\.server"/.exec(readFileSync(new URL("../src/server/auth.ts", import.meta.url), "utf8"))![1].split(", ").filter((name) => name !== "UserError");
@@ -39,7 +41,7 @@ let n = 0;
 const open = () => import(`../src/lib/offlineStore.ts?${n++}`) as Promise<typeof import("../src/lib/offlineStore.ts")>;
 beforeEach(() => {
   store.clear();
-  Object.assign(server, { cookie: null, online: true, saved: [] });
+  Object.assign(server, { cookie: null, online: true, saved: [], room: Infinity, asked: 0 });
 });
 
 test("A signs out with changes waiting, then B signs up: B gets none of them, and A still does", async () => {
@@ -245,4 +247,18 @@ test("what another tab does while sent changes are being reloaded isn't undone",
   server.cookie = A;
   await page.sync(A, async () => keep([], [soap(B, Date.now())]));
   assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [B]);
+});
+
+test("told they're too fast, it keeps the rest and stops until the next try", async () => {
+  server.tooFast = (await import("../src/lib/limits.ts")).TOO_FAST;
+  const page = await open();
+  server.cookie = A;
+  page.own(A);
+  for (let at = 1; at <= 10; at++) page.change(A, { kind: "add", title: `Extra ${at}`, done: false, at });
+  server.room = 4;
+  await page.sync(A);
+  assert.deepEqual([server.asked, server.saved.length, saved().changes.length], [5, 4, 6]);
+  server.room = Infinity;
+  await page.sync(A);
+  assert.deepEqual([server.saved.length, saved().changes.length], [10, 0]);
 });

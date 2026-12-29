@@ -113,12 +113,12 @@ test("only ingredients in a recipe they can see can be priced or ticked off", ()
   const recipe: OwnRecipe = { id: 1, name: "Stew", slot: "dinner", servings: 2, portion: null, mins: 30, category: null, steps: ["Cook it."],
     ingredients: [{ qty: 1, unit: "kg", name: "Chorizo Ring" }, { qty: 2, unit: "item", name: "carrots", product: 7 }] };
   for (const own of [recipe, { ...recipe, shared: true }]) {
-    assert.equal(inReach("my:g:chorizo ring", [own], items), true);
-    assert.equal(inReach("shop-7", [own], items), true);
+    assert.equal(inReach([own], items)("my:g:chorizo ring"), true);
+    assert.equal(inReach([own], items)("shop-7"), true);
   }
   // people can swap in or add these to any recipe
-  assert.equal(inReach("carrot", [], items), true);
-  assert.equal(inReach(item.id, [], items), true);
-  for (const id of ["my:item:chorizo ring", "my:g:anything", "shop-8", "shop-9", "item-ffffffff"]) assert.equal(inReach(id, [recipe], items), false, id);
-  assert.equal(inReach("my:g:chorizo ring", [], items), false);
+  assert.equal(inReach([], items)("carrot"), true);
+  assert.equal(inReach([], items)(item.id), true);
+  for (const id of ["my:item:chorizo ring", "my:g:anything", "shop-8", "shop-9", "item-ffffffff"]) assert.equal(inReach([recipe], items)(id), false, id);
+  assert.equal(inReach([], items)("my:g:chorizo ring"), false);
 });

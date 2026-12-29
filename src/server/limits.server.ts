@@ -2,7 +2,7 @@
 import { kv } from "cresslet";
 import { eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { CHANGES, fullMessage, STORED, type Stored } from "../lib/limits";
+import { CHANGES, fullMessage, STORED, TOO_FAST, type Stored } from "../lib/limits";
 import { take } from "../lib/rateLimit";
 import { UserError } from "./auth.server";
 import { orm } from "./db.server";
@@ -41,5 +41,5 @@ export async function saveWithin(userId: number, kinds: Stored | Stored[], write
 /** Counts a change by this account, and throws once it has made too many. It's by account, so others on the same connection don't count. */
 export async function limitChanges(userId: number) {
   const { over } = await take((key, by, opts) => kv.incr(key, by, opts), [{ key: `rl:changes:${userId}`, ...CHANGES }]);
-  if (over) throw new UserError("You're making changes faster than we can keep up with. Wait a few minutes and try again.");
+  if (over) throw new UserError(TOO_FAST);
 }

@@ -222,16 +222,19 @@ export function useSync(userId: number | null, reload?: () => Promise<unknown>) 
   }, [userId, changes.length > 0]);
 }
 
+let asks = 0;
 /**
  * Asks the server who's signed in, for `/offline`, which can't know. If it's nobody or someone else, the saved lists go. Only a clear answer counts: with no
- * signal, an error or anything else back, it returns null and the lists stay.
+ * signal, an error or anything else back, it returns null and the lists stay. Undefined means it has asked again since, so this answer is too old to use.
  */
-export async function askWho(): Promise<{ userId: number | null } | null> {
+export async function askWho(): Promise<{ userId: number | null } | null | undefined> {
+  const ask = ++asks;
   const whenSaved = () => get().lists.map((l) => `${l.week} ${l.savedAt}`).join();
   const before = whenSaved();
   try {
     const res = await fetch("/api/session", { cache: "no-store", signal: AbortSignal.timeout(8000) });
     const { userId } = (res.ok ? await res.json() : {}) as { userId?: unknown };
+    if (ask !== asks) return undefined;
     if (userId !== null && typeof userId !== "number") return null;
     refresh();
     // another tab saved one while this waited, so they may have just signed in there
@@ -240,7 +243,7 @@ export async function askWho(): Promise<{ userId: number | null } | null> {
     else if (get().lists.length) set({ lists: [] });
     return { userId };
   } catch {
-    return null;
+    return ask === asks ? null : undefined;
   }
 }
 

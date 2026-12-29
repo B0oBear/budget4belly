@@ -14,13 +14,10 @@ function useServer() {
   const [server, setServer] = useState<"offline" | "signedOut" | "signedIn">("offline");
   useEffect(() => {
     let on = true;
-    let asked = 0;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
-      const n = ++asked;
       const who = await askWho();
-      // a slow answer to an older check doesn't count
-      if (on && n === asked) setServer(!who ? "offline" : who.userId === null ? "signedOut" : "signedIn");
+      if (on && who !== undefined) setServer(!who ? "offline" : who.userId === null ? "signedOut" : "signedIn");
     };
     const lost = () => setServer("offline");
     void check();

@@ -224,3 +224,25 @@ test("a change that couldn't be sent doesn't come back after another tab discard
   await sending;
   assert.deepEqual(saved().changes, []);
 });
+
+test("/offline: a slow answer from before they signed in again doesn't clear the list", async (t) => {
+  keep([list(Date.now() - DAY)], []);
+  const page = await open();
+  const answers: ((r: Response) => void)[] = [];
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>((done) => answers.push(done)));
+  const first = page.askWho(), second = page.askWho();
+  answers[1](Response.json({ userId: A }));
+  assert.deepEqual(await second, { userId: A });
+  answers[0](Response.json({ userId: null }));
+  assert.equal(await first, undefined);
+  assert.equal(JSON.parse(store.get("shopping-offline-2")!).lists.length, 1);
+});
+
+test("what another tab does while sent changes are being reloaded isn't undone", async () => {
+  const page = await open();
+  page.own(A);
+  page.change(A, { kind: "add", title: "Soap", done: false, at: 100 });
+  server.cookie = A;
+  await page.sync(A, async () => keep([], [soap(B, Date.now())]));
+  assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [B]);
+});

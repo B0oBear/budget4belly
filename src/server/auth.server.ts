@@ -37,14 +37,17 @@ export async function startSession({ id, sessionsFrom }: { id: number; sessionsF
     await dropSession(await sessionKey(old));
     deleteCookie(DEV_COOKIE, { path: "/" });
   }
-  await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId: id, from: sessionsFrom, at: Date.now() });
+  const started = await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId: id, from: sessionsFrom, at: Date.now() });
+  // the password was changed, or the account deleted, since they proved who they are
+  if (!started) throw new UserError("Your account has just been changed. Sign in again.");
 }
 
-/** Keeps the session for another 30 days, here and in their browser, unless `keepSession` says it's over. */
+/** Keeps the session for another 30 days, here and in their browser. False, with neither changed, if `keepSession` says it's over. */
 async function saveSession(token: string, session: Session, opts?: { renew: boolean }) {
-  if (!(await keepSession(await sessionKey(token), session, opts))) return;
+  if (!(await keepSession(await sessionKey(token), session, opts))) return false;
   const { name, options } = cookie();
   setCookie(name, token, { ...options, maxAge: SESSION_SECONDS });
+  return true;
 }
 
 export async function endSession() {

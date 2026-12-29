@@ -125,3 +125,16 @@ test("signing in still fails when its session can't be started", async () => {
   await assert.rejects(broken("insert", () => signInWith(OLD)));
   assert.equal(jar.size, 0);
 });
+
+test("signing in fails when the password is changed just after it's checked", async () => {
+  jar.clear();
+  // giving the attempt back is the first thing done once the password is right
+  await db.exec("create trigger changed before update on _cresslet_kv when new.key like 'rl:signin:%' begin update users set sessions_from = sessions_from + 1; end");
+  try {
+    assert.deepEqual(await signInWith(OLD), { ok: false, error: "Your account has just been changed. Sign in again." });
+  } finally {
+    await db.exec("drop trigger changed");
+  }
+  assert.equal(jar.size, 0);
+  assert.equal((await kv.list("session")).length, 2, "only the one from signing up, and its second row");
+});

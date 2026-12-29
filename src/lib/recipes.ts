@@ -5,6 +5,7 @@ import type { BasePrice } from "./basePrice";
 import { baseId, customId, customIn, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
 import { categoryName, categoryOf } from "./categories";
 import { titleCase } from "./titleCase";
+import { UserError } from "./userError";
 
 export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
 /** `product` is the exact supermarket product they chose (its id in `products`), when it isn't just the cheapest. */
@@ -66,7 +67,7 @@ export function parseQty(v: unknown): number {
 /** "500g beef mince", "1 1/2 tbsp of oil" or "2 eggs" as a line. Throws a message fit to show. */
 export function parseLine(s: string): Line {
   const m = /^(\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+\.?\d*|\.\d+)\s*(.*)$/.exec(plainFractions(s));
-  if (!m) throw new Error(`"${s}" needs an amount first, like "1 tsp ${s}"`);
+  if (!m) throw new UserError(`"${s}" needs an amount first, like "1 tsp ${s}"`);
   const rest = m[2].trim();
   // the longest unit first, so "fl oz" isn't read as something else
   const word = Object.keys(UNIT_WORDS).sort((a, b) => b.length - a.length)
@@ -82,36 +83,36 @@ const whole = (v: unknown, max: number) => typeof v === "number" && Number.isInt
 export function checkRecipe(d: unknown): RecipeInput {
   const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
   const name = titleCase(clean(x.name));
-  if (!name) throw new Error("Give the meal a name");
-  if (name.length > LIMITS.name) throw new Error(`Keep the meal name under ${LIMITS.name} characters`);
-  if (!SLOTS.includes(x.slot as Slot)) throw new Error("Choose breakfast, lunch, dinner or snack");
-  if (!whole(x.servings, LIMITS.servings)) throw new Error(`Servings should be a whole number from 1 to ${LIMITS.servings}`);
+  if (!name) throw new UserError("Give the meal a name");
+  if (name.length > LIMITS.name) throw new UserError(`Keep the meal name under ${LIMITS.name} characters`);
+  if (!SLOTS.includes(x.slot as Slot)) throw new UserError("Choose breakfast, lunch, dinner or snack");
+  if (!whole(x.servings, LIMITS.servings)) throw new UserError(`Servings should be a whole number from 1 to ${LIMITS.servings}`);
   const portion = x.portion ?? null;
-  if (portion !== null && !whole(portion, 5000)) throw new Error("Portion weight should be between 1g and 5kg");
+  if (portion !== null && !whole(portion, 5000)) throw new UserError("Portion weight should be between 1g and 5kg");
   const mins = x.mins ?? null;
-  if (mins !== null && !whole(mins, 1440)) throw new Error("Minutes should be a whole number from 1 to 1440");
+  if (mins !== null && !whole(mins, 1440)) throw new UserError("Minutes should be a whole number from 1 to 1440");
 
   const category = clean(x.category) ? categoryName(clean(x.category)) : null;
-  if (category && category.length > LIMITS.category) throw new Error(`Keep the category under ${LIMITS.category} characters`);
+  if (category && category.length > LIMITS.category) throw new UserError(`Keep the category under ${LIMITS.category} characters`);
 
   const list = (v: unknown, what: string, max: number) => {
-    if (!Array.isArray(v) || !v.length) throw new Error(`Add at least one ${what}`);
-    if (v.length > max) throw new Error(`That's more than ${max} ${what}s`);
+    if (!Array.isArray(v) || !v.length) throw new UserError(`Add at least one ${what}`);
+    if (v.length > max) throw new UserError(`That's more than ${max} ${what}s`);
     return v as unknown[];
   };
   const ingredients = list(x.ingredients, "ingredient", LIMITS.ingredients).map((v, i): Line => {
     const l = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
     const ing = clean(l.name);
-    if (!ing) throw new Error(`Ingredient ${i + 1} needs a name`);
-    if (ing.length > LIMITS.ingredient) throw new Error(`Keep ingredient ${i + 1} under ${LIMITS.ingredient} characters`);
-    if (typeof l.qty !== "number" || !(l.qty > 0 && l.qty <= 20_000)) throw new Error(`Check the quantity of ${ing}. Use a number like 250, 1.5 or 1/2`);
-    if (typeof l.unit !== "string" || !Object.hasOwn(UNITS, l.unit)) throw new Error(`Check the unit for ${ing}`);
+    if (!ing) throw new UserError(`Ingredient ${i + 1} needs a name`);
+    if (ing.length > LIMITS.ingredient) throw new UserError(`Keep ingredient ${i + 1} under ${LIMITS.ingredient} characters`);
+    if (typeof l.qty !== "number" || !(l.qty > 0 && l.qty <= 20_000)) throw new UserError(`Check the quantity of ${ing}. Use a number like 250, 1.5 or 1/2`);
+    if (typeof l.unit !== "string" || !Object.hasOwn(UNITS, l.unit)) throw new UserError(`Check the unit for ${ing}`);
     return { qty: l.qty, unit: l.unit as Unit, name: ing, ...(whole(l.product, 999_999_999) && { product: l.product as number }) };
   });
   const steps = list(x.steps, "step", LIMITS.steps).map((v, i) => {
     const s = clean(v);
-    if (!s) throw new Error(`Step ${i + 1} is empty`);
-    if (s.length > LIMITS.step) throw new Error(`Keep step ${i + 1} under ${LIMITS.step} characters`);
+    if (!s) throw new UserError(`Step ${i + 1} is empty`);
+    if (s.length > LIMITS.step) throw new UserError(`Keep step ${i + 1} under ${LIMITS.step} characters`);
     return s;
   });
   return { name, slot: x.slot as Slot, servings: x.servings as number, portion: portion as number | null, mins: mins as number | null, category, ingredients, steps };

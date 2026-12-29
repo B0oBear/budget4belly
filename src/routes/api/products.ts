@@ -52,7 +52,8 @@ export const Route = createFileRoute("/api/products")({
         try {
           return Response.json(await saveCatalogue(body.filter(isProduct), await getItems()));
         } catch (e) {
-          return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 409 });
+          if (e instanceof UserError) return Response.json({ error: e.message }, { status: 409 });
+          throw e;
         }
       },
     },

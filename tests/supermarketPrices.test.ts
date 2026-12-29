@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { supermarketClient, SupermarketPricesError } from "../src/server/supermarketPrices.server.ts";
+
+// src files import each other without the .ts that Node wants
+registerHooks({ resolve(name, context, next) { return next(/^\.\.?\/.*(?<!\.ts)$/.test(name) ? `${name}.ts` : name, context); } });
+const { supermarketClient, SupermarketPricesError } = await import("../src/server/supermarketPrices.server.ts");
 
 const KEY = "test-key";
 const milk = {
@@ -79,9 +83,11 @@ test("allProducts: stops if the next page isn't further on", async () => {
   await assert.rejects(async () => { for await (const _ of client.allProducts()); }, failsWith(null));
 });
 
-test("400: gives the service's reason, without retrying", async () => {
+test("400: logs the service's reason and shows ours, without retrying", async (t) => {
+  const { mock: log } = t.mock.method(console, "error", () => {});
   const { client, sent } = mock(reply(400, { error: "limit must be 1 to 200" }));
-  await assert.rejects(client.products({ limit: 500 }), failsWith(400, /limit must be 1 to 200/));
+  await assert.rejects(client.products({ limit: 500 }), failsWith(400, /^The supermarket prices service answered with an error \(400\)\.$/));
+  assert.match(String(log.calls[0].arguments[0]), /400: limit must be 1 to 200/);
   assert.equal(sent.length, 1);
 });
 
@@ -99,7 +105,7 @@ test("429: waits for Retry-After, then retries", async () => {
 
 test("429: gives up, saying how long, when the wait is too long", async () => {
   const { client, sent, waits } = mock(reply(429, { error: "Slow down" }, { "Retry-After": "45" }));
-  await assert.rejects(client.stores(), (e) => failsWith(429)(e) && (e as SupermarketPricesError).retryAfter === 45);
+  await assert.rejects(client.stores(), (e) => failsWith(429)(e) && (e as { retryAfter?: number }).retryAfter === 45);
   assert.equal(sent.length, 1);
   assert.deepEqual(waits, []);
 });

@@ -3,6 +3,10 @@
 import handler, { type ServerEntry } from "@tanstack/react-start/server-entry";
 import { app } from "cresslet";
 import { secured } from "./lib/headers";
+import { plainLogs } from "./lib/hideErrors";
+
+// not in development, like `hide`
+if (import.meta.env?.PROD) plainLogs(console);
 
 const entry: ServerEntry = {
   async fetch(request, ...rest) {

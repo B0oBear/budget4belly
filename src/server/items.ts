@@ -8,6 +8,7 @@ import { owner } from "./auth";
 import { orm } from "./db.server";
 import { cheapestFor, rematch } from "./catalogue.server";
 import { basePrices, items, prices } from "./schema";
+import { UserError } from "../lib/userError";
 
 export const getItems = createServerFn({ method: "GET" }).handler(async (): Promise<Items> =>
   Object.fromEntries((await orm.select().from(items).orderBy(items.name)).map((i) => [i.id, { ...i, price: 0 }])));
@@ -18,17 +19,17 @@ export const saveItem = createServerFn({ method: "POST" })
   .validator((d: unknown) => {
     const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
     const price = x.price ?? null;
-    if (price !== null && (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || price > 10_000)) throw new Error("Check the price");
-    if (x.checked !== true) throw new Error("Check the allergens against the label first");
+    if (price !== null && (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || price > 10_000)) throw new UserError("Check the price");
+    if (x.checked !== true) throw new UserError("Check the allergens against the label first");
     return { id: typeof x.id === "string" ? x.id : null, item: x.item as object, price };
   })
   .handler(async ({ data }) => {
     const all = await getItems();
     const old = data.id === null ? null : all[data.id];
-    if (old === undefined) throw new Error("That item has been removed");
+    if (old === undefined) throw new UserError("That item has been removed");
     const item = checkItem(data.item, Object.values(all).filter((i) => i !== old));
     const id = old?.id ?? `item-${crypto.randomUUID().slice(0, 8)}`;
-    if (data.price === null && (await cheapestFor({ ...item, id, price: 0 }, all)) === null) throw new Error("No supermarket product has that name and a size we can read, so type a price");
+    if (data.price === null && (await cheapestFor({ ...item, id, price: 0 }, all)) === null) throw new UserError("No supermarket product has that name and a size we can read, so type a price");
     const price = data.price === null ? null : { price: data.price, pricedOn: today() };
     // people's own prices are for the old pack
     const resized = old && (old.pack !== item.pack || old.unit !== item.unit);
@@ -45,7 +46,7 @@ export const deleteItem = createServerFn({ method: "POST" })
   .middleware([owner])
   .validator((d: unknown) => {
     const id = (d as { id?: unknown } | null)?.id;
-    if (typeof id !== "string") throw new Error("Unknown item");
+    if (typeof id !== "string") throw new UserError("Unknown item");
     return { id };
   })
   .handler(async ({ data }) => {

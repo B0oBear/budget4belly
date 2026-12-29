@@ -7,12 +7,13 @@ import { changing } from "./limits";
 import { saveWithin } from "./limits.server";
 import { todos } from "./schema";
 import { keepForUndo } from "./undo.server";
+import { UserError } from "../lib/userError";
 
 export type Todo = { id: number; title: string; done: boolean; createdAt: number };
 
 const id = (d: unknown) => {
   const n = Number((d as { id?: unknown })?.id);
-  if (!Number.isSafeInteger(n)) throw new Error("bad id");
+  if (!Number.isSafeInteger(n)) throw new UserError("bad id");
   return { id: n };
 };
 const mine = (todoId: number, userId: number) => and(eq(todos.id, todoId), eq(todos.userId, userId));
@@ -28,9 +29,9 @@ export const addTodo = createServerFn({ method: "POST" })
   .middleware([authedAs, changing])
   .validator((d: unknown) => {
     const title = String((d as { title?: unknown })?.title ?? "").trim();
-    if (!title || title.length > 500) throw new Error("title must be 1-500 characters");
+    if (!title || title.length > 500) throw new UserError("title must be 1-500 characters");
     const { at, done } = d as { at?: unknown; done?: unknown };
-    if (at !== undefined && (!Number.isSafeInteger(at) || Number(at) <= 0)) throw new Error("bad time");
+    if (at !== undefined && (!Number.isSafeInteger(at) || Number(at) <= 0)) throw new UserError("bad time");
     return { title, done: done === true, at: at === undefined ? null : Number(at) };
   })
   .handler(async ({ data: { title, done, at }, context }) => {

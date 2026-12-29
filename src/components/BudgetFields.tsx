@@ -3,6 +3,7 @@ import type { FoodPeriod, Range } from "../lib/budget";
 import { addDays, shortDate } from "../lib/plan";
 import { setWeekBudget } from "../server/planner";
 import { ErrorLine, fromMinor, toMinor, toMinorOrNil, useRun } from "./ui";
+import { UserError } from "../lib/userError";
 
 /** One amount, or between two. Read the result with `readRange`. `optional` lets them be left blank, which means no budget. */
 export function BudgetFields({ value, optional = false }: { value?: Range; optional?: boolean }) {
@@ -39,8 +40,8 @@ export function readRange(f: FormData, optional = false): Range {
   const read = optional ? toMinorOrNil : toMinor;
   const max = read(f.get("budgetMax"));
   const min = f.get("budgetKind") === "range" ? read(f.get("budgetMin")) : 0;
-  if (max < 1 && !optional) throw new Error("Enter a budget above zero");
-  if (min > max) throw new Error("The first amount should be lower than the second");
+  if (max < 1 && !optional) throw new UserError("Enter a budget above zero");
+  if (min > max) throw new UserError("The first amount should be lower than the second");
   return { min: min === max ? 0 : min, max };
 }
 

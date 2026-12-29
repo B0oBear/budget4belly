@@ -8,6 +8,7 @@ import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } f
 import { clientOf, type Incr, perClient, type take, takeGuess, takeOne } from "../lib/rateLimit";
 import { type Session, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
+import { UserError } from "../lib/userError";
 import { orm, stillExists } from "./db.server";
 import { hashPassword, outdated } from "./passwords.server";
 import { users } from "./schema";
@@ -87,8 +88,7 @@ export async function newRecoveryCode() {
 /** The stored form of a code someone typed, however they spaced it. */
 export const recoveryHashOf = (typed: string) => sha256(typed.toUpperCase().replace(/[^A-Z0-9]/g, ""));
 
-/** An error whose message is safe to show the user. */
-export class UserError extends Error {}
+export { UserError };
 
 const client = () => clientOf(getRequestHeader("cf-connecting-ip"));
 const incr: Incr = (key, by, opts) => kv.incr(key, by, opts);

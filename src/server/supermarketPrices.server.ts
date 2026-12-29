@@ -2,6 +2,7 @@
 // `observed_at` wherever freshness matters. The key is the SUPERMARKET_PRICES_API_KEY secret (`.env.cresslet` locally).
 // Names, offers and currencies are sometimes wrong at the source: treat them as text to show, nothing more.
 import { secrets } from "cresslet";
+import { UserError } from "../lib/userError";
 
 const BASE = "https://supermarket-prices.cresslet.dev/api/v1";
 
@@ -47,7 +48,8 @@ export type ProductQuery = {
 };
 export type ProductPage = { products: Product[]; total: number; next_offset: number | null };
 
-export class SupermarketPricesError extends Error {
+/** Only the owner sees these, on `/prices`. */
+export class SupermarketPricesError extends UserError {
   /** The HTTP status, or null when no usable answer came back. */
   status: number | null;
   /** Seconds to leave it, after a 429 too long to wait out. */
@@ -148,7 +150,9 @@ export function supermarketClient({
         throw new SupermarketPricesError("The supermarket prices key is missing, wrong or revoked: a new SUPERMARKET_PRICES_API_KEY is needed.", status);
       }
       if (status !== 429 && status < 500) {
-        throw new SupermarketPricesError(said ?? `The supermarket prices service answered with an error (${status}).`, status);
+        // its own words are for us: the owner is only shown ours
+        if (said) console.error(`Supermarket prices service, ${status}: ${said.slice(0, 200)}`);
+        throw new SupermarketPricesError(`The supermarket prices service answered with an error (${status}).`, status);
       }
 
       // a missing or unreadable Retry-After counts as a minute, which is what the limit is measured over

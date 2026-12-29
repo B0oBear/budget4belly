@@ -127,9 +127,13 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   answer counts: no signal or an error must never clear them. Unsent changes outlive a session, so they're kept 60 days (`madeAt`, `dropOld`) for the same person to sign in again,
   unless they discard them when signing out (`AccountMenu.tsx`).
   The service worker isn't used in `npm run dev`, so try changes to it with a real build.
+- `src/lib/hideErrors.ts` — people only ever see the message of a `UserError` (`src/lib/userError.ts`). Any other error on the server reaches them as "Something went wrong", because a failed query's
+  message has the SQL and its values in it. So `throw new UserError("…")` for anything meant for people, in lib files too, and never `new Error`: `tests/hideErrors.test.ts` fails on one.
+  Never put another error's message in a `UserError` or a response. The middleware in `src/start.ts` covers every server function (validators and middleware too) and server route, and `src/router.tsx` covers what loaders throw (not a promise a loader returns inside its data: reject those with an `Error`): don't catch errors just to hide them.
+  On the live app errors are logged with their type, SQL and stack, but not their messages, which can quote values: log one yourself with `describe`. Code on both sides matches some messages by their text ("Sign in first", `TOO_FAST`), so keep those word for word.
 - `src/server.ts` — the server's entry: puts the security headers (`src/lib/headers.ts`) on everything it answers, all of it `no-store`, so don't set `Cache-Control` in a route.
   Only a deployed app sends `frame-ancestors 'none'`, because Studio's preview shows the app in a frame. Files under `/assets/*` and `public/` get their headers from Cresslet, not from here.
-- `src/start.ts` — request middleware: CSRF check for non-GET requests, then the schema migrations.
+- `src/start.ts` — request middleware: hides errors, CSRF check for non-GET requests, then the schema migrations. Function middleware: hides errors.
 - `drizzle/` — migrations drizzle-kit generated from `schema.ts` (`NNNN_*.sql`, `meta/`, `migrations.js`), plus
   `migrations.d.ts` (their type; yours). Commit all of it; never edit or delete a migration that has been deployed.
 - `drizzle.config.ts` — drizzle-kit's config (`driver: "durable-sqlite"`: it writes `drizzle/migrations.js`).

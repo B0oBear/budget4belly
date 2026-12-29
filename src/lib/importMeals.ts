@@ -3,6 +3,7 @@
 import type { Slot } from "./food";
 import { checkRecipe, parseCount, parseLine, parseQty, parseUnit, parseWeight, type Line, type RecipeInput } from "./recipes";
 import type { Cell } from "./xlsx";
+import { UserError } from "./userError";
 
 export type Imported = { meals: RecipeInput[]; problems: { meal: string; messages: string[] }[] };
 /** A meal as read so far. The fields are what was typed; `errors` are about single lines of the file. */
@@ -23,7 +24,7 @@ function finish(drafts: Draft[]): Imported {
           name: d.name, slot: d.type.trim().toLowerCase() as Slot, servings: parseCount(d.servings), portion: parseWeight(d.portion),
           mins: parseCount(d.mins), category: d.category, ingredients: d.ingredients, steps: d.steps,
         });
-        if (seen.has(recipe.name.toLowerCase())) throw new Error("Another meal in this file has the same name");
+        if (seen.has(recipe.name.toLowerCase())) throw new UserError("Another meal in this file has the same name");
         seen.add(recipe.name.toLowerCase());
         out.meals.push(recipe);
       } catch (e) {
@@ -43,10 +44,10 @@ export function readRows(rows: Cell[][]): Imported {
   const str = (c: Cell | undefined) => (typeof c === "object" ? "" : String(c ?? "").trim());
   const find = (row: Cell[], c: Column) => row.findIndex((cell) => str(cell).toLowerCase().startsWith(COLUMNS[c]));
   const top = rows.findIndex((r) => find(r, "name") >= 0 && find(r, "ingredient") >= 0);
-  if (top < 0) throw new Error("We couldn't find the template's column headings. Download the template and fill that in");
+  if (top < 0) throw new UserError("We couldn't find the template's column headings. Download the template and fill that in");
   const at = Object.fromEntries((Object.keys(COLUMNS) as Column[]).map((c) => [c, find(rows[top], c)])) as Record<Column, number>;
   const missing = (Object.keys(COLUMNS) as Column[]).filter((c) => at[c] < 0 && c !== "portion" && c !== "mins" && c !== "category");
-  if (missing.length) throw new Error(`The file is missing the "${COLUMNS[missing[0]]}" column. Download the template again to see how it should look`);
+  if (missing.length) throw new UserError(`The file is missing the "${COLUMNS[missing[0]]}" column. Download the template again to see how it should look`);
 
   const drafts: Draft[] = [];
   rows.slice(top + 1).forEach((row, i) => {
@@ -92,7 +93,7 @@ export function readText(text: string): Imported {
       return;
     }
     const d = drafts.at(-1);
-    if (!d) throw new Error(`Line ${i + 1} comes before any meal. Start each meal with a line like "MEAL: Beef Chilli"`);
+    if (!d) throw new UserError(`Line ${i + 1} comes before any meal. Start each meal with a line like "MEAL: Beef Chilli"`);
     if (field && key !== "ingredients" && key !== "steps") {
       d[({ type: "type", category: "category", servings: "servings", "portion weight": "portion", minutes: "mins" } as const)[key as "type"]] = field[2];
       part = null;
@@ -129,7 +130,7 @@ function decode(bytes: Uint8Array) {
 
 /** Reads a filled-in template. Throws a message fit to show when it can't be read at all. */
 export async function readMealFile(file: File): Promise<Imported> {
-  if (file.size > 5_000_000) throw new Error("That file is over 5MB. Split it into smaller ones");
+  if (file.size > 5_000_000) throw new UserError("That file is over 5MB. Split it into smaller ones");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = file.name.toLowerCase().split(".").pop();
   let out: Imported;
@@ -140,12 +141,12 @@ export async function readMealFile(file: File): Promise<Imported> {
     try {
       sheets = readXlsx(bytes);
     } catch {
-      throw new Error("We couldn't open that workbook. Save it again as an Excel workbook (.xlsx), without a password");
+      throw new UserError("We couldn't open that workbook. Save it again as an Excel workbook (.xlsx), without a password");
     }
     const sheet = sheets.find((s) => s.name.trim().toLowerCase() === "meals") ?? sheets[0];
     out = readRows(sheet?.rows ?? []);
-  } else throw new Error("Choose an Excel workbook (.xlsx) or a text file (.txt)");
-  if (!out.meals.length && !out.problems.length) throw new Error("There are no meals in that file yet. Fill in the template, save it and choose it again");
+  } else throw new UserError("Choose an Excel workbook (.xlsx) or a text file (.txt)");
+  if (!out.meals.length && !out.problems.length) throw new UserError("There are no meals in that file yet. Fill in the template, save it and choose it again");
   return out;
 }
 

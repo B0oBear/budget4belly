@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { isOffline } from "../lib/offline";
+import { UserError } from "../lib/userError";
 
 /** Runs a change, then reloads the page's data. `error` is what to show when it failed. */
 export function useRun() {
@@ -30,7 +31,7 @@ export const list = (words: string[]) => words.join(", ").replace(/, ([^,]*)$/, 
 /** "12.50" → 1250. Throws a message fit to show. */
 export function toMinor(v: unknown) {
   const s = String(v ?? "").replace(/[\s,£$€]/g, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new Error("Enter an amount like 12.50");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) throw new UserError("Enter an amount like 12.50");
   return Math.round(Number(s) * 100);
 }
 /** The same for a field that can be left blank, which counts as 0. */

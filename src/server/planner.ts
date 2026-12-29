@@ -186,7 +186,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       readMarks(me, week),
       readPrices(me),
       readStock(me, week),
-      orm.select({ id: todos.id, title: todos.title, done: todos.done }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
+      orm.select({ id: todos.id, title: todos.title, done: todos.done, at: todos.createdAt }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
       readRatings(me),
       readTags(me),
       readExchanges(me),

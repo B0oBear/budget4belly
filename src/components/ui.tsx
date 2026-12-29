@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
+import { isOffline } from "../lib/offline";
 
 /** Runs a change, then reloads the page's data. `error` is what to show when it failed. */
 export function useRun() {
@@ -14,7 +15,7 @@ export function useRun() {
       await router.invalidate();
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(isOffline(e) ? "You're offline. Connect to the internet and try again." : e instanceof Error ? e.message : String(e));
       return false;
     } finally {
       setBusy(false);

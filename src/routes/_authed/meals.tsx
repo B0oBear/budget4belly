@@ -14,6 +14,7 @@ import { budgetFor, showRange } from "../../lib/budget";
 import { loadPlanner, plannedWeek } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
 import { addDays, dayName, monthOnly, shortDate, weekDays, weekMonths } from "../../lib/plan";
+import { useSaveList } from "../../lib/offlineStore";
 import { clearSlot, planWeek } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/meals")({
@@ -35,6 +36,7 @@ const countOf = (n: number, slot: Slot) => `${n} ${n === 1 ? KINDS[slot].one : K
 
 function Meals() {
   const d = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
   const { settings: s, week } = d;
   const { run, busy, error } = useRun();
   const [open, setOpen] = useState<{ date: string; slot: Slot } | null>(null);
@@ -49,6 +51,7 @@ function Meals() {
   const { pricing, have, people, size } = w;
   const doubles = useMemo(() => batches(d.meals, menu), [d.meals, menu]);
   const items = shoppingList(menu, d.meals.map((m) => m.recipeId), people * size, pricing, d.stock);
+  useSaveList(user.id, d);
   const total = shopTotal(items, have);
   const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;

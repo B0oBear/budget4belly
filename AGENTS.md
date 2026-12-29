@@ -93,8 +93,12 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - `src/lib/exportList.ts` — what "Export to…" on `/shopping` takes away (`components/ExportList.tsx`), as text. `lib/docx.ts` writes the same as a
   Word document. Both run in the browser.
 - The app can be installed on a phone's home screen: `public/manifest.webmanifest`, the icons beside it (drawn from `favicon.svg` on a plain cream square), and
-  `components/InstallApp.tsx` ("Install" in the account menu, steps for iPhones, the status bar's colour). `public/sw.js` only shows a "You're offline" page: don't
-  cache pages or server functions in it, they hold people's own data. Anything fixed to a screen edge needs `env(safe-area-inset-*)`.
+  `components/InstallApp.tsx` ("Install" in the account menu, steps for iPhones, the status bar's colour). `public/sw.js` saves the `/offline` page (signed out) and the
+  built files: don't cache other pages or server functions in it, they hold people's own data. Anything fixed to a screen edge needs `env(safe-area-inset-*)`.
+- The shopping list works offline. `lib/offline.ts` has the sums, `lib/offlineStore.ts` keeps the last three weeks' lists and any unsent changes in `localStorage` and sends them,
+  and `components/OfflineList.tsx` shows it at `/offline` and when a page can't load. Ticks and extras on `/shopping` always go through `change()`, online too, and must be safe to send
+  twice: say how things end up (`done: true`), never "switch it". Any page that can change a week's shop calls `useSaveList`. Nothing personal may be rendered on the server at `/offline`.
+  The service worker isn't used in `npm run dev`, so try changes to it with a real build.
 - `src/start.ts` — request middleware: CSRF check for non-GET requests, then the schema migrations.
 - `drizzle/` — migrations drizzle-kit generated from `schema.ts` (`NNNN_*.sql`, `meta/`, `migrations.js`), plus
   `migrations.d.ts` (their type; yours). Commit all of it; never edit or delete a migration that has been deployed.

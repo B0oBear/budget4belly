@@ -5,6 +5,7 @@ import {
   Link,
   Outlet,
   Scripts,
+  useLocation,
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
@@ -12,7 +13,10 @@ import type { ReactNode } from "react";
 import { AccountMenu } from "../components/AccountMenu";
 import { TAB_ICONS } from "../components/icons";
 import { installScript, useAppShell } from "../components/InstallApp";
+import { OfflineList } from "../components/OfflineList";
 import { ThemeToggle } from "../components/ui";
+import { isOffline } from "../lib/offline";
+import { useOwner, useSync } from "../lib/offlineStore";
 import { themeScript } from "../lib/themes";
 import { UndoProvider } from "../components/Undo";
 import { getUser, type User } from "../server/auth";
@@ -77,9 +81,17 @@ const TABS = [
   { to: "/shopping", label: "Shopping" }, { to: "/budget", label: "Budget" },
 ] as const;
 
+/** The offline page has a header of its own, and is the same for everyone. */
 function Layout() {
+  return useLocation({ select: (l) => l.pathname }) === "/offline" ? <Outlet /> : <App />;
+}
+
+function App() {
   const { user } = Route.useRouteContext();
-  useAppShell();
+  const router = useRouter();
+  useAppShell(!!user);
+  useOwner(user?.id ?? null);
+  useSync(user ? () => router.invalidate() : undefined);
   return (
     <UndoProvider>
       <header className={user ? "topbar has-tabs" : "topbar"}>
@@ -108,6 +120,7 @@ function Layout() {
 
 function ErrorPage({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
+  if (isOffline(error)) return <OfflineList />;
   return (
     <main className="page narrow">
       <h1>Something went wrong</h1>

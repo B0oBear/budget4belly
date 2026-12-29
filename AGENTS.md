@@ -38,7 +38,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   (`pickedItems`), so anything that looks an ingredient up by id in a set or table must go through `baseId` or `of`. If the product goes, the recipe uses the generic item.
 - Don't delete an ingredient id: if it's merged into another, add it to `MERGED` (`lib/food.ts`), because saved food needs still use it.
 - New built-in meals: ingredients go in `ROWS` (`lib/food.ts`) and, always, `CONTAINS`/`MAYBE` (`lib/needs.ts`), where no tag means
-  it's safe for everyone. Recipes are in `RECIPES` (`lib/food.ts`), which ends with the 126 from a 52-week 1,500 kcal plan (`lib/planRecipes.ts`). A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
+  it's safe for everyone. Recipes are in `RECIPES` (`lib/food.ts`), which ends with ones from a 52-week 1,500 kcal plan (`lib/planRecipes.ts`), then meat, noodles and desserts (`lib/moreRecipes.ts`; a dessert's slot is snack).
+  Methods never give amounts except water "per person", because the ingredients list is scaled to the household. To retire a recipe, move its plans, ratings and tags to another in a custom migration, like `0020_retired_recipes.sql`. A built-in ingredient takes over from an added item with the same name. Never rename or reuse recipe ids.
 - Recipe names are always in title case, ours and people's own: `titleCase` (`src/lib/titleCase.ts`) holds the rules. `r()` applies it to built-in ones and `checkRecipe`
   to anything typed or imported, before it's saved. Write new names that way in the source too, never lowercase a recipe name to show it, and use `titleCase` for
   any new way to add one. It only changes capitals: keep the wording, punctuation and UK spelling. The rules:
@@ -48,6 +49,11 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   4. Capitalize a short word that's an adverb or part of a phrasal verb (Set Up, Log In). Verbs it knows are in `PHRASAL`: add any that are missing.
   5. Hyphenated words: capitalize the first part, and the others by rule 3 (One-Pot, Out-of-the-Box, Two-Thirds).
   6. Keep brands, acronyms, units and URLs as typed (iPhone, UK, kWh).
+- `src/lib/categories.ts` — what kind of dish each recipe is (Soups, Curries), to browse by on `/recipes`. Get it from `categoryOf`. A new built-in recipe needs its id adding there.
+  People can type a category of their own (`recipes.category`), and `categoryName` turns "soup" into Soups.
+- The owner's own recipes are everyone's: `readRecipes` (`planner.ts`) adds them to each person's as `shared`, and only `readOwn` is for changing. Anyone else's stay theirs.
+  The owner can add any number. Everyone else can add `LIMITS.recipes` of their own, and neither built-in nor shared ones count towards it.
+- `src/lib/tags.ts` — tags people give any meal (`recipe_tags`, `components/Tags.tsx`), private to them, to filter by on `/recipes` and when picking a planned meal.
 - `src/lib/eaters.ts` — who the food is for (`settings.eaters`; null means `people` adults on 2,000 kcal) and their daily calories: a guide by woman/man and lose/maintain/gain,
   or a goal they typed. Recipes are written for a 1,500 kcal plan, so amounts are scaled: always pass `householdOf(settings).size` to `costPerPerson` and `nutrition`,
   and `people * size` as the portions to `shoppingList` and `pickMeals`. `pickMeals` keeps each day near `DAY_KCAL` in single portions, which `size` turns into the goal.

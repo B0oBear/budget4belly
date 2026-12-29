@@ -2,6 +2,7 @@
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
 // allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
 import { customId, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
+import { categoryName } from "./categories";
 import { titleCase } from "./titleCase";
 
 export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
@@ -12,12 +13,15 @@ export type RecipeInput = {
   /** Grams in one portion, when they gave it. */
   portion: number | null;
   mins: number | null;
+  /** One of ours or their own (lib/categories.ts). */
+  category: string | null;
   /** For the whole recipe, not one person. */
   ingredients: Line[]; steps: string[];
 };
-export type OwnRecipe = RecipeInput & { id: number };
+/** `shared` is one of the owner's, in someone else's list: they can plan it but not change it. */
+export type OwnRecipe = RecipeInput & { id: number; shared?: boolean };
 
-export const LIMITS = { recipes: 200, name: 80, servings: 50, ingredients: 40, ingredient: 60, steps: 30, step: 500 };
+export const LIMITS = { recipes: 200, name: 80, category: 30, servings: 50, ingredients: 40, ingredient: 60, steps: 30, step: 500 };
 
 /** Grams or ml in one of each. Fluid ounces and pints are UK ones. */
 const UNITS: Record<Unit, { kind: "g" | "ml" | "item"; size: number }> = {
@@ -85,6 +89,9 @@ export function checkRecipe(d: unknown): RecipeInput {
   const mins = x.mins ?? null;
   if (mins !== null && !whole(mins, 1440)) throw new Error("Minutes should be a whole number from 1 to 1440");
 
+  const category = clean(x.category) ? categoryName(clean(x.category)) : null;
+  if (category && category.length > LIMITS.category) throw new Error(`Keep the category under ${LIMITS.category} characters`);
+
   const list = (v: unknown, what: string, max: number) => {
     if (!Array.isArray(v) || !v.length) throw new Error(`Add at least one ${what}`);
     if (v.length > max) throw new Error(`That's more than ${max} ${what}s`);
@@ -105,7 +112,7 @@ export function checkRecipe(d: unknown): RecipeInput {
     if (s.length > LIMITS.step) throw new Error(`Keep step ${i + 1} under ${LIMITS.step} characters`);
     return s;
   });
-  return { name, slot: x.slot as Slot, servings: x.servings as number, portion: portion as number | null, mins: mins as number | null, ingredients, steps };
+  return { name, slot: x.slot as Slot, servings: x.servings as number, portion: portion as number | null, mins: mins as number | null, category, ingredients, steps };
 }
 
 // Only true synonyms: "almond milk" must never count as milk, nor "egg noodles" as noodles.
@@ -201,7 +208,7 @@ export function toRecipe(x: OwnRecipe, items: Items): Recipe {
     uses[id] = (uses[id] ?? 0) + q / x.servings;
     return { id, food, name: pick?.name ?? l.name, unit: l.unit, qty: l.qty / x.servings };
   });
-  return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: true, portion: x.portion ?? undefined, lines };
+  return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: !x.shared, shared: x.shared, category: x.category ?? undefined, portion: x.portion ?? undefined, lines };
 }
 
 const num = (n: number) => String(+n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0));

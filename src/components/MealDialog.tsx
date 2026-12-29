@@ -10,6 +10,7 @@ import { Dialog } from "./Dialog";
 import { MealSearch } from "./MealSearch";
 import { RATING_LABELS, RatingButtons } from "./Rating";
 import { RecipeDetails } from "./RecipeDetails";
+import { TagEditor } from "./Tags";
 import { ErrorLine, list, useRun } from "./ui";
 
 /** One meal of the week: its recipe, and the others it can be swapped for. `swap` opens it at those. Saves what's picked, then closes. */
@@ -23,7 +24,7 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
   const batch = batches(d.meals, menu).get(mealKey({ date, slot }));
   const best = useMemo(() => bestPicks(w, { date, slot }), [w, date, slot]);
   const others = recipesFor(slot, menu).filter((x) => x.id !== recipeId)
-    .map((x) => ({ x, sum: costPerPerson(x, pricing, size), rating: x.rating }))
+    .map((x) => ({ x, sum: costPerPerson(x, pricing, size), rating: x.rating, tags: d.tags[x.id] }))
     .sort((a, b) => a.sum - b.sum)
     .map(({ sum, ...row }) => ({ ...row, cost: unpriced(Object.keys(row.x.uses), pricing).length ? null : sum }));
   useEffect(() => {
@@ -36,7 +37,7 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
       {(close) => {
         const save = async (change: () => Promise<unknown>) => { if (await run(change)) close(); };
         const option = (x: Recipe, price: string) => {
-          const notes = [x.mins && `${x.mins} min`, x.own && "your recipe", x.unchecked && "check the label", x.rating && `you rated it "${RATING_LABELS[x.rating].toLowerCase()}"`].filter(Boolean).join(", ");
+          const notes = [x.mins && `${x.mins} min`, x.own && "your recipe", x.unchecked && "check the label", x.rating && `you rated it "${RATING_LABELS[x.rating].toLowerCase()}"`, ...(d.tags[x.id] ?? [])].filter(Boolean).join(", ");
           return (
             <li key={x.id}>
               <button className="pick" disabled={busy} onClick={() => save(() => setMeal({ data: { date, slot, recipeId: x.id } }))}>
@@ -72,6 +73,8 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
                 {(recipe.rating === "ok" || recipe.rating === "no") && (
                   <p className="note"><strong>{recipe.rating === "ok" ? "You rated this just OK." : "You gave this a thumbs down."}</strong> You may want to swap it for one below.</p>
                 )}
+                <h3>Your tags</h3>
+                <TagEditor recipeId={recipe.id} name={recipe.name} tags={d.tags} />
                 <button className="secondary" disabled={busy} onClick={() => save(() => setMeal({ data: { date, slot, recipeId: null } }))}>Take off the plan</button>
               </>
             )}

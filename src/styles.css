@@ -460,3 +460,22 @@ button.more:hover, button.more[aria-expanded="true"] { background: var(--track);
   .kind + .kind { border-top: 1px solid var(--border); }
   .kind-actions { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; min-width: 172px; margin: 0; }
 }
+
+/* Recipes: meals as cards, a few from each category until one is chosen. */
+.meal-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; max-width: 540px; }
+.meal-selects label { display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; font-weight: 600; }
+.meal-selects select { width: 100%; }
+.meal-group { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.meal-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.meal-cards li { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
+.meal-cards .row-button { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; }
+.meal-cards .row-button small { color: var(--muted); }
+.meal-cards .rate-button { align-self: flex-start; }
+.meal-cards .rating > div { flex-wrap: wrap; }
+@media (max-width: 960px) { .meal-cards { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 400px) { .meal-cards { gap: 8px; } .meal-cards li { padding: 10px; } }
+.meal-cards .tag-line { font-weight: 600; color: var(--text); }
+.tag-editor { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.tag-editor input { flex: 1 1 160px; }
+.tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tags li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 2px 14px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--bg); overflow-wrap: anywhere; }

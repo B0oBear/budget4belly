@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ingredient, INGREDIENTS, productId, SLOTS, type Items, type Slot } from "../lib/food";
 import { checkRecipe, knownId, LIMITS, parseCount, parseQty, parseWeight, UNIT_GROUPS, type OwnRecipe, type RecipeInput, type Unit } from "../lib/recipes";
+import { CATEGORIES } from "../lib/categories";
 import type { BasePrice } from "../lib/basePrice";
 import { saveRecipe } from "../server/planner";
 import { ProductPicker } from "./ProductPicker";
@@ -9,7 +10,7 @@ import { ErrorLine, list, useRun } from "./ui";
 type Row = { key: number; qty: string; unit: Unit; name: string; /** the exact product they chose, and its name */ product?: number; label?: string };
 
 /** Adds a recipe, or changes `recipe`. */
-export function RecipeForm({ recipe, items, base, onDone }: { recipe?: OwnRecipe; items: Items; base: Record<string, BasePrice>; onDone: () => void }) {
+export function RecipeForm({ recipe, categories, items, base, onDone }: { recipe?: OwnRecipe; /** ones they've made up */ categories: string[]; items: Items; base: Record<string, BasePrice>; onDone: () => void }) {
   const { run, busy, error } = useRun();
   const [wrong, setWrong] = useState<string | null>(null);
   const next = useRef(1000);
@@ -30,7 +31,7 @@ export function RecipeForm({ recipe, items, base, onDone }: { recipe?: OwnRecipe
     let checked: RecipeInput;
     try {
       checked = checkRecipe({
-        name: f.get("name"), slot: f.get("slot"), servings: parseCount(f.get("servings")), portion: parseWeight(f.get("portion")), mins: parseCount(f.get("mins")),
+        name: f.get("name"), slot: f.get("slot"), category: f.get("category"), servings: parseCount(f.get("servings")), portion: parseWeight(f.get("portion")), mins: parseCount(f.get("mins")),
         // rows left empty are spare
         ingredients: rows.filter((r) => r.name.trim() || r.qty.trim()).map((r) => ({ qty: parseQty(r.qty), unit: r.unit, name: r.name, product: r.product })),
         steps: steps.map((s) => s.text).filter((s) => s.trim()),
@@ -52,6 +53,10 @@ export function RecipeForm({ recipe, items, base, onDone }: { recipe?: OwnRecipe
             <select name="slot" required defaultValue={recipe?.slot ?? "dinner"}>
               {SLOTS.map((s: Slot) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
             </select>
+          </label>
+          <label>Category (optional)
+            <input name="category" list="categories" maxLength={LIMITS.category} defaultValue={recipe?.category ?? ""} placeholder="Pick or type one" />
+            <datalist id="categories">{[...new Set([...CATEGORIES, ...categories])].map((c) => <option key={c} value={c} />)}</datalist>
           </label>
           <label>Servings<input name="servings" required inputMode="numeric" defaultValue={recipe?.servings} placeholder="4" /></label>
           <label>Portion weight (optional)<input name="portion" defaultValue={recipe?.portion ? `${recipe.portion}g` : ""} placeholder="350g or 12 oz" /></label>

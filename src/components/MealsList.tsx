@@ -1,11 +1,14 @@
 import { useState } from "react";
+import { categoryOf } from "../lib/categories";
 import type { Household } from "../lib/eaters";
 import { costPerPerson, type Menu, money, type Pricing, type Rating, RATINGS, type Ratings, type Recipe, RECIPES, unpriced } from "../lib/food";
+import type { Tags } from "../lib/tags";
 import type { FoodNeeds } from "../lib/needs";
 import { Dialog } from "./Dialog";
 import { MealSearch } from "./MealSearch";
 import { RATING_LABELS, RatingButtons, RatingIcon } from "./Rating";
 import { RecipeDetails } from "./RecipeDetails";
+import { TagEditor } from "./Tags";
 import { Fold } from "./ui";
 
 const EFFECTS: Record<Rating, string> = {
@@ -13,26 +16,27 @@ const EFFECTS: Record<Rating, string> = {
 };
 
 /** Every meal, ours and the user's own, to find, open and rate. */
-export function MealsList({ own, menu, ratings, pricing, needs, household }: {
-  own: Recipe[]; menu: Menu; ratings: Ratings; pricing: Pricing; needs: FoodNeeds; household: Household;
+export function MealsList({ own, menu, ratings, tags, pricing, needs, household }: {
+  own: Recipe[]; menu: Menu; ratings: Ratings; tags: Tags; pricing: Pricing; needs: FoodNeeds; household: Household;
 }) {
   const [open, setOpen] = useState<Recipe | null>(null);
   const [rating, setRating] = useState<string | null>(null);
-  const rows = [...RECIPES, ...own].sort((a, b) => a.name.localeCompare(b.name, "en")).map((x) => {
+  const rows = [...RECIPES, ...own].map((x) => {
     // the menu's version has the swaps for their food needs, so it costs what the Meals page says
     const fitted = menu.get(x.id);
-    return { x, rating: ratings[x.id], cost: fitted && !unpriced(Object.keys(fitted.uses), pricing).length ? costPerPerson(fitted, pricing, household.size) : null };
+    return { x, rating: ratings[x.id], tags: tags[x.id], cost: fitted && !unpriced(Object.keys(fitted.uses), pricing).length ? costPerPerson(fitted, pricing, household.size) : null };
   });
   return (
     <section className="card" id="meals-list">
-      <MealSearch rows={rows} items={pricing.items} currency={pricing.currency} bySlot>
+      <MealSearch rows={rows} items={pricing.items} currency={pricing.currency} browse>
         {(shown) => (
-          <ul className="lines">
-            {shown.map(({ x, cost, rating: rated }) => (
-              <li key={x.id} className="rate">
+          <ul className="meal-cards">
+            {shown.map(({ x, cost, rating: rated, tags: labels }) => (
+              <li key={x.id}>
                 <button type="button" className="row-button" onClick={() => setOpen(x)}>
                   {x.name}
                   <small>{[x.own && "Your recipe", x.mins && `${x.mins} min`, cost !== null && `about ${money(cost, pricing.currency)} each`, !menu.has(x.id) && "doesn't fit your food needs"].filter(Boolean).join(", ")}</small>
+                  {labels && <small className="tag-line">{labels.join(", ")}</small>}
                 </button>
                 <button
                   type="button" className={rated ? "rate-button on" : "rate-button"} aria-expanded={rating === x.id}
@@ -62,7 +66,7 @@ export function MealsList({ own, menu, ratings, pricing, needs, household }: {
           {(close) => (
             <>
               <div className="split dialog-top">
-                <p className="muted cap">{open.slot}</p>
+                <p className="muted"><span className="cap">{open.slot}</span>, {categoryOf(open)}</p>
                 <button className="link" onClick={close}>Close</button>
               </div>
               <h2>{open.name}</h2>
@@ -71,6 +75,8 @@ export function MealsList({ own, menu, ratings, pricing, needs, household }: {
               </RecipeDetails>
               <h3>Your rating</h3>
               <RatingButtons recipeId={open.id} name={open.name} rating={ratings[open.id]} />
+              <h3>Your tags</h3>
+              <TagEditor recipeId={open.id} name={open.name} tags={tags} />
             </>
           )}
         </Dialog>

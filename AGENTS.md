@@ -103,6 +103,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   and `components/OfflineList.tsx` shows it at `/offline` and when a page can't load. Ticks and extras on `/shopping` always go through `change()`, online too, and must be safe to send
   twice: say how things end up (`done: true`), never "switch it". Any page that can change a week's shop calls `useSaveList`. Nothing personal may be rendered on the server at `/offline`.
   The service worker isn't used in `npm run dev`, so try changes to it with a real build.
+- `src/server.ts` — the server's entry: puts the security headers (`src/lib/headers.ts`) on everything it answers, all of it `no-store`, so don't set `Cache-Control` in a route.
+  Only a deployed app sends `frame-ancestors 'none'`, because Studio's preview shows the app in a frame. Files under `/assets/*` and `public/` get their headers from Cresslet, not from here.
 - `src/start.ts` — request middleware: CSRF check for non-GET requests, then the schema migrations.
 - `drizzle/` — migrations drizzle-kit generated from `schema.ts` (`NNNN_*.sql`, `meta/`, `migrations.js`), plus
   `migrations.d.ts` (their type; yours). Commit all of it; never edit or delete a migration that has been deployed.

@@ -54,6 +54,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - `src/lib/categories.ts` — what kind of dish each recipe is (Soups, Curries), to browse by on `/recipes`. Get it from `categoryOf`. A new built-in recipe needs its id adding there.
   People can type a category of their own (`recipes.category`), and `categoryName` turns "soup" into Soups.
 - The owner's own recipes are everyone's: `readRecipes` (`planner.ts`) adds them to each person's as `shared`, and only `readOwn` is for changing. Anyone else's stay theirs.
+  Others get the owner's own prices only for custom ingredients in those recipes (`sharedPrices`, `lib/recipes.ts`), never the rest.
   The owner can add any number. Everyone else can add `LIMITS.recipes` of their own, and neither built-in nor shared ones count towards it.
 - `src/lib/exchanges.ts` — ingredients people swap in a recipe because they want to (`recipe_exchanges`, `components/Ingredients.tsx`), or leave out. They count every time that person has the recipe.
   Food needs still decide: `menuFor` ignores one that no longer suits, and one that suits can bring a recipe onto the menu. Always pass `menuFor` the `exchanges`, and read what a recipe uses from the

@@ -27,9 +27,12 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are
     upgraded when people sign in. `commonPasswords.server.ts` is the list nobody may choose from: only server code may import it.
-  - `auth.server.ts` — sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters, per client; returns a function that
+  - `auth.server.ts` — sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day; saved and ended only through `sessions.server.ts`), `rateLimit` (kv counters, per client; returns a function that
     takes the attempt back, for limits that only count failures) and `limitGuesses` for passwords. The rules and numbers are in `src/lib/rateLimit.ts`: clients come from `cf-connecting-ip` only
     (never `x-forwarded-for`, which visitors can set), IPv6 by /64. Don't add a limit everyone shares, or one per account that refuses everybody: either lets one person lock others out.
+  - `sessions.server.ts` — an account keeps its 20 most recently renewed sessions (`MAX_SESSIONS`, `src/lib/session.ts`): starting or renewing one ends the oldest over that. Each session has a second `kv` row,
+    `sessions:<userId>:<its key>`, so an account's are found without reading everyone's. They must be written and deleted together, in one transaction, and renewing must never bring back one that has ended.
+    Sessions from before this have no second row until they're renewed, so `erase` still looks for those by what's in them.
   - `limits.ts`, `limits.server.ts` — how much each account can keep and how fast it can change things; the numbers and messages are in `src/lib/limits.ts`. Every server function that changes
     what someone has uses the `changing` middleware instead of `authed` (`[authedAs, changing]` for ones sent from the offline list), and anything that can add rows to a table with a `userId` saves
     them with `saveWithin`, never a bare insert. A new table like that needs a row in `STORED`. A price or tick is only for an ingredient `inReach` (`lib/exchanges.ts`): `markItem` quietly drops

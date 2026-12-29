@@ -1,6 +1,7 @@
 // What the app keeps about people, for anyone to read. It has to match what the code does, so change it along with anything new that's stored, sent anywhere or shown to someone else.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CHANGE_DAYS, LIST_DAYS } from "../lib/offline";
+import { MAX_SESSIONS } from "../lib/session";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({ meta: [{ title: "Privacy | Budget for Your Belly" }] }),
@@ -42,7 +43,7 @@ function Privacy() {
         <ul>
           <li><strong>Your account and everything in it</strong>: until you delete it. We don't delete accounts that aren't used.</li>
           <li><strong>Something you delete in the app</strong>: where there's an Undo button, for about 10 minutes, so it can bring it back.</li>
-          <li><strong>Staying signed in</strong>: 30 days from when you last opened the app.</li>
+          <li><strong>Staying signed in</strong>: 30 days from when you last opened the app, in up to {MAX_SESSIONS} browsers or devices at once. Signing in on another signs out the one that's gone longest without being opened, give or take a day.</li>
           <li><strong>Counts of attempts, with internet addresses</strong>: about an hour.</li>
           <li><strong>Shopping lists on your device</strong>: until you sign out there, or {LIST_DAYS} days after they were last saved.</li>
           <li><strong>Changes that haven't been sent</strong>: up to {CHANGE_DAYS} days on that device, even if you sign out, unless you choose to discard them.</li>

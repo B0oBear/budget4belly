@@ -127,7 +127,7 @@ export const meals = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.date, t.slot] })],
 );
 
-/** Recipes people added themselves. Plans refer to one as "own-<id>" (ownId in lib/recipes.ts). */
+/** Recipes people added themselves. The owner's are everyone's (readRecipes in planner.ts). Plans refer to one as "own-<id>" (ownId in lib/recipes.ts). */
 export const recipes = sqliteTable(
   "recipes",
   {
@@ -139,6 +139,8 @@ export const recipes = sqliteTable(
     /** Grams in one portion. */
     portion: integer(),
     mins: integer(),
+    /** What kind of dish it is (lib/categories.ts). Null until they choose. */
+    category: text(),
     ingredients: text({ mode: "json" }).$type<Line[]>().notNull(),
     steps: text({ mode: "json" }).$type<string[]>().notNull(),
   },
@@ -150,6 +152,13 @@ export const ratings = sqliteTable(
   "ratings",
   { userId: owner(), recipeId: text("recipe_id").notNull(), rating: text().$type<Rating>().notNull() },
   (t) => [primaryKey({ columns: [t.userId, t.recipeId] })],
+);
+
+/** Labels people make up for meals, ours or anyone's they can see. Only they see them. */
+export const recipeTags = sqliteTable(
+  "recipe_tags",
+  { userId: owner(), recipeId: text("recipe_id").notNull(), tag: text().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.recipeId, t.tag] })],
 );
 
 /** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */

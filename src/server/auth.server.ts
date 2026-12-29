@@ -109,3 +109,9 @@ export async function rateLimit(scope: string, max: number, windowSec: number) {
     }
   }
 }
+
+/** The account that runs the app, whose recipes everyone gets. Null when there isn't one. */
+export async function ownerId(): Promise<number | null> {
+  const email = secrets.optional("OWNER_EMAIL")?.trim().toLowerCase();
+  return email ? (await orm.select({ id: users.id }).from(users).where(eq(users.email, email)).get())?.id ?? null : null;
+}

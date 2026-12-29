@@ -22,7 +22,7 @@ import { deleteTodo } from "../../server/todos";
 export const Route = createFileRoute("/_authed/shopping")({
   validateSearch: weekSearch,
   loaderDeps: ({ search }) => ({ week: search.week }),
-  loader: ({ deps }) => loadPlanner(deps),
+  loader: ({ context, deps }) => loadPlanner(context.user.id, deps),
   head: () => ({ meta: [{ title: "Shopping | Budget for Your Belly" }] }),
   component: Shopping,
 });

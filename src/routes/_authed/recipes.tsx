@@ -17,7 +17,7 @@ import { deleteRecipe, setPrice } from "../../server/planner";
 export const Route = createFileRoute("/_authed/recipes")({
   /** `copy` is the recipe to start a new one from, with this person's changes in it. */
   validateSearch: (s: Record<string, unknown>): { copy?: string } => (typeof s.copy === "string" ? { copy: s.copy } : {}),
-  loader: () => loadPlanner(),
+  loader: ({ context }) => loadPlanner(context.user.id),
   head: () => ({ meta: [{ title: "Recipes | Budget for Your Belly" }] }),
   component: Recipes,
 });

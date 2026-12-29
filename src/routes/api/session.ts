@@ -12,8 +12,8 @@ export const Route = createFileRoute("/api/session")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        // whose unsent changes are on the device
-        const ids = (new URL(request.url).searchParams.get("ids") ?? "").split(",").filter((x) => /^\d{1,16}$/.test(x)).slice(0, 20).map(Number);
+        // whose unsent changes are on the device. SQLite takes 100 values at most on the live app
+        const ids = (new URL(request.url).searchParams.get("ids") ?? "").split(",").filter((x) => /^\d{1,16}$/.test(x)).slice(0, 90).map(Number);
         const there = ids.length ? (await orm.select({ id: users.id }).from(users).where(inArray(users.id, ids))).map((x) => x.id) : [];
         return Response.json({ userId: (await currentUser())?.id ?? null, gone: ids.filter((id) => !there.includes(id)) });
       },

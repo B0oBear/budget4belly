@@ -14,7 +14,7 @@ import { saveSettings } from "../../server/planner";
 const DAYS = weekDays("2024-01-01").map((d, i) => [(i + 1) % 7, dayName(d)] as const);
 
 export const Route = createFileRoute("/_authed/setup")({
-  loader: () => askPlanner(),
+  loader: ({ context }) => askPlanner(context.user.id),
   head: () => ({ meta: [{ title: "Settings | Budget for Your Belly" }] }),
   component: Setup,
 });

@@ -13,7 +13,7 @@ import { useSaveList } from "../../lib/offlineStore";
 import { addDays, dayDate, dayName, monthOnly } from "../../lib/plan";
 
 export const Route = createFileRoute("/_authed/dashboard")({
-  loader: () => loadBudget(),
+  loader: ({ context }) => loadBudget(context.user.id),
   head: () => ({ meta: [{ title: "This week | Budget for Your Belly" }] }),
   component: Dashboard,
 });

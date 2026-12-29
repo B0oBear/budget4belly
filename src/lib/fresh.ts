@@ -9,10 +9,12 @@ let stale = false;
 let held = false;
 /** While a recovery code nobody has saved is up, over every page: loading the page afresh would lose it, so that waits. */
 export const hold = (on: boolean) => { held = on; };
-/** Whether someone else, or nobody, is signed in now, so the page has to be loaded afresh. */
-export function switched(userId: number | null) {
+/** Whether someone else, or nobody, is signed in now, so the page has to be loaded afresh. `page` is who the page is for, if it's known before it's up. */
+export function switched(userId: number | null, page = shown) {
+  // one request is one person's there, and this would be shared by everyone
+  if (typeof window === "undefined") return false;
   // once true it stays so: what they loaded meanwhile is in memory, even if the first person is back
-  if (shown !== undefined && shown !== userId) stale = true;
+  if (page !== undefined && page !== userId) stale = true;
   return stale && !held;
 }
 

@@ -7,7 +7,7 @@ import { askPlanner } from "../../lib/load";
 import { saveFood } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/food")({
-  loader: () => askPlanner(),
+  loader: ({ context }) => askPlanner(context.user.id),
   head: () => ({ meta: [{ title: "Your food needs | Budget for Your Belly" }] }),
   component: Food,
 });

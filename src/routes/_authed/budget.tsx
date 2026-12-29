@@ -68,6 +68,7 @@ function ThisMonth({ d, fmt }: { d: Data; fmt: Fmt }) {
   const tone = (cost: number, budget: number) => (cost > budget ? "is-over" as const : "is-under" as const);
   // without an income there's nothing to work it out from
   const left = p.income ? p.otherLeft : 0;
+  const toSave = s.monthlySaving - Math.max(0, savedIn(d));
 
   const spending = (rows: Data["expenses"]) => (
     <ul className="lines">
@@ -155,14 +156,14 @@ function ThisMonth({ d, fmt }: { d: Data; fmt: Fmt }) {
       ),
     },
     {
-      id: "sum", title: "How it adds up", note: "Income, less costs, food and saving", amount: minus(left),
+      id: "sum", title: "How it adds up", note: "Income, less costs, food and savings", amount: minus(left),
       body: (
         <>
           <dl className="sum">
             <div><dt>Income</dt><dd>{fmt(p.income)}</dd></div>
             <div><dt>Regular costs</dt><dd>−{fmt(p.bills)}</dd></div>
             <div><dt>Food budget</dt><dd>−{fmt(p.food)}</dd></div>
-            <div><dt>Saving</dt><dd>−{fmt(s.monthlySaving)}</dd></div>
+            <div><dt>{p.saved < 0 ? "Taken out of savings" : "Added to savings"}</dt><dd>{p.saved < 0 ? "+" : "−"}{fmt(Math.abs(p.saved))}</dd></div>
             <div><dt>Spent so far</dt><dd>−{fmt(p.otherSpent)}</dd></div>
             {p.foodOver > 0 && <div className="is-over"><dt>{p.food ? "Food over budget" : "Food"}</dt><dd>−{fmt(p.foodOver)}</dd></div>}
             {p.income > 0 && <div className="total"><dt>Left to spend</dt><dd>{minus(left)}</dd></div>}
@@ -188,7 +189,8 @@ function ThisMonth({ d, fmt }: { d: Data; fmt: Fmt }) {
               <>
                 <SpendBar spent={p.otherSpent} foodOver={p.foodOver} max={p.other} text={`${spentText}${p.foodOver > 0 ? `, and ${overText}` : ""}`} />
                 <p className="muted">{spentText}{p.foodOver > 0 && <>, and <strong className="is-over">{overText}</strong></>}.</p>
-                {p.other < 0 && <p className="error">Your plan is {fmt(-p.other)} more than you earn. Lower the food or saving amount, or check your regular costs.</p>}
+                {d.month === d.today.slice(0, 7) && toSave > 0 && <p className="muted">You aim to save {fmt(toSave)}{p.saved > 0 && " more"} this month. It comes off when you <Link to="/budget" search={{ month: d.month, tab: "savings" }}>add it to savings</Link>.</p>}
+                {p.other < 0 && <p className="error">Your regular costs, food and savings come to {fmt(-p.other)} more than you earn. Lower the food budget, save less or check your regular costs.</p>}
               </>
             ) : <p><Link to="/setup">Add your income to work this out</Link></p>}
             <AddSpending today={d.today} />
@@ -202,58 +204,78 @@ function ThisMonth({ d, fmt }: { d: Data; fmt: Fmt }) {
   );
 }
 
+/** What went into savings in the month on show, less what came out, with any food leftovers. */
+const savedIn = (d: Data) => d.monthSavings.reduce((n, x) => n + x.amount, 0);
+
 function Savings({ d, fmt }: { d: Data; fmt: Fmt }) {
   const { settings: s } = d;
   const { run, busy, error } = useRun();
   const offerUndo = useUndo();
-  const [adding, setAdding] = useState(false);
+  const [moving, setMoving] = useState<"in" | "out" | null>(null);
+  const out = moving === "out";
+  const title = out ? "Take out of savings" : "Add to savings";
+  const signed = (n: number) => `${n < 0 ? "−" : "+"}${fmt(Math.abs(n))}`;
+  const inMonth = savedIn(d);
   const toGo = s.goalTarget - d.saved;
   const months = s.monthlySaving > 0 ? Math.ceil(toGo / s.monthlySaving) : 0;
   return (
     <>
-      {!adding && <ErrorLine error={error} />}
+      {!moving && <ErrorLine error={error} />}
       <div className="columns">
         <section className="card headline">
           <h2>{goalLabel(s)}</h2>
-          <p className="big">{fmt(d.saved)}</p>
+          <p className="big">{d.saved < 0 && "−"}{fmt(Math.abs(d.saved))}</p>
           {s.goalTarget > 0 && <Meter value={Math.min(d.saved, s.goalTarget)} max={s.goalTarget} label={`Saved for ${goalLabel(s)}`} />}
           <p className="muted">
             {!s.goalTarget ? <Link to="/setup">Set a savings goal</Link> : toGo <= 0 ? `You've saved the full ${fmt(s.goalTarget)}.` : `${fmt(toGo)} to go of ${fmt(s.goalTarget)}${months ? `, about ${months} ${months === 1 ? "month" : "months"} at ${fmt(s.monthlySaving)} a month` : ""}.`}
           </p>
-          <button onClick={() => setAdding(true)}>Add to savings</button>
+          <p className="muted">
+            {inMonth < 0 ? `${fmt(-inMonth)} taken out` : `${fmt(inMonth)} saved`} in {monthOnly(d.month)}{s.monthlySaving > 0 && `. You aim to save ${fmt(s.monthlySaving)} a month`}.
+          </p>
+          <div className="row">
+            <button onClick={() => setMoving("in")}>Add money</button>
+            {d.saved > 0 && <button className="secondary" onClick={() => setMoving("out")}>Take money out</button>}
+          </div>
         </section>
         <section className="card">
-          <h2>Saved so far</h2>
+          <h2>In and out</h2>
           {d.savings.length === 0 ? <p className="muted">Nothing yet.</p> : (
             <ul className="lines">
               {d.savings.map((x) => (
                 <Line
-                  key={x.id} name={shortDate(x.date)} note={x.week && "Left from the food budget"} amount={fmt(x.amount)} more={`Change ${fmt(x.amount)} saved on ${shortDate(x.date)}`}
-                  actions={[{ label: "Remove", run: () => run(async () => offerUndo(`${fmt(x.amount)} removed from savings`, await deleteSaving({ data: { id: x.id } }))) }]}
+                  key={x.id} name={x.note || (x.week ? "Left from the food budget" : x.amount < 0 ? "Taken out" : "Added")} note={shortDate(x.date)} amount={signed(x.amount)}
+                  more={`Change ${signed(x.amount)} on ${shortDate(x.date)}`}
+                  actions={[{ label: "Delete", run: () => run(async () => offerUndo(`${signed(x.amount)} deleted`, await deleteSaving({ data: { id: x.id } }))) }]}
                 />
               ))}
             </ul>
           )}
         </section>
       </div>
-      {adding && (
-        <Dialog label="Add to savings" onClose={() => setAdding(false)}>
+      {moving && (
+        <Dialog label={title} onClose={() => setMoving(null)}>
           {(close) => (
             <form
               className="form"
               onSubmit={async (e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
-                if (await run(() => addSaving({ data: { amount: toMinor(f.get("amount")) } }))) close();
+                if (await run(() => addSaving({ data: { amount: toMinor(f.get("amount")), out, note: f.get("note"), date: f.get("date") } }))) close();
               }}
             >
               <div className="split">
-                <h2>Add to savings</h2>
+                <h2>{title}</h2>
                 <button type="button" className="link" onClick={close}>Close</button>
               </div>
               <label>Amount<input name="amount" required inputMode="decimal" placeholder="20" /></label>
+              <label>Reason (optional)<input name="note" maxLength={100} placeholder={out ? "Replace washing machine" : "Bonus this month"} /></label>
+              <label>
+                Date
+                <input name="date" type="date" required defaultValue={d.today} />
+                <small>{out ? "It goes back into that month's money left to spend, so add what you buy with it as spending." : "It comes off that month's money left to spend. For savings you already had, pick a date in an earlier month."}</small>
+              </label>
               <ErrorLine error={error} />
-              <div className="row"><button disabled={busy}>{busy ? "Saving…" : "Add to savings"}</button></div>
+              <div className="row"><button disabled={busy}>{busy ? "Saving…" : title}</button></div>
             </form>
           )}
         </Dialog>

@@ -72,6 +72,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   a week in two months takes some from each. `shopByMonth` (`lib/advice.ts`) splits a week's shop the same way, and `logShop` logs it as one expense per month.
   `getMonthFood` gives the actual food cost: groceries logged in a week, or its planned meals until there are some. Weeks in two months count by day.
   "Left to spend" is `monthPlan(d).otherLeft` on every page (load the page with `loadBudget`): food over its budget comes off it, food under doesn't add to it.
+  Savings come off by what was really added that month (`savings`, minus amounts are money taken out), never by `settings.monthlySaving`, which is only an aim.
+  Food leftovers moved to savings (`week` set) don't come off, because the food budget already did.
 - `src/routes/_authed/budget.tsx` — three tabs in the URL (`?tab=regular`, `?tab=savings`). Its rows are a `Ledger` (`components/Ledger.tsx`): the open one's details show underneath
   on phones and beside the list on wider screens, so they're rendered twice and CSS shows one. Keep dialogs' state in the page, not in a row's details, unless they can stand alone.
 - `src/lib/bills.ts` — regular costs and regular income (`bills` table, told apart by `kind`; `getPlanner` returns them as `bills` and `incomes`): when each is due, start/end dates, price changes and single changed or skipped payments (`bill_changes`).
@@ -84,6 +86,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - `src/lib/importMeals.ts` — reads the filled-in `public/meal-template.xlsx`/`.txt` in the browser. Change their headings together.
 - `src/lib/exportList.ts` — what "Export to…" on `/shopping` takes away (`components/ExportList.tsx`), as text. `lib/docx.ts` writes the same as a
   Word document. Both run in the browser.
+- `src/lib/webRecipe.ts` — reads a recipe from a website's schema.org data into a draft, which opens in `RecipeForm` to be checked and saved. `server/webRecipe.ts` fetches the page:
+  every link and redirect goes through `checkLink`, so it only opens public websites. An ingredient with no amount stays in the form with a blank one, never dropped, because it could be an allergen.
+  The owner can't use it (page and server): their recipes go to everyone, which would publish another website's text. Anyone else's stay private to them. Keep it that way if sharing changes.
 - `src/start.ts` — request middleware: CSRF check for non-GET requests, then the schema migrations.
 - `drizzle/` — migrations drizzle-kit generated from `schema.ts` (`NNNN_*.sql`, `meta/`, `migrations.js`), plus
   `migrations.d.ts` (their type; yours). Commit all of it; never edit or delete a migration that has been deployed.

@@ -3,26 +3,31 @@ import { ingredient, INGREDIENTS, productId, SLOTS, type Items, type Slot } from
 import { checkRecipe, knownId, LIMITS, parseCount, parseQty, parseWeight, UNIT_GROUPS, type OwnRecipe, type RecipeInput, type Unit } from "../lib/recipes";
 import { CATEGORIES } from "../lib/categories";
 import type { BasePrice } from "../lib/basePrice";
+import type { WebRecipe } from "../lib/webRecipe";
 import { saveRecipe } from "../server/planner";
 import { ProductPicker } from "./ProductPicker";
 import { ErrorLine, list, useRun } from "./ui";
 
-type Row = { key: number; qty: string; unit: Unit; name: string; /** the exact product they chose, and its name */ product?: number; label?: string };
+type Row = { key: number; qty: string; unit: Unit; name: string; /** the exact product they chose, and its name */ product?: number; label?: string; /** the line on the website it was read from */ said?: string };
 
-/** Adds a recipe, or changes `recipe`. */
-export function RecipeForm({ recipe, categories, items, base, onDone }: { recipe?: OwnRecipe; /** ones they've made up */ categories: string[]; items: Items; base: Record<string, BasePrice>; onDone: () => void }) {
+/** Adds a recipe, or changes `recipe`. A new one can start from a `draft` read from a website. */
+export function RecipeForm({ recipe, draft, categories, items, base, onDone }: { recipe?: OwnRecipe; draft?: WebRecipe; /** ones they've made up */ categories: string[]; items: Items; base: Record<string, BasePrice>; onDone: () => void }) {
   const { run, busy, error } = useRun();
   const [wrong, setWrong] = useState<string | null>(null);
   const next = useRef(1000);
+  const start = recipe ?? draft;
   const [rows, setRows] = useState<Row[]>(() =>
-    recipe ? recipe.ingredients.map((l, key) => ({ ...l, key, qty: String(+l.qty.toFixed(3)), label: l.product ? items[productId(l.product)]?.name : undefined })) : [0, 1, 2].map((key) => ({ key, qty: "", unit: "g", name: "" })));
-  const [steps, setSteps] = useState(() => (recipe?.steps ?? ["", ""]).map((text, key) => ({ key, text })));
+    recipe ? recipe.ingredients.map((l, key) => ({ ...l, key, qty: String(+l.qty.toFixed(3)), label: l.product ? items[productId(l.product)]?.name : undefined }))
+      : draft?.ingredients.length ? draft.ingredients.map((l, key) => ({ ...l, key, qty: l.qty === null ? "" : String(+l.qty.toFixed(3)) }))
+      : [0, 1, 2].map((key) => ({ key, qty: "", unit: "g", name: "" })));
+  const [steps, setSteps] = useState(() => (start?.steps.length ? start.steps : ["", ""]).map((text, key) => ({ key, text })));
   const setRow = (key: number, change: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
   const [picking, setPicking] = useState<number | null>(null);
   const picker = rows.find((r) => r.key === picking);
   const pickerId = picker && knownId(picker.name, items);
   /** A product only goes with the ingredient it was chosen for. */
   const rename = (r: Row, name: string) => setRow(r.key, knownId(name, items) === knownId(r.name, items) ? { name } : { name, product: undefined, label: undefined });
+  const noAmount = draft ? rows.filter((r) => r.name.trim() && !r.qty.trim()).map((r) => r.name.trim()) : [];
   const unknown = rows.map((r) => r.name.trim()).filter((n) => n && !knownId(n, items));
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -46,11 +51,17 @@ export function RecipeForm({ recipe, categories, items, base, onDone }: { recipe
   return (
     <>
     <form className="stack" onSubmit={onSubmit}>
+      {draft && (
+        <div className="note" role="status">
+          <p>We read this from {draft.site}. Check it against the website before you save, especially the amounts and meal type.</p>
+          {noAmount.length > 0 && <p>There's no amount we can use for {list(noAmount)}. Add {noAmount.length === 1 ? "one, or remove it" : "them, or remove the ones you don't need"}.</p>}
+        </div>
+      )}
       <section className="card form">
-        <label>Meal name<input name="name" required maxLength={LIMITS.name} defaultValue={recipe?.name} autoFocus /></label>
+        <label>Meal name<input name="name" required maxLength={LIMITS.name} defaultValue={start?.name} autoFocus /></label>
         <div className="fields">
           <label>Meal type
-            <select name="slot" required defaultValue={recipe?.slot ?? "dinner"}>
+            <select name="slot" required defaultValue={start?.slot ?? "dinner"}>
               {SLOTS.map((s: Slot) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
             </select>
           </label>
@@ -58,9 +69,9 @@ export function RecipeForm({ recipe, categories, items, base, onDone }: { recipe
             <input name="category" list="categories" maxLength={LIMITS.category} defaultValue={recipe?.category ?? ""} placeholder="Pick or type one" />
             <datalist id="categories">{[...new Set([...CATEGORIES, ...categories])].map((c) => <option key={c} value={c} />)}</datalist>
           </label>
-          <label>Servings<input name="servings" required inputMode="numeric" defaultValue={recipe?.servings} placeholder="4" /></label>
+          <label>Servings<input name="servings" required inputMode="numeric" defaultValue={start?.servings ?? ""} placeholder="4" /></label>
           <label>Portion weight (optional)<input name="portion" defaultValue={recipe?.portion ? `${recipe.portion}g` : ""} placeholder="350g or 12 oz" /></label>
-          <label>Minutes (optional)<input name="mins" inputMode="numeric" defaultValue={recipe?.mins ?? ""} placeholder="30" /></label>
+          <label>Minutes (optional)<input name="mins" inputMode="numeric" defaultValue={start?.mins ?? ""} placeholder="30" /></label>
         </div>
       </section>
 
@@ -81,6 +92,7 @@ export function RecipeForm({ recipe, categories, items, base, onDone }: { recipe
                 ))}
               </select>
               <button type="button" className="link quiet" disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label={`Remove ingredient ${i + 1}`}>Remove</button>
+              {r.said && <p className="which"><span>Website: {r.said}</span></p>}
               {id && (
                 <p className="which">
                   <span>{r.label ?? (r.product ? "The one you chose isn't sold any more, so this uses the cheapest" : base[id]?.product ? `Cheapest: ${base[id].product}` : "Cheapest")}</span>

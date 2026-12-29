@@ -109,7 +109,7 @@ function Dashboard() {
         </section>
         <section className="card">
           <h2>Left to spend in {monthOnly(d.month)}</h2>
-          <p className="figure"><strong className={p.income && p.otherLeft < 0 ? "is-over" : ""}>{!p.income ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and saving</p>
+          <p className="figure"><strong className={p.income && p.otherLeft < 0 ? "is-over" : ""}>{!p.income ? fmt(0) : p.otherLeft < 0 ? `−${fmt(-p.otherLeft)}` : fmt(p.otherLeft)}</strong> after regular costs, food and savings</p>
           <SpendBar spent={p.otherSpent} foodOver={p.foodOver} max={p.other} text={`${fmt(p.otherSpent)} spent${p.foodOver > 0 ? `, and food is ${fmt(p.foodOver)} over` : ""}`} />
           {p.food > 0 && p.foodOver > 0 && <p className="is-over">Food is {fmt(p.foodOver)} over this month</p>}
           <p>{p.income ? <Link to="/budget">See the budget</Link> : <Link to="/setup">Add your income to work this out</Link>}</p>

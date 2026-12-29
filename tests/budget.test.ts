@@ -9,10 +9,10 @@ const { budgetInMonth, monthPlan, shopInMonth } = await import("../src/lib/budge
 const { weeksIn } = await import("../src/lib/plan.ts");
 
 const settings = {
-  foodPeriod: "week" as "week" | "month", weeklyFood: 5500, weeklyFoodMin: 0, monthlyFood: 0, monthlyFoodMin: 0, weekStart: 1, monthlyIncome: 200000, monthlySaving: 15000,
+  foodPeriod: "week" as "week" | "month", weeklyFood: 5500, weeklyFoodMin: 0, monthlyFood: 0, monthlyFoodMin: 0, weekStart: 1, monthlyIncome: 200000,
 };
 const plan = (x: Partial<Parameters<typeof monthPlan>[0]> = {}) =>
-  monthPlan({ settings, month: "2026-12", budgets: {}, food: {}, bills: [], incomes: [], expenses: [], ...x });
+  monthPlan({ settings, month: "2026-12", budgets: {}, food: {}, bills: [], incomes: [], expenses: [], monthSavings: [], ...x });
 const week = (cost: number, shopped = false): MonthFood[string] => ({ planned: cost, shopped, cost });
 
 test("food over its budget comes off what's left, planned or spent", () => {
@@ -30,6 +30,15 @@ test("groceries only count against food", () => {
   const p = plan({ expenses: [{ category: "Groceries", amount: 5000 }, { category: "Fun", amount: 1200 }] });
   assert.equal(p.otherSpent, 1200);
   assert.equal(p.otherLeft, plan().otherLeft - 1200);
+});
+test("only what's really saved comes off what's left, and money taken out goes back", () => {
+  const saved = (...monthSavings: { amount: number; week: string | null }[]) => plan({ monthSavings }).otherLeft - plan().otherLeft;
+  assert.equal(saved({ amount: 50000, week: null }), -50000);
+  assert.equal(saved({ amount: 50000, week: null }, { amount: -20000, week: null }), -30000);
+  assert.equal(saved({ amount: -20000, week: null }), 20000);
+});
+test("a food leftover moved to savings isn't taken off twice", () => {
+  assert.equal(plan({ monthSavings: [{ amount: 1000, week: "2026-12-07" }] }).otherLeft, plan().otherLeft);
 });
 test("keeping to a weekly budget every week is never over, in any month", () => {
   for (const weekStart of [0, 1, 6]) {

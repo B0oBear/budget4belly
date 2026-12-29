@@ -8,6 +8,7 @@ import { matchItem } from "../lib/matching";
 import { bestValue, inOurUnit, priceFor, productSize, type Choice, type ShopProduct, type Sized } from "../lib/shops";
 import { orm } from "./db.server";
 import { products } from "./schema";
+import { UserError } from "../lib/userError";
 
 type Food = Ingredient | Item;
 const food = (id: string, items: Items): Food | undefined => INGREDIENTS[id] ?? items[id];
@@ -32,7 +33,7 @@ export async function saveCatalogue(list: ShopProduct[], items: Items) {
   const rows = [...new Map(list.map((p) => [p.id, { ...p, ...match(p, items) }])).values()];
   const before = (await orm.select({ n: sql<number>`count(*)` }).from(products).where(eq(products.gone, false)).get())?.n ?? 0;
   // half an answer would make most prices disappear
-  if (!rows.length || rows.length < before / 2) throw new Error(`Only ${rows.length} products came back, and there are ${before} now, so nothing was changed. Try again later.`);
+  if (!rows.length || rows.length < before / 2) throw new UserError(`Only ${rows.length} products came back, and there are ${before} now, so nothing was changed. Try again later.`);
   await db.batch([
     { sql: "UPDATE products SET gone = 1", params: [] },
     ...chunks(rows).map((json) => ({

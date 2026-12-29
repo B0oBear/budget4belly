@@ -40,20 +40,20 @@ type SavedSettings = Settings & { dayGuide: boolean };
 
 const rec = (d: unknown) => (d && typeof d === "object" ? (d as Record<string, unknown>) : {});
 const int = (v: unknown, name: string, min: number, max = 100_000_000) => {
-  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min || v > max) throw new Error(`Check the ${name}`);
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min || v > max) throw new UserError(`Check the ${name}`);
   return v;
 };
 const text = (v: unknown, name: string, max: number, optional = false) => {
   const s = typeof v === "string" ? v.trim() : "";
-  if ((!s && !optional) || s.length > max) throw new Error(`Check the ${name}`);
+  if ((!s && !optional) || s.length > max) throw new UserError(`Check the ${name}`);
   return s;
 };
 const oneOf = <T extends string>(v: unknown, list: readonly T[], name: string) => {
-  if (!list.includes(v as T)) throw new Error(`Check the ${name}`);
+  if (!list.includes(v as T)) throw new UserError(`Check the ${name}`);
   return v as T;
 };
 const date = (v: unknown) => {
-  if (!isDate(v)) throw new Error("Check the date");
+  if (!isDate(v)) throw new UserError("Check the date");
   return v;
 };
 const rowId = (d: unknown) => ({ id: int(rec(d).id, "item", 1, Number.MAX_SAFE_INTEGER) });
@@ -234,7 +234,7 @@ export const saveFood = createServerFn({ method: "POST" })
   .validator((d: unknown): FoodNeeds => {
     const x = rec(d);
     const ids = (v: unknown, options: { id: string }[], name: string) => {
-      if (!Array.isArray(v) || !v.every((i) => options.some((o) => o.id === i))) throw new Error(`Check the ${name}`);
+      if (!Array.isArray(v) || !v.every((i) => options.some((o) => o.id === i))) throw new UserError(`Check the ${name}`);
       return [...new Set(v as string[])];
     };
     return {
@@ -261,9 +261,9 @@ export const saveRecipe = createServerFn({ method: "POST" })
     const me = context.user.id;
     const { id, recipe } = data;
     const own = await readOwn(me);
-    if (own.some((x) => x.id !== id && sameName(x.name, recipe.name))) throw new Error(`You already have a recipe called ${recipe.name}`);
+    if (own.some((x) => x.id !== id && sameName(x.name, recipe.name))) throw new UserError(`You already have a recipe called ${recipe.name}`);
     if (id === null) {
-      if (!context.user.owner && own.length >= LIMITS.recipes) throw new Error(`You can keep up to ${LIMITS.recipes} recipes. Delete one to make room`);
+      if (!context.user.owner && own.length >= LIMITS.recipes) throw new UserError(`You can keep up to ${LIMITS.recipes} recipes. Delete one to make room`);
       const add = orm.insert(recipes).values({ ...recipe, userId: me });
       await saveWithin(me, context.user.owner ? [] : "recipes", [add]);
     } else {
@@ -278,9 +278,9 @@ export const importRecipes = createServerFn({ method: "POST" })
   .middleware([changing])
   .validator((d: unknown): RecipeInput[] => {
     const list = rec(d).recipes;
-    if (!Array.isArray(list) || !list.length || list.length > LIMITS.recipes) throw new Error(`Import between 1 and ${LIMITS.recipes} meals at a time`);
+    if (!Array.isArray(list) || !list.length || list.length > LIMITS.recipes) throw new UserError(`Import between 1 and ${LIMITS.recipes} meals at a time`);
     const checked = list.map(checkRecipe);
-    if (new Set(checked.map((x) => x.name.toLowerCase())).size < checked.length) throw new Error("Two meals in the file have the same name");
+    if (new Set(checked.map((x) => x.name.toLowerCase())).size < checked.length) throw new UserError("Two meals in the file have the same name");
     return checked;
   })
   .handler(async ({ data, context }) => {
@@ -294,7 +294,7 @@ export const importRecipes = createServerFn({ method: "POST" })
     });
     const added = writes.filter((w) => !w.old).length;
     if (!context.user.owner && added && own.length + added > LIMITS.recipes) {
-      throw new Error(`You can keep up to ${LIMITS.recipes} recipes, and you have ${own.length}. Delete some or import fewer`);
+      throw new UserError(`You can keep up to ${LIMITS.recipes} recipes, and you have ${own.length}. Delete some or import fewer`);
     }
     await saveWithin(me, context.user.owner ? [] : "recipes", writes.map((w) => w.write));
     await pruneMeals(me);
@@ -302,7 +302,7 @@ export const importRecipes = createServerFn({ method: "POST" })
   });
 
 const checkKnown = async (me: number, recipeId: string) => {
-  if (!RECIPES.some((x) => x.id === recipeId) && !(await readRecipes(me)).some((x) => ownId(x.id) === recipeId)) throw new Error("Unknown recipe");
+  if (!RECIPES.some((x) => x.id === recipeId) && !(await readRecipes(me)).some((x) => ownId(x.id) === recipeId)) throw new UserError("Unknown recipe");
 };
 
 /** Sets all of one meal's tags. */
@@ -357,11 +357,11 @@ export const setExchange = createServerFn({ method: "POST" })
       const { items } = await readFood(own);
       const recipe = RECIPES.find((x) => x.id === recipeId) ?? own.filter((x) => ownId(x.id) === recipeId).map((x) => toRecipe(x, items))[0];
       const has = recipe && Object.keys(recipe.uses).map((id) => baseId(id, items));
-      if (!needs || !has?.includes(item)) throw new Error("That ingredient isn't in this recipe any more");
-      if (instead && !isChoice(instead, items)) throw new Error("Unknown item");
-      if (instead && !suits(needs, items)(instead)) throw new Error("That doesn't fit your food needs");
+      if (!needs || !has?.includes(item)) throw new UserError("That ingredient isn't in this recipe any more");
+      if (instead && !isChoice(instead, items)) throw new UserError("Unknown item");
+      if (instead && !suits(needs, items)(instead)) throw new UserError("That doesn't fit your food needs");
       const next = { ...exchanges[recipeId]?.swaps, [item]: instead };
-      if (has.every((id) => next[id] === "")) throw new Error("Keep at least one ingredient");
+      if (has.every((id) => next[id] === "")) throw new UserError("Keep at least one ingredient");
       await saveWithin(me, "recipeExchanges", [orm.insert(recipeExchanges).values({ userId: me, recipeId, item, instead })
         .onConflictDoUpdate({ target: [recipeExchanges.userId, recipeExchanges.recipeId, recipeExchanges.item], set: { instead } })]);
     }
@@ -374,7 +374,7 @@ export const setAddition = createServerFn({ method: "POST" })
   .middleware([changing])
   .validator((d: unknown) => {
     const x = rec(d);
-    if (x.qty !== null && !(typeof x.qty === "number" && x.qty > 0 && x.qty <= MAX_AMOUNT)) throw new Error("Check the amount");
+    if (x.qty !== null && !(typeof x.qty === "number" && x.qty > 0 && x.qty <= MAX_AMOUNT)) throw new UserError("Check the amount");
     return { recipeId: text(x.recipeId, "meal", 60), item: item(x.item), qty: x.qty as number | null };
   })
   .handler(async ({ data, context }) => {
@@ -386,10 +386,10 @@ export const setAddition = createServerFn({ method: "POST" })
     }
     await checkKnown(me, recipeId);
     const [needs, items, exchanges] = await Promise.all([readNeeds(me), getItems(), readExchanges(me)]);
-    if (!isChoice(item, items)) throw new Error("Unknown item");
-    if (!needs || !suits(needs, items)(item)) throw new Error("That doesn't fit your food needs");
+    if (!isChoice(item, items)) throw new UserError("Unknown item");
+    if (!needs || !suits(needs, items)(item)) throw new UserError("That doesn't fit your food needs");
     const added = Object.keys(exchanges[recipeId]?.added ?? {});
-    if (!added.includes(item) && added.length >= MAX_ADDED) throw new Error(`You can add up to ${MAX_ADDED} ingredients to a recipe`);
+    if (!added.includes(item) && added.length >= MAX_ADDED) throw new UserError(`You can add up to ${MAX_ADDED} ingredients to a recipe`);
     await saveWithin(me, "recipeAdditions", [orm.insert(recipeAdditions).values({ userId: me, recipeId, item, qty })
       .onConflictDoUpdate({ target: [recipeAdditions.userId, recipeAdditions.recipeId, recipeAdditions.item], set: { qty } })]);
   });
@@ -473,10 +473,10 @@ export const saveBill = createServerFn({ method: "POST" })
     const kind = oneOf<BillKind>(x.kind, ["cost", "income"], "kind of payment");
     const repeats = oneOf(x.repeats, Object.keys(REPEATS) as Repeat[], "how often it repeats");
     const due = optionalDate(x.due);
-    if (!due && repeats !== "month") throw new Error(`Choose when it's ${kind === "income" ? "paid" : "due"}`);
+    if (!due && repeats !== "month") throw new UserError(`Choose when it's ${kind === "income" ? "paid" : "due"}`);
     const starts = optionalDate(x.starts);
     const ends = optionalDate(x.ends);
-    if (starts && ends && ends < starts) throw new Error("The last day should be after the first day");
+    if (starts && ends && ends < starts) throw new UserError("The last day should be after the first day");
     return {
       id: x.id == null ? null : rowId(d).id,
       bill: { kind, name: text(x.name, "name", 60), amount: int(x.amount, "amount", 1), category: oneOf(x.category, CATEGORIES_OF[kind], "category"), repeats, due, starts, ends },
@@ -496,7 +496,7 @@ export const saveBill = createServerFn({ method: "POST" })
   });
 const readBill = async (userId: number, id: number) => {
   const row = await orm.select({ repeats: bills.repeats }).from(bills).where(and(eq(bills.id, id), eq(bills.userId, userId))).get();
-  if (!row) throw new Error("That isn't there any more");
+  if (!row) throw new UserError("That isn't there any more");
   return row;
 };
 /** Saves a change to a cost or income the user owns, or takes it away when the amount is null. Each write says whose it is too: the bill can go meanwhile, and its id to someone else's. */
@@ -556,7 +556,7 @@ export const addSaving = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
     const week = data.day && (await readWeekKey(me, data.day));
-    if (data.out && data.amount > (await readSaved(me))) throw new Error("That's more than you have in savings");
+    if (data.out && data.amount > (await readSaved(me))) throw new UserError("That's more than you have in savings");
     const row = { amount: data.out ? -data.amount : data.amount, week, note: data.note, date: data.date, userId: me };
     await saveWithin(me, "savings", [orm.insert(savings).values(row).onConflictDoNothing()]);
   });
@@ -588,7 +588,7 @@ export const clearSlot = createServerFn({ method: "POST" })
 /** One week as the sums in lib/advice.ts take it, with the settings it came from. */
 const readWeek = async (me: number, day: string) => {
   const [set, needs, own, exchanges] = await Promise.all([readSettings(me), readNeeds(me), readRecipes(me), readExchanges(me)]);
-  if (!set || !needs) throw new Error("Finish your setup first");
+  if (!set || !needs) throw new UserError("Finish your setup first");
   const week = weekOf(day, set.weekStart);
   const [current, markRows, stockMap, priceMap, { items, base }, ratingMap] = await Promise.all([
     readMeals(me, week), readMarks(me, week), readStock(me, week), readPrices(me), readFood(own), readRatings(me),
@@ -605,7 +605,7 @@ export const getMonthFood = createServerFn({ method: "GET" })
   .middleware([authed])
   .validator((d: unknown) => {
     const { month } = rec(d);
-    if (!isMonth(month)) throw new Error("Check the month");
+    if (!isMonth(month)) throw new UserError("Check the month");
     return { month };
   })
   .handler(async ({ data, context }): Promise<{ userId: number; food: MonthFood }> => {
@@ -705,7 +705,7 @@ export const setMeal = createServerFn({ method: "POST" })
   .validator((d: unknown) => {
     const x = rec(d);
     const slot = oneOf<Slot>(x.slot, SLOTS, "meal");
-    if (x.recipeId !== null && typeof x.recipeId !== "string") throw new Error("Unknown recipe");
+    if (x.recipeId !== null && typeof x.recipeId !== "string") throw new UserError("Unknown recipe");
     return { date: date(x.date), slot, recipeId: x.recipeId as string | null };
   })
   .handler(async ({ data, context }) => {
@@ -722,7 +722,7 @@ const checkMeals = async (me: number, list: Meal[]) => {
   const [needs, own, exchanges] = await Promise.all([readNeeds(me), readRecipes(me), readExchanges(me)]);
   const { items } = await readFood(own);
   const menu = needs && menuFor(needs, own, items, exchanges);
-  if (!menu || list.some((m) => menu.get(m.recipeId)?.slot !== m.slot)) throw new Error("That recipe doesn't fit your food needs");
+  if (!menu || list.some((m) => menu.get(m.recipeId)?.slot !== m.slot)) throw new UserError("That recipe doesn't fit your food needs");
 };
 
 /** Sets several meals at once, all or none: swaps, or a meal cooked double (`leftover` on the later one). */
@@ -730,10 +730,10 @@ export const setMeals = createServerFn({ method: "POST" })
   .middleware([changing])
   .validator((d: unknown): Meal[] => {
     const list = rec(d).meals;
-    if (!Array.isArray(list) || !list.length || list.length > 28) throw new Error("Check the meals");
+    if (!Array.isArray(list) || !list.length || list.length > 28) throw new UserError("Check the meals");
     return list.map((m) => {
       const x = rec(m);
-      if (typeof x.recipeId !== "string") throw new Error("Unknown recipe");
+      if (typeof x.recipeId !== "string") throw new UserError("Unknown recipe");
       return { date: date(x.date), slot: oneOf<Slot>(x.slot, SLOTS, "meal"), recipeId: x.recipeId, leftover: x.leftover === true };
     });
   })
@@ -744,7 +744,7 @@ export const setMeals = createServerFn({ method: "POST" })
   });
 
 const item = (v: unknown) => {
-  if (typeof v !== "string" || !isIngredient(v)) throw new Error("Unknown item");
+  if (typeof v !== "string" || !isIngredient(v)) throw new UserError("Unknown item");
   return v;
 };
 export const markItem = createServerFn({ method: "POST" })

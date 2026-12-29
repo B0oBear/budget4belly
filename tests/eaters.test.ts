@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { checkEaters, DAY_KCAL, type Eater, guideKcal, householdOf, kcalOf } from "../src/lib/eaters.ts";
+import type { Eater } from "../src/lib/eaters.ts";
 
 // lib files import each other without the .ts that Node wants
 registerHooks({ resolve(name, context, next) { return next(/^\.\.?\/.*(?<!\.ts)$/.test(name) ? `${name}.ts` : name, context); } });
+const { checkEaters, DAY_KCAL, guideKcal, householdOf, kcalOf } = await import("../src/lib/eaters.ts");
 const { nutrition, RECIPES, shoppingList, shopTotal, SLOTS } = await import("../src/lib/food.ts");
 const { pickMeals, weekDays } = await import("../src/lib/plan.ts");
 

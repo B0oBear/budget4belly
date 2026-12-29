@@ -12,6 +12,7 @@ import { orm } from "./db.server";
 import { getItems } from "./items";
 import { basePrices, products } from "./schema";
 import { supermarketPrices } from "./supermarketPrices.server";
+import { UserError } from "../lib/userError";
 
 /** Public: the home page shows costs too. */
 export const getBasePrices = createServerFn({ method: "GET" }).handler(async (): Promise<Record<string, BasePrice>> => {
@@ -42,7 +43,7 @@ export const loadPrices = createServerFn({ method: "POST" }).middleware([owner])
     }
   } catch (e) {
     // Cresslet turns away requests from one of its apps to another
-    if ((e as { status?: unknown }).status === 403) throw new Error("The supermarket prices service won't answer this app. Load the prices from your computer instead: npm run prices:load");
+    if ((e as { status?: unknown }).status === 403) throw new UserError("The supermarket prices service won't answer this app. Load the prices from your computer instead: npm run prices:load");
     throw e;
   }
   return saveCatalogue(list, await getItems());
@@ -50,7 +51,7 @@ export const loadPrices = createServerFn({ method: "POST" }).middleware([owner])
 
 const itemId = (d: unknown) => {
   const item = (d as { item?: unknown } | null)?.item;
-  if (typeof item !== "string" || !isIngredient(item)) throw new Error("Unknown item");
+  if (typeof item !== "string" || !isIngredient(item)) throw new UserError("Unknown item");
   return item;
 };
 /** The products that count as an item, for people to pick an exact one for a recipe. */
@@ -65,14 +66,14 @@ export const searchProducts = createServerFn({ method: "GET" })
   .validator((d: unknown) => {
     const q = (d as { q?: unknown } | null)?.q;
     const words = typeof q === "string" && q.length <= 100 ? q.trim().split(/\s+/).filter(Boolean) : [];
-    if (!words.length) throw new Error("Type what to look for");
-    if (words.length > 10) throw new Error("Use 10 words or fewer");
+    if (!words.length) throw new UserError("Type what to look for");
+    if (words.length > 10) throw new UserError("Use 10 words or fewer");
     return { item: itemId(d), words };
   })
   .handler(async ({ data }): Promise<Choice[]> => {
     const items = await getItems();
     const ing = INGREDIENTS[data.item] ?? items[data.item];
-    if (!ing) throw new Error("Unknown item");
+    if (!ing) throw new UserError("Unknown item");
     const rows = await orm.select().from(products)
       .where(and(eq(products.gone, false), ...data.words.map((w) => sql`instr(lower(${products.name}), ${w.toLowerCase()}) > 0`))).orderBy(products.price).limit(60);
     return rows.map((p) => toChoice(p.item === data.item ? p : { ...p, ...packOf(p, ing) }, ing));
@@ -83,13 +84,13 @@ export const setProductItem = createServerFn({ method: "POST" })
   .middleware([owner])
   .validator((d: unknown) => {
     const { id, item, pack } = (d ?? {}) as Record<string, unknown>;
-    if (typeof id !== "number" || !Number.isSafeInteger(id)) throw new Error("Unknown product");
+    if (typeof id !== "number" || !Number.isSafeInteger(id)) throw new UserError("Unknown product");
     if (item === null) return { id, item: null, pack: null };
-    if (typeof pack !== "number" || !(pack > 0 && pack <= 100_000)) throw new Error("Check how much is in it");
+    if (typeof pack !== "number" || !(pack > 0 && pack <= 100_000)) throw new UserError("Check how much is in it");
     return { id, item: itemId(d), pack };
   })
   .handler(async ({ data: { id, ...set } }) => {
-    if (set.item !== null && !INGREDIENTS[set.item] && !(await getItems())[set.item]) throw new Error("Unknown item");
+    if (set.item !== null && !INGREDIENTS[set.item] && !(await getItems())[set.item]) throw new UserError("Unknown item");
     await orm.update(products).set({ ...set, rough: false, fixed: true }).where(eq(products.id, id));
   });
 
@@ -98,7 +99,7 @@ export const setBasePrice = createServerFn({ method: "POST" })
   .middleware([owner])
   .validator((d: unknown) => {
     const price = (d as { price?: unknown } | null)?.price ?? null;
-    if (price !== null && (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || price > 10_000)) throw new Error("Check the price");
+    if (price !== null && (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || price > 10_000)) throw new UserError("Check the price");
     return { item: itemId(d), price };
   })
   .handler(async ({ data: { item, price } }) => {
@@ -108,6 +109,6 @@ export const setBasePrice = createServerFn({ method: "POST" })
       return;
     }
     // an added item has no estimate to go back to
-    if (!Object.hasOwn(INGREDIENTS, item) && !(await cheapest(await getItems())).some((p) => p.item === item)) throw new Error("No supermarket product counts as this, so type a price");
+    if (!Object.hasOwn(INGREDIENTS, item) && !(await cheapest(await getItems())).some((p) => p.item === item)) throw new UserError("No supermarket product counts as this, so type a price");
     await orm.delete(basePrices).where(eq(basePrices.item, item));
   });

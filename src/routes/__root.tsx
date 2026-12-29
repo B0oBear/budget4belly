@@ -21,6 +21,7 @@ import { onDeleted, openFresh, showing, switched } from "../lib/fresh";
 import { isOffline } from "../lib/offline";
 import { forget, useOwner, useSync } from "../lib/offlineStore";
 import { themeScript } from "../lib/themes";
+import { WENT_WRONG } from "../lib/userError";
 import { UndoProvider } from "../components/Undo";
 import { getUser, type User } from "../server/auth";
 import css from "../styles.css?url";
@@ -136,10 +137,11 @@ function App() {
 function ErrorPage({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   if (isOffline(error)) return <OfflineList />;
+  const message = error instanceof Error ? error.message : String(error);
   return (
     <main className="page narrow">
       <h1>Something went wrong</h1>
-      <p className="error">{error instanceof Error ? error.message : String(error)}</p>
+      <p className="error">{message === WENT_WRONG ? "Try again in a minute." : message}</p>
       <button
         onClick={() => {
           reset();

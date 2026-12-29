@@ -4,6 +4,7 @@ import { checkLink, readPage, type WebRecipe } from "../lib/webRecipe";
 import { authed } from "./auth";
 import { rateLimit } from "./auth.server";
 import { getItems } from "./items";
+import { UserError } from "../lib/userError";
 
 const MAX_BYTES = 5_000_000;
 
@@ -21,8 +22,8 @@ async function openPage(link: string): Promise<{ html: string; url: string }> {
     }
     if (!res.ok || !res.body) {
       await res.body?.cancel();
-      if (res.status === 404 || res.status === 410) throw new Error("There's no page at that link. Check it and try again");
-      throw new Error("That website wouldn't let us open the page. You can still type the recipe in with Add a recipe");
+      if (res.status === 404 || res.status === 410) throw new UserError("There's no page at that link. Check it and try again");
+      throw new UserError("That website wouldn't let us open the page. You can still type the recipe in with Add a recipe");
     }
     const charset = /charset=["']?([\w-]+)/i.exec(res.headers.get("content-type") ?? "")?.[1] ?? "utf-8";
     let decoder: TextDecoder;
@@ -39,12 +40,12 @@ async function openPage(link: string): Promise<{ html: string; url: string }> {
       size += value.byteLength;
       if (size > MAX_BYTES) {
         await reader.cancel();
-        throw new Error("That page is too big for us to read");
+        throw new UserError("That page is too big for us to read");
       }
       html += decoder.decode(value, { stream: true });
     }
   }
-  throw new Error("That link keeps sending us somewhere else. Try the recipe's own page");
+  throw new UserError("That link keeps sending us somewhere else. Try the recipe's own page");
 }
 
 export const readWebRecipe = createServerFn({ method: "POST" })
@@ -52,17 +53,17 @@ export const readWebRecipe = createServerFn({ method: "POST" })
   .validator((d: unknown) => ({ url: checkLink((d as { url?: unknown } | null)?.url) }))
   .handler(async ({ data, context }): Promise<WebRecipe> => {
     // the owner's recipes go to everyone, which would be publishing another website's words
-    if (context.user.owner) throw new Error("Your recipes are shared with everyone, so you can't import them from other websites");
+    if (context.user.owner) throw new UserError("Your recipes are shared with everyone, so you can't import them from other websites");
     await rateLimit("web-recipe", 30, 600);
     let page;
     try {
       page = await openPage(data.url);
     } catch (e) {
-      // our own messages are plain Errors; the rest are fetch's: no such site, timed out, cut off
-      if (e instanceof Error && e.constructor === Error && !("code" in e) && !/network|fetch|internal error/i.test(e.message)) throw e;
-      throw new Error("We couldn't reach that website. Check the link, or try again in a minute");
+      if (e instanceof UserError) throw e;
+      // fetch's: no such site, timed out, cut off
+      throw new UserError("We couldn't reach that website. Check the link, or try again in a minute");
     }
     const recipe = readPage(page.html, page.url, await getItems());
-    if (!recipe) throw new Error("We couldn't find a recipe on that page. Some websites don't share theirs in a way we can read, so you'd need to type it in");
+    if (!recipe) throw new UserError("We couldn't find a recipe on that page. Some websites don't share theirs in a way we can read, so you'd need to type it in");
     return recipe;
   });

@@ -2,6 +2,7 @@
 // It only makes a draft: people look it over in the recipe form, and checkRecipe checks it when they save.
 import type { Items, Slot } from "./food";
 import { knownId, parseLine, plainFractions, type Unit } from "./recipes";
+import { UserError } from "./userError";
 
 /** `qty` is null when the page gives no amount, so nobody saves it without choosing one or taking the ingredient out. */
 export type DraftLine = { qty: number | null; unit: Unit; name: string; /** the line on the website, to check ours against */ said?: string };
@@ -217,7 +218,7 @@ export function checkLink(v: unknown): string {
   }
   if (!url || !/^https?:$/.test(url.protocol) || url.port || url.username || url.password
     || !/^(?:[a-z\d-]+\.)+[a-z][a-z\d-]*$/.test(url.hostname) || /\.(?:local|localhost|internal|lan|arpa|test)$/.test(url.hostname)) {
-    throw new Error("Paste the full link to a recipe, like https://www.bbc.co.uk/food/recipes/…");
+    throw new UserError("Paste the full link to a recipe, like https://www.bbc.co.uk/food/recipes/…");
   }
   url.hash = "";
   return url.href;

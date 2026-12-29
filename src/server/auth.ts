@@ -1,9 +1,11 @@
 // Auth server functions: called from components like normal async functions; their bodies run only on the server
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
-import { and, eq, gt, or } from "drizzle-orm";
-import { currentUser, endSession, hashPassword, limitGuesses, newRecoveryCode, rateLimit, recoveryHashOf, startSession, UserError, verifyPassword } from "./auth.server";
+import { and, eq, gt, or, sql } from "drizzle-orm";
+import { currentUser, endSession, limitGuesses, newRecoveryCode, rateLimit, recoveryHashOf, startSession, upgradePassword, UserError } from "./auth.server";
+import { isCommon } from "./commonPasswords.server";
 import { orm } from "./db.server";
+import { hashPassword, verifyPassword } from "./passwords.server";
 import { users } from "./schema";
 
 export type { User } from "./auth.server";
@@ -59,23 +61,27 @@ const userErrors = async (fn: () => Promise<{ code: string; at: number } | void>
   }
 };
 
+/** A password someone is choosing. Not for one they already have, which can be from before a rule here. */
 const readPassword = (v: unknown) => {
   const password = typeof v === "string" ? v : "";
   if (password.length < 8) throw new UserError("Password must be at least 8 characters");
   if (password.length > 200) throw new UserError("Password is too long");
+  if (isCommon(password)) throw new UserError("That's one of the most common passwords, so it's easy to guess. Choose a different one.");
   return password;
 };
-/** Throws unless it's the signed-in user's password. Returns its stored hash, to check it's still their password when saving. */
+/** Throws unless it's the signed-in user's password. Returns their `sessionsFrom`, to check it's still their password when saving. */
 const checkPassword = async (userId: number, password: unknown) => {
   // the id is in the scope too: they can only guess at their own account, so others on the same connection shouldn't count
   const right = await limitGuesses(`password:${userId}`, String(userId));
-  const row = await orm.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).get();
+  const row = await orm.select({ passwordHash: users.passwordHash, sessionsFrom: users.sessionsFrom }).from(users).where(eq(users.id, userId)).get();
   if (!row || typeof password !== "string" || !(await verifyPassword(password, row.passwordHash))) throw new UserError("That isn't your current password");
   await right();
-  return row.passwordHash;
+  return row.sessionsFrom;
 };
-/** Their row, if the password is still the one that was checked: it can be changed while a slow check is running. */
-const stillHas = (userId: number, passwordHash: string) => and(eq(users.id, userId), eq(users.passwordHash, passwordHash));
+/** Their row, if the password is still the one that was checked: it can be changed while a slow check is running. Not by its hash, which signing in can upgrade. */
+const stillHas = (userId: number, sessionsFrom: number) => and(eq(users.id, userId), eq(users.sessionsFrom, sessionsFrom));
+/** `sessionsFrom` for a new password. Always later than the last one, even if both were set at once: it's how sessions and `stillHas` tell that the password changed. */
+const moved = () => sql<number>`max(${Date.now()}, ${users.sessionsFrom} + 1)`;
 const CHANGED = "Your password has just been changed. Sign in again with the new one.";
 
 export const signUp = createServerFn({ method: "POST" })
@@ -93,9 +99,9 @@ export const signUp = createServerFn({ method: "POST" })
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
       const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
-        .onConflictDoNothing({ target: users.email }).returning({ id: users.id }).get();
+        .onConflictDoNothing({ target: users.email }).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("An account with that email already exists");
-      await startSession(row.id);
+      await startSession(row);
       return recovery;
     })
   );
@@ -110,11 +116,12 @@ export const signIn = createServerFn({ method: "POST" })
       const email = str(data.email, "Email", 254).toLowerCase();
       const password = typeof data.password === "string" ? data.password : "";
       const right = await limitGuesses("signin", email);
-      const user = await orm.select({ id: users.id, passwordHash: users.passwordHash }).from(users)
+      const user = await orm.select({ id: users.id, passwordHash: users.passwordHash, sessionsFrom: users.sessionsFrom }).from(users)
         .where(eq(users.email, email)).get();
       if (!user || !(await verifyPassword(password, user.passwordHash))) throw new UserError("Wrong email or password");
       await right();
-      await startSession(user.id);
+      await upgradePassword(user.id, password, user.passwordHash);
+      await startSession(user);
     })
   );
 
@@ -134,10 +141,10 @@ export const recoverAccount = createServerFn({ method: "POST" })
       const passwordHash = await hashPassword(password);
       const recovery = await newRecoveryCode();
       // the code is checked and replaced in one statement, so it can't be used twice
-      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
-        .where(and(eq(users.email, email), or(eq(users.recoveryHash, old), and(eq(users.helpHash, old), gt(users.helpUntil, Date.now()))))).returning({ id: users.id }).get();
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: moved() })
+        .where(and(eq(users.email, email), or(eq(users.recoveryHash, old), and(eq(users.helpHash, old), gt(users.helpUntil, Date.now()))))).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("That email and recovery code don't match");
-      await startSession(row.id);
+      await startSession(row);
       return recovery;
     })
   );
@@ -152,11 +159,11 @@ export const changePassword = createServerFn({ method: "POST" })
       const old = await checkPassword(context.user.id, data.current);
       const passwordHash = await hashPassword(password);
       const recovery = await newRecoveryCode();
-      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
-        .where(stillHas(context.user.id, old)).returning({ id: users.id }).get();
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: moved() })
+        .where(stillHas(context.user.id, old)).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError(CHANGED);
       await endSession();
-      await startSession(row.id);
+      await startSession(row);
       return recovery;
     })
   );
@@ -167,9 +174,9 @@ export const makeRecoveryCode = createServerFn({ method: "POST" })
   .validator((d: unknown) => ({ current: record(d).current }))
   .handler(({ data, context }) =>
     userErrors(async () => {
-      const password = await checkPassword(context.user.id, data.current);
+      const since = await checkPassword(context.user.id, data.current);
       const recovery = await newRecoveryCode();
-      const row = await orm.update(users).set({ recoveryHash: recovery.hash, recoveryAt: recovery.at }).where(stillHas(context.user.id, password)).returning({ id: users.id }).get();
+      const row = await orm.update(users).set({ recoveryHash: recovery.hash, recoveryAt: recovery.at }).where(stillHas(context.user.id, since)).returning({ id: users.id }).get();
       if (!row) throw new UserError(CHANGED);
       return recovery;
     })

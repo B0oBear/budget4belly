@@ -1,13 +1,15 @@
 // Email + password auth. Users live in `db` (the `users` table, through Drizzle); sessions and rate-limit counters in `kv` (both from "cresslet").
 // A session is a random token in an HttpOnly cookie; kv stores only its SHA-256, so a copy of the database holds no
-// live sessions. Passwords: PBKDF2-SHA256 via Web Crypto (100k iterations is the most workerd allows).
+// live sessions. Passwords are in passwords.server.ts.
 import { app, kv, secrets } from "cresslet";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
 import { clientOf, type Incr, perClient, take, takeGuess } from "../lib/rateLimit";
+import { type Session, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
 import { orm } from "./db.server";
+import { hashPassword, outdated } from "./passwords.server";
 import { users } from "./schema";
 
 /** `owner`: runs the app, and may change the shared prices. */
@@ -18,47 +20,23 @@ const cookie = () => sessionCookie(app, getRequestUrl());
 /** How long people stay signed in without opening the app. */
 const SESSION_DAYS = 30;
 const DAY = 86_400_000;
-/** `at`: when they signed in, which a new password checks. `renewed`: when its 30 days last started again. Older sessions can be missing either. */
-type Session = { userId: number; at?: number; renewed?: number };
-const ITERATIONS = 100_000;
 
 const enc = new TextEncoder();
 const b64 = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-
-async function pbkdf2(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
-  return new Uint8Array(bits);
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  return `pbkdf2$${ITERATIONS}$${b64(salt)}$${b64(await pbkdf2(password, salt, ITERATIONS))}`;
-}
-
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [scheme, iter, salt, hash] = stored.split("$");
-  if (scheme !== "pbkdf2" || !salt || !hash) return false;
-  const want = unb64(hash);
-  const got = await pbkdf2(password, unb64(salt), Number(iter));
-  let diff = want.length ^ got.length;
-  for (let i = 0; i < want.length; i++) diff |= want[i] ^ (got[i] ?? 0);
-  return diff === 0;
-}
 
 const sha256 = async (s: string) => b64(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s))));
 const sessionKey = async (token: string) => `session:${await sha256(token)}`;
 
-export async function startSession(userId: number) {
+/** `sessionsFrom` must be from the same read or write that proved it's them, so a password changed since then ends this session at once. */
+export async function startSession({ id, sessionsFrom }: { id: number; sessionsFrom: number }) {
   // "sid" was the live app's cookie too. It never signs anyone in there now, so end what's left of it
   const old = cookie().name === DEV_COOKIE ? undefined : getCookie(DEV_COOKIE);
   if (old) {
     await kv.delete(await sessionKey(old));
     deleteCookie(DEV_COOKIE, { path: "/" });
   }
-  await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId, at: Date.now() });
+  await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId: id, from: sessionsFrom, at: Date.now() });
 }
 
 /** Keeps the session for another 30 days, here and in their browser. */
@@ -83,8 +61,8 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
   if (!session) return null;
   const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, recoveryAt: users.recoveryAt, sessionsFrom: users.sessionsFrom }).from(users)
     .where(eq(users.id, session.userId)).get();
-  if (!row || (session.at ?? 0) < row.sessionsFrom) return null;
-  // `at` stays as it was, so a password changed at the same moment still signs this session out
+  if (!row || !sessionCounts(session, row.sessionsFrom)) return null;
+  // `from` and `at` stay as they were, so a password changed at the same moment still signs this session out
   if (renew && Date.now() - (session.renewed ?? session.at ?? 0) > DAY) await saveSession(token, { ...session, renewed: Date.now() });
   const { recoveryHash, sessionsFrom: _, ...user } = row;
   // sign-up doesn't check that people own their email: only set OWNER_EMAIL once the owner's account exists
@@ -125,6 +103,19 @@ export const rateLimit = async (scope: string, max: number, windowSec: number) =
 
 /** For guesses at an account's password (limits in `takeGuess`): call it before checking one, and the function it returns if it was right. */
 export const limitGuesses = async (scope: string, account: string) => allow(await takeGuess(incr, scope, await sha256(account), client()));
+
+/** Stores the password they just signed in with the way new ones are, if it isn't already. Never stops them signing in. */
+export async function upgradePassword(userId: number, password: string, stored: string) {
+  if (!outdated(stored)) return;
+  try {
+    const passwordHash = await hashPassword(password);
+    // only over the hash that was checked, so a password changed meanwhile stays
+    await orm.update(users).set({ passwordHash }).where(and(eq(users.id, userId), eq(users.passwordHash, stored)));
+  } catch {
+    // not the error itself: it has the hashes in it
+    console.error("Couldn't upgrade how a password is stored. It'll be tried again when they next sign in.");
+  }
+}
 
 /** The account that runs the app, whose recipes everyone gets. Null when there isn't one. */
 export async function ownerId(): Promise<number | null> {

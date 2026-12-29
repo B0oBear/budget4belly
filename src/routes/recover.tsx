@@ -14,6 +14,7 @@ export const Route = createFileRoute("/recover")({
       action="Set new password"
       submit={recoverAccount}
       redirect="/dashboard"
+      saved="Your password has been changed."
       fields={[
         { name: "email", label: "Email", type: "email", autoComplete: "email" },
         { name: "code", label: "Recovery code", type: "text", autoComplete: "off", hint: "20 letters and numbers. Capitals and dashes don't matter." },

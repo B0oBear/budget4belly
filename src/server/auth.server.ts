@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
 import { clientOf, type Incr, perClient, type take, takeGuess, takeOne } from "../lib/rateLimit";
+import { describe } from "../lib/hideErrors";
 import { type Session, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
 import { UserError } from "../lib/userError";
@@ -54,6 +55,23 @@ export async function endSession() {
   const token = getCookie(name);
   if (token) await kv.delete(await sessionKey(token));
   deleteCookie(name, options);
+}
+
+/**
+ * For once a new password or account has been saved: does `start`, which signs them in, and returns whether they're signed out because it failed.
+ * It doesn't throw, because that would tell them nothing was saved. `where` is for the log.
+ */
+export async function signedOutAfter(where: string, start: () => Promise<void>) {
+  try {
+    await start();
+    return false;
+  } catch (e) {
+    console.error(`${where}: saved, but couldn't start a session: ${describe(e)}`);
+    // an old one could be for an account someone else signed in to in another tab
+    const { name, options } = cookie();
+    deleteCookie(name, options);
+    return true;
+  }
 }
 
 /** The signed-in user, or null. `renew` starts their 30 days again, at most once a day. It sets the cookie, so don't use it where something else signs them in or out. */

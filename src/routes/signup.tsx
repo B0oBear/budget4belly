@@ -13,6 +13,7 @@ export const Route = createFileRoute("/signup")({
       action="Sign up"
       submit={signUp}
       redirect="/food"
+      saved="Your account has been created."
       fields={[
         { name: "name", label: "Name", type: "text", autoComplete: "name" },
         { name: "email", label: "Email", type: "email", autoComplete: "email" },

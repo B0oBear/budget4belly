@@ -40,7 +40,7 @@ function Password({ run, busy, error }: Account) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const r = await run(() => changePassword({ data: { current: f.get("current"), password: f.get("password") } }));
-    if (r?.code) showRecoveryCode({ code: r.code, at: r.at, next: "/profile", about: "Password changed. Any other devices have been signed out, and any recovery code you had before has stopped working." });
+    if (r?.code) showRecoveryCode({ code: r.code, at: r.at, next: "/profile", signedOut: r.signedOut, about: "Password changed. Any other devices have been signed out, and any recovery code you had before has stopped working." });
   }
   return (
     <form className="card form" onSubmit={onSubmit}>

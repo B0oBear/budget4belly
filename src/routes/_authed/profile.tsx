@@ -1,7 +1,7 @@
 // The account menu's Profile page: who's signed in, their password and their recovery code. The owner can also let someone back in.
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { CodeToCopy, RecoveryCode } from "../../components/RecoveryCode";
+import { CodeToCopy, showRecoveryCode, useWarnOnClose } from "../../components/RecoveryCode";
 import { ErrorLine } from "../../components/ui";
 import { changePassword, makeHelpCode, makeRecoveryCode, type Result } from "../../server/auth";
 
@@ -31,57 +31,42 @@ function useAccount() {
   return { run, busy, error };
 }
 
-function Password() {
-  const { run, busy, error } = useAccount();
-  const [done, setDone] = useState(false);
+type Account = ReturnType<typeof useAccount>;
+
+function Password({ run, busy, error }: Account) {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const f = new FormData(form);
-    setDone(false);
-    if (await run(() => changePassword({ data: { current: f.get("current"), password: f.get("password") } }))) {
-      form.reset();
-      setDone(true);
-    }
+    const f = new FormData(e.currentTarget);
+    const r = await run(() => changePassword({ data: { current: f.get("current"), password: f.get("password") } }));
+    if (r?.code) showRecoveryCode({ code: r.code, at: r.at, next: "/profile", about: "Password changed. Any other devices have been signed out, and any recovery code you had before has stopped working." });
   }
   return (
     <form className="card form" onSubmit={onSubmit}>
       <h2>Change your password</h2>
+      <p className="muted">You'll get a new recovery code too, and any you had before stops working.</p>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
       <label>New password (8+ characters)<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
       <ErrorLine error={error} />
       <button disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
-      <p role="status">{done && "Password changed. Any other devices have been signed out."}</p>
     </form>
   );
 }
 
-function Recovery({ has }: { has: boolean }) {
-  const { run, busy, error } = useAccount();
-  const router = useRouter();
-  const [code, setCode] = useState<string | null>(null);
+/** Kept with its time of day, so they can tell a code they made from one somebody else did. */
+const madeAt = (ms: number) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+function Recovery({ has, at, run, busy, error }: Account & { has: boolean; at: number | null }) {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const current = new FormData(e.currentTarget).get("current");
     const r = await run(() => makeRecoveryCode({ data: { current } }));
-    if (r?.code) setCode(r.code);
-  }
-  if (code) {
-    return (
-      <section className="card form">
-        <h2>Save your recovery code</h2>
-        <RecoveryCode code={code} onDone={async () => {
-          await router.invalidate();
-          setCode(null);
-        }} />
-      </section>
-    );
+    if (r?.code) showRecoveryCode({ code: r.code, at: r.at, next: "/profile" });
   }
   return (
     <form className="card form" onSubmit={onSubmit}>
       <h2>Recovery code</h2>
       <p className={has ? "muted" : ""}>
-        {has ? "You have a recovery code. If you've lost it, make a new one and the old one stops working."
+        {has ? `${at ? `Your recovery code was made on ${madeAt(at)}.` : "You have a recovery code. It's from before we kept the date, so we can't say when it was made."} If you've lost it, make a new one and the old one stops working.`
           : "You don't have a recovery code yet. Without one, you can't get back in by yourself if you forget your password."}
       </p>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
@@ -125,6 +110,21 @@ function HelpSomeone() {
   );
 }
 
+/** Their password and recovery code: one at a time, because each makes a new code in place of the last. */
+function Security({ has, at }: { has: boolean; at: number | null }) {
+  const recovery = useAccount();
+  const password = useAccount();
+  const busy = recovery.busy || password.busy;
+  // the old code can stop working before the new one gets here
+  useWarnOnClose(busy);
+  return (
+    <>
+      <Recovery {...recovery} busy={busy} has={has} at={at} />
+      <Password {...password} busy={busy} />
+    </>
+  );
+}
+
 function Profile() {
   const { user } = Route.useRouteContext();
   return (
@@ -136,8 +136,7 @@ function Profile() {
           <div><dt>Email</dt><dd>{user.email}</dd></div>
         </dl>
       </section>
-      <Recovery has={user.hasRecoveryCode} />
-      <Password />
+      <Security has={user.hasRecoveryCode} at={user.recoveryAt} />
       {user.owner && <HelpSomeone />}
       <p className="muted small">
         Who you're feeding, your budget and week start are in <Link to="/setup">Settings</Link>.

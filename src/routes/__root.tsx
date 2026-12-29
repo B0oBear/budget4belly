@@ -14,6 +14,7 @@ import { AccountMenu } from "../components/AccountMenu";
 import { TAB_ICONS } from "../components/icons";
 import { installScript, useAppShell } from "../components/InstallApp";
 import { OfflineList } from "../components/OfflineList";
+import { UnsavedCode } from "../components/RecoveryCode";
 import { ThemeToggle } from "../components/ui";
 import { isOffline } from "../lib/offline";
 import { useOwner, useSync } from "../lib/offlineStore";
@@ -68,7 +69,7 @@ function Shell({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        {children}
+        <UnsavedCode>{children}</UnsavedCode>
         <Scripts />
       </body>
     </html>

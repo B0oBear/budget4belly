@@ -11,7 +11,7 @@ import { orm } from "./db.server";
 import { users } from "./schema";
 
 /** `owner`: runs the app, and may change the shared prices. */
-export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean };
+export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean; /** when (ms), or null if it's from before we kept this */ recoveryAt: number | null };
 
 /** Always get the cookie's name and settings from here: they're different on the live app. */
 const cookie = () => sessionCookie(app, getRequestUrl());
@@ -81,7 +81,7 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
   if (!token) return null;
   const session = await kv.get<Session>(await sessionKey(token));
   if (!session) return null;
-  const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, sessionsFrom: users.sessionsFrom }).from(users)
+  const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, recoveryAt: users.recoveryAt, sessionsFrom: users.sessionsFrom }).from(users)
     .where(eq(users.id, session.userId)).get();
   if (!row || (session.at ?? 0) < row.sessionsFrom) return null;
   // `at` stays as it was, so a password changed at the same moment still signs this session out
@@ -95,14 +95,14 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
 // no 0/O, 1/I/L or U, which are easy to misread or miscopy
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_LENGTH = 20;
-/** A code like "7KQM-…" that resets a forgotten password, and what to store of it. It's random enough (98 bits) not to need a slow hash. */
+/** A code like "7KQM-…" that resets a forgotten password, what to store of it, and when it was made. It's random enough (98 bits) not to need a slow hash. */
 export async function newRecoveryCode() {
   let code = "";
   while (code.length < CODE_LENGTH) {
     // 240 is a multiple of 30, so every letter is as likely
     for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 240 && code.length < CODE_LENGTH) code += LETTERS[b % LETTERS.length];
   }
-  return { code: code.match(/.{4}/g)!.join("-"), hash: await sha256(code) };
+  return { code: code.match(/.{4}/g)!.join("-"), hash: await sha256(code), at: Date.now() };
 }
 /** The stored form of a code someone typed, however they spaced it. */
 export const recoveryHashOf = (typed: string) => sha256(typed.toUpperCase().replace(/[^A-Z0-9]/g, ""));

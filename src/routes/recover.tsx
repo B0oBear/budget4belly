@@ -10,7 +10,7 @@ export const Route = createFileRoute("/recover")({
   component: () => (
     <AuthForm
       title="Reset your password"
-      intro={<p className="muted">Use the recovery code you saved when you signed up, or made on your Profile page. You'll get a new code afterwards, because each one works once. No code? Ask whoever runs this app for a one-time code, and use it here.</p>}
+      intro={<p className="muted">Use the last recovery code we gave you: when you signed up, changed or reset your password, or made one on your Profile page. You'll get a new code afterwards, because each one works once. No code? Ask whoever runs this app for a one-time code, and use it here.</p>}
       action="Set new password"
       submit={recoverAccount}
       redirect="/dashboard"

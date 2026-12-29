@@ -41,7 +41,7 @@ function Shopping() {
   const fmt = (n: number) => money(n, s.currency);
   const pricing = { currency: s.currency, prices: d.prices, base: d.base, items: d.items };
   const items = shoppingList(menuFor(d.needs, d.own, d.items, d.exchanges), d.meals.map((m) => m.recipeId), people * size, pricing, d.stock);
-  useSaveList(user.id, loaded);
+  useSaveList(loaded);
   const have = new Set(Object.keys(d.marks).filter((i) => d.marks[i] === "have"));
   const total = shopTotal(items, have);
   const toBuy = items.filter((i) => !have.has(i.ing.id) && i.packs > 0);

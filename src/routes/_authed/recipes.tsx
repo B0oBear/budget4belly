@@ -28,7 +28,7 @@ function Recipes() {
   const { copy } = Route.useSearch();
   const router = useRouter();
   // swapping or adding an ingredient changes what to buy
-  useSaveList(user.id, d);
+  useSaveList(d);
   const { run, busy, error } = useRun();
   const [view, setView] = useState<"list" | "add" | "import" | { draft: WebRecipe } | OwnRecipe>("list");
   const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items };

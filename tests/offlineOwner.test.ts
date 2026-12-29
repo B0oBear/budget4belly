@@ -262,3 +262,23 @@ test("told they're too fast, it keeps the rest and stops until the next try", as
   await page.sync(A);
   assert.deepEqual([server.saved.length, saved().changes.length], [10, 0]);
 });
+
+test("changes waiting for a deleted account go once the server says it's gone, and only then", async (t) => {
+  const answers: [() => Response | Promise<Response>, number[]][] = [
+    [() => Response.json({ userId: null, gone: [A, B] }), [3]],
+    [() => Response.json({ userId: null, gone: [] }), [A, 3]],
+    [() => Response.json({ gone: [A] }, { status: 500 }), [A, 3]],
+    [() => Promise.reject(new TypeError("Failed to fetch")), [A, 3]],
+    [() => new Response("<h1>Sign in to the wifi</h1>"), [A, 3]],
+  ];
+  for (const [answer, left] of answers) {
+    keep([list(Date.now())], [soap(A, Date.now()), soap(3, Date.now())]);
+    const p = await open();
+    const asked: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string) => { asked.push(url); return answer(); });
+    // 3 is signed in, so there's nothing to ask about them
+    await p.dropGone(3);
+    assert.deepEqual(asked, ["/api/session?ids=1"]);
+    assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), left);
+  }
+});

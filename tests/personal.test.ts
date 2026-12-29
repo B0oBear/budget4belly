@@ -119,6 +119,9 @@ test("a request still running can't put anything back", async () => {
   const [todo] = await orm.select().from(schema.todos).limit(1);
   await remove(ME);
   await assert.rejects(async () => { await orm.insert(schema.todos).values({ userId: ME, title: "late", createdAt: 1 }); });
+  // as saveFood and saveSettings do, so what they typed isn't in the error, which goes in the server's log
+  const late = orm.batch([orm.insert(schema.foodNeeds).values({ userId: ME, diet: "any", allergies: ["private"], intolerances: [], avoid: [] })]);
+  await assert.rejects(late, (e: Error) => /FOREIGN KEY/i.test(`${e.message} ${e.cause}`) && !`${e.stack} ${e.cause}`.includes("private"));
   await keepForUndo(ME, { kind: "todo", row: todo });
   assert.deepEqual(await kv.list(), []);
 });

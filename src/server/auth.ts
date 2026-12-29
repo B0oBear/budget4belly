@@ -213,7 +213,8 @@ export const makeHelpCode = createServerFn({ method: "POST" })
 
 /** Deletes their account and everything in it, at once and for good. The page clears the device (`forget`). */
 export const deleteAccount = createServerFn({ method: "POST" })
-  .middleware([authed])
+  // the page says whose account it's showing: someone else can have signed in in another tab, with the same password
+  .middleware([authedAs])
   .validator((d: unknown) => ({ current: record(d).current }))
   .handler(({ data, context }) =>
     userErrors(async () => {

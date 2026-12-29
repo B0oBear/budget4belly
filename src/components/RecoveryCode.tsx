@@ -26,6 +26,9 @@ export function CodeToCopy({ code, label }: { code: string; label: string }) {
 type NewCode = { code: string; at?: number; about?: string; next: string };
 let unsaved: NewCode | null = null;
 let newest = 0;
+let done = false;
+/** Whether there's a code on show that loading the page afresh would lose. */
+export const hasUnsavedCode = () => unsaved !== null && !done;
 const listeners = new Set<() => void>();
 const keep = (c: NewCode | null) => {
   unsaved = c;
@@ -36,6 +39,7 @@ export function showRecoveryCode(c: NewCode) {
   // a slow answer can come after a newer one, whose code stopped this one working
   if ((c.at ?? 0) < newest) return;
   newest = c.at ?? 0;
+  done = false;
   keep(c);
 }
 
@@ -65,8 +69,9 @@ function SaveCode({ code, about, next }: NewCode) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   useWarnOnClose(!saved);
-  async function done() {
+  async function onDone() {
     setBusy(true);
+    done = true;
     try {
       // the root route re-reads the user, and loads this page afresh if they've just signed in
       await router.navigate({ to: next });
@@ -87,7 +92,7 @@ function SaveCode({ code, about, next }: NewCode) {
           <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
           I've saved my recovery code
         </label>
-        <button type="button" disabled={!saved || busy} onClick={done}>Continue</button>
+        <button type="button" disabled={!saved || busy} onClick={onDone}>Continue</button>
       </section>
     </main>
   );

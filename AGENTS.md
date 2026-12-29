@@ -20,8 +20,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     Check `users.sessionsFrom`, never `passwordHash`, to tell whether a password has changed: signing in replaces an old hash (`upgradePassword`). Read a password someone is choosing with `readPassword`.
   - `personal.ts` — what we keep about one person: `erase` (deleting an account, on `/profile`) and `readPersonal` (the download, `routes/api/my-data.ts`) both go through `PERSONAL`. A new table with a
     `userId` has to be added there, or `tests/personal.test.ts` fails: check how its columns read in the download too (money, ids). Anything new in `kv` about a person needs their id in its key or value
-    and a line in `erase` (or `accountLimits`, for counters), and after saving it check `stillExists`, because their account can be deleted meanwhile. The database refuses rows for someone who's gone.
-    Anything new in `localStorage` about them goes in `forget` (`lib/offlineStore.ts`). New accounts get a random id (`newUserId`), never one that's been used before. The owner's account can't be deleted.
+    and a line in `erase` (or `accountLimits`, for counters), and after saving it check `stillExists`, because their account can be deleted meanwhile (not for attempt counters: a late one has no more than an id or address in it, and goes within the hour). The database refuses rows for someone who's gone.
+    Anything new in `localStorage` about them goes in `forget` (`lib/offlineStore.ts`), which other devices call when `/api/session` says the account is gone (`dropGone`). New accounts get a random id (`newUserId`), never one that's been used before. The owner's account can't be deleted.
   - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are

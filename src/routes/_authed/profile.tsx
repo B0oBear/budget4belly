@@ -127,12 +127,12 @@ function Security({ has, at }: { has: boolean; at: number | null }) {
   );
 }
 
-function YourData() {
+function YourData({ id }: { id: number }) {
   return (
     <section className="card form">
       <h2>Your data</h2>
-      <p className="muted">A copy of everything we keep for your account, as a JSON file: open it in any text editor. It has your budget and food needs in it, so keep it somewhere private.</p>
-      <a className="button secondary" href="/api/my-data">Download your data</a>
+      <p className="muted">A copy of what you've told us, as a JSON file: open it in any text editor. It has your budget and food needs in it, so keep it somewhere private.</p>
+      <a className="button secondary" href={`/api/my-data?user=${id}`}>Download your data</a>
       <p><Link to="/privacy">What we keep about you, and why</Link></p>
     </section>
   );
@@ -144,7 +144,7 @@ function DeleteAccount({ id, owner }: { id: number; owner: boolean }) {
     e.preventDefault();
     const current = new FormData(e.currentTarget).get("current");
     await run(async () => {
-      const r = await deleteAccount({ data: { current } });
+      const r = await deleteAccount({ data: { userId: id, current } });
       if (!r.ok) return r;
       forget(id);
       sayDeleted(id);
@@ -187,7 +187,7 @@ function Profile() {
       </section>
       <Security has={user.hasRecoveryCode} at={user.recoveryAt} />
       {user.owner && <HelpSomeone />}
-      <YourData />
+      <YourData id={user.id} />
       <DeleteAccount id={user.id} owner={user.owner} />
       <p className="muted small">
         Who you're feeding, your budget and week start are in <Link to="/setup">Settings</Link>.

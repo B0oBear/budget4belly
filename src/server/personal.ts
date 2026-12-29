@@ -70,8 +70,10 @@ export async function readPersonal(orm: typeof Orm, id: number, ownerId: number 
   const label = (options: { id: string; label: string }[]) => (x: string) => options.find((o) => o.id === x)?.label ?? x;
 
   const readable = (kind: string, [key, v]: [string, unknown]): [string, unknown][] => {
+    // two payments can have the same name, so they keep their numbers
+    if (key === "id" && kind === "regularPayments") return [["number", v]];
     if (key === "userId" || key === "id") return [];
-    if (key === "billId") return [["payment", payments.get(v as number) ?? v]];
+    if (key === "billId") return [["paymentNumber", v], ["payment", payments.get(v as number) ?? v]];
     if (key === "recipeId") return [["recipe", names.get(v as string) ?? v]];
     if (key === "createdAt") return [["added", when(v as number)]];
     if (key === "weekStart") return [["weekStart", DAYS[v as number]]];
@@ -86,7 +88,7 @@ export async function readPersonal(orm: typeof Orm, id: number, ownerId: number 
   };
   const currency = (all.settings as { currency: Currency }[])[0]?.currency ?? "GBP";
   return {
-    about: `Everything Budget for Your Belly keeps for this account, except your password and recovery code, which are only stored scrambled. Money is in ${CURRENCIES[currency].label}. A "week" is the date of the Monday it's stored under, whatever day your weeks start on.`,
+    about: `What you've told Budget for Your Belly. It leaves out your password and codes, which are only stored scrambled, when you signed in, counts of attempts, and things you deleted in the last few minutes. Money is in ${CURRENCIES[currency].label}. A "week" is the date of the Monday it's stored under, whatever day your weeks start on.`,
     downloaded: when(now),
     account: { ...account, joined: when(account.joined), recoveryCodeMade: when(account.recoveryCodeMade) },
     ...Object.fromEntries(kinds.map((k) => [k, all[k].map((r) => Object.fromEntries(Object.entries(r).flatMap((e) => readable(k, e))))])),

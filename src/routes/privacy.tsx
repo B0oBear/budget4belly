@@ -21,7 +21,7 @@ function Privacy() {
             <strong>Allergies, intolerances and conditions, diet, and foods you leave out</strong>, to keep meals that don't suit you off your plan. These can say something about your health, or the health of the people you
             cook for, so take care who else can use your account. The planner needs an answer to each, and "none" is one.
           </li>
-          <li><strong>Who you're feeding</strong>: any names you give them, whether you put them down as a woman, a man or a child, and their calorie goals, to work out how much food you need.</li>
+          <li><strong>Who you're feeding</strong>: any names you give them, whether you put them down as a woman, a man or a child, whether they want to lose, keep or gain weight, and their calorie goals, to work out how much food you need.</li>
           <li><strong>Your money</strong>: income, budgets, regular costs, spending and savings, to show what's left. We never ask for bank or card details.</li>
           <li><strong>Your food</strong>: meal plans, recipes, ratings, tags, ingredients you swap or add, shopping lists, leftovers and prices you type in.</li>
           <li><strong>Your password, recovery code and sign-ins</strong>: only a scrambled form of each, which we can't turn back into the original, and when you signed in and made the code.</li>
@@ -52,13 +52,13 @@ function Privacy() {
       <section className="card">
         <h2>Who can see it</h2>
         <ul>
-          <li><strong>Other people who use the app</strong> can't see any of it.</li>
+          <li><strong>Other people who use the app</strong> can't see any of it. The one exception is whoever runs the app: their own recipes, and prices for what's in them, are shared with everyone. Someone who tries to sign up with an email that already has an account is told so.</li>
           <li>
             <strong>Whoever runs this app</strong> can't see your account in the app, but they look after its database, where they could read everything except your password and codes.
             They can also make a one-time code that opens your account, for when you're locked out. It works once, within 24 hours. It sets a new password, so if someone else used one, your old password would stop working and you'd be signed out.
           </li>
           <li>
-            <strong>Cresslet</strong>, the company whose servers the app and its database run on. It keeps a log of visits to the app, and backups of the database, so something you've deleted can stay in a backup for a while.
+            <strong>Cresslet</strong>, the company whose servers the app and its database run on. It keeps a log of visits to the app and of errors, and backups of the database, so something you've deleted can stay in a backup for a while.
             Visits reach it through Cloudflare, which sees your internet address.
           </li>
         </ul>
@@ -73,11 +73,11 @@ function Privacy() {
       <section className="card">
         <h2>Get a copy, or delete it all</h2>
         <p>
-          Both are on your {user ? <Link to="/profile">Profile page</Link> : "Profile page, once you've signed in"}. You can download everything we keep for your account as a file, and you can delete your account. That removes it and everything in it from the
-          app's database straight away, and from the device you do it on.
+          Both are on your {user ? <Link to="/profile">Profile page</Link> : "Profile page, once you've signed in"}. You can download what you've told us as a file, which says what it leaves out. You can delete your account, which removes it and everything in it from the
+          app's database straight away, and from the device you do it on. Only the account that runs the app can't be deleted there.
         </p>
         <p>
-          Another phone or computer you've used clears its saved shopping lists when you next open the app there online. Changes it hadn't sent yet are never sent, and are cleared after {CHANGE_DAYS} days as above. To clear everything at once, delete this site's data in that browser's settings.
+          Another phone or computer you've used clears its shopping lists, and any changes it hadn't sent, the next time you load the app there online. Those changes are never sent. To clear one without opening the app, delete this site's data in that browser's settings.
         </p>
         <p>You can change most of what you've told us in the app. For your name or email, or a question about your data, ask whoever runs this app.</p>
       </section>

@@ -220,7 +220,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, weekKey(week)))).get(),
     ]);
     return {
-      week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null,
+      userId: me, week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null,
       bills: billRows.filter((b) => b.kind === "cost"), incomes: billRows.filter((b) => b.kind === "income"), expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved, weekBanked: !!banked, monthSavings: monthPots,
@@ -246,7 +246,8 @@ export const saveFood = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
-    await orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data });
+    // in a batch, because an error from a write by itself has what they typed in it, and goes in the server's log
+    await orm.batch([orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data })]);
     await pruneMeals(me);
   });
 
@@ -459,7 +460,8 @@ export const saveSettings = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }) => {
-    await orm.insert(settings).values({ ...data, userId: context.user.id }).onConflictDoUpdate({ target: settings.userId, set: data });
+    // in a batch for the same reason as in saveFood
+    await orm.batch([orm.insert(settings).values({ ...data, userId: context.user.id }).onConflictDoUpdate({ target: settings.userId, set: data })]);
   });
 
 const optionalDate = (v: unknown) => (v == null ? null : date(v));
@@ -487,7 +489,7 @@ export const saveBill = createServerFn({ method: "POST" })
       return;
     }
     const old = await readBill(me, id);
-    const update = orm.update(bills).set(bill).where(eq(bills.id, id));
+    const update = orm.update(bills).set(bill).where(and(eq(bills.id, id), eq(bills.userId, me)));
     // single payments are kept by week or by month, so they mean nothing after a switch between the two
     if (byWeek(old.repeats) === byWeek(bill.repeats)) await update;
     else await orm.batch([update, orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, "once")))]);

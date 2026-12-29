@@ -28,11 +28,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   async function undo(token: string) {
     setBusy(true);
     try {
-      await undoRemove({ data: { token } });
+      const done = await undoRemove({ data: { token } });
       await router.invalidate();
-      setNotice({ text: "Put back" });
+      setNotice({ text: done ? "Put back" : "That's already back, or it's too late to undo. If it's missing, you can add it again" });
     } catch (e) {
-      setNotice({ text: e instanceof Error ? e.message : String(e) });
+      // it's still kept, so they can try again
+      setNotice({ text: e instanceof Error ? e.message : String(e), token });
     } finally {
       setBusy(false);
       setHeld(false);

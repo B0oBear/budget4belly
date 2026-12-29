@@ -3,6 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, desc, eq, not } from "drizzle-orm";
 import { authed, authedAs } from "./auth";
 import { orm } from "./db.server";
+import { changing } from "./limits";
+import { saveWithin } from "./limits.server";
 import { todos } from "./schema";
 import { keepForUndo } from "./undo.server";
 
@@ -23,7 +25,7 @@ export const listTodos = createServerFn({ method: "GET" })
   );
 
 export const addTodo = createServerFn({ method: "POST" })
-  .middleware([authedAs])
+  .middleware([authedAs, changing])
   .validator((d: unknown) => {
     const title = String((d as { title?: unknown })?.title ?? "").trim();
     if (!title || title.length > 500) throw new Error("title must be 1-500 characters");
@@ -35,12 +37,12 @@ export const addTodo = createServerFn({ method: "POST" })
     const userId = context.user.id;
     // `at` is when it was added on their device. With a bad signal it can be sent twice, and the second is only for whether it's ticked.
     if (at !== null && (await orm.update(todos).set({ done }).where(and(eq(todos.userId, userId), eq(todos.createdAt, at), eq(todos.title, title))).returning({ id: todos.id })).length) return;
-    await orm.insert(todos).values({ userId, title, done, createdAt: at ?? Date.now() });
+    await saveWithin(userId, "todos", [orm.insert(todos).values({ userId, title, done, createdAt: at ?? Date.now() })]);
   });
 
 /** Sets `done`, or switches it for pages opened before they said which. */
 export const toggleTodo = createServerFn({ method: "POST" })
-  .middleware([authedAs])
+  .middleware([authedAs, changing])
   .validator((d: unknown) => {
     const { done } = (d ?? {}) as { done?: unknown };
     return { ...id(d), done: typeof done === "boolean" ? done : null };
@@ -50,7 +52,7 @@ export const toggleTodo = createServerFn({ method: "POST" })
   });
 
 export const deleteTodo = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([changing])
   .validator(id)
   .handler(async ({ data, context }) => {
     const row = await orm.delete(todos).where(mine(data.id, context.user.id)).returning().get();

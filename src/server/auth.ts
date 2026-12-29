@@ -95,10 +95,11 @@ export const signUp = createServerFn({ method: "POST" })
       const email = str(data.email, "Email", 254).toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email");
       const password = readPassword(data.password);
-      await rateLimit("signup", 10, 3600);
       // saying an email is taken tells people it has an account, so only 3 of those an hour. Counted before looking and given back if
       // the email is new: past 3, every sign-up from here is refused, which says nothing about the email
       const wasNew = await rateLimit("signup:taken", 3, 3600);
+      // after that one, so a sign-up it refuses doesn't count here too
+      await rateLimit("signup", 10, 3600);
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
       const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })

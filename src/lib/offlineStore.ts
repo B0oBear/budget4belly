@@ -273,7 +273,7 @@ export function forget(userId: number) {
  * So it asks about anyone but who's signed in. Only the server saying an account is gone counts.
  */
 export async function dropGone(userId: number | null) {
-  const ids = [...new Set(get().changes.map((c) => c.userId))].filter((id) => id !== userId);
+  const ids = [...new Set([get().userId, ...get().changes.map((c) => c.userId)])].filter((id): id is number => id !== null && id !== userId);
   if (!ids.length) return;
   try {
     const res = await fetch(`/api/session?ids=${ids.join()}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });

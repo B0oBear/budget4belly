@@ -6,6 +6,8 @@
 #
 #   MEAL            The meal's name.
 #   TYPE            breakfast, lunch, dinner or snack.
+#   CATEGORY        Optional. The kind of dish, like Soups, Pasta or Main Meals,
+#                   or one of your own.
 #   SERVINGS        How many people the whole recipe feeds.
 #   PORTION WEIGHT  Optional. One person's portion, like 350g or 12 oz.
 #   MINUTES         Optional. How long it takes.
@@ -24,6 +26,7 @@
 #
 #   MEAL: Beef Chilli
 #   TYPE: dinner
+#   CATEGORY: Stews and Chillies
 #   SERVINGS: 4
 #   PORTION WEIGHT: 350g
 #   MINUTES: 40
@@ -43,6 +46,7 @@
 
 MEAL:
 TYPE:
+CATEGORY:
 SERVINGS:
 PORTION WEIGHT:
 MINUTES:

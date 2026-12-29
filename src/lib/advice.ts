@@ -78,7 +78,7 @@ const FREEZE = new Set(["bread", "wraps", "gfbread", "gfveganbread", "corntortil
   "rye", "pitta", "gfpitta", "bagelthins", "chickenbreast", "turkeysteak", "beefmince", "beefsteak", "pork", "salmon", "trout", "cod", "haddock", "tempeh",
   "blackbeans", "whitebeans", "greenlentils", "puylentils", "passata", "freshherbs",
   "butter", "bacon", "sausages", "gammon", "porkchops", "dicedpork", "porkjoint", "wholechicken", "chickendrumsticks", "chickenwings", "cookedchicken", "dicedbeef", "mince15", "lamblegjoint",
-  "lambsteak", "doublecream", "redleicester", "paneer", "naan", "bagels", "blackeyebeans", "tinnedcorn", "tinnedpeas", "pastasauce", "currypaste", "coconutmilkfull", "garlicpuree"]);
+  "lambsteak", "lambmince", "dicedlamb", "doublecream", "redleicester", "paneer", "naan", "bagels", "blackeyebeans", "tinnedcorn", "tinnedpeas", "pastasauce", "currypaste", "coconutmilkfull", "garlicpuree"]);
 const SOON = new Set(["banana", "oatdrink", "soyadrink", "ricedrink", "tuna", "sardines",
   "springonion", "freshpeppers", "cherrytomatoes", "cucumber", "salad", "rocket", "freshspinach", "kale", "courgette", "aubergine", "mushrooms", "tenderstem",
   "cauliflower", "greenbeans", "asparagus", "beetroot", "pakchoi", "beansprouts", "sugarsnaps", "fennel", "radish", "avocado", "pear", "strawberries",
@@ -214,12 +214,14 @@ export function batches(meals: Meal[], menu: Menu): Map<string, Batch> {
 /** Built-in meals that keep and reheat well. People's own count when they take a while to cook. */
 const REHEATS = new Set(["lentil-soup", "bean-rice-bowl", "minestrone", "carrot-rice-soup", "dal", "chickpea-curry", "bean-chilli", "lentil-bolognese",
   "peanut-stew", "roots-traybake", "frittata", "broccoli-pasta", "chicken-traybake", "chicken-rice", "cottage-pie", "tuna-pasta",
-  "lentil-carrot-cumin-soup", "minestrone-beans-pasta", "curried-parsnip-butter-bean", "moroccan-chickpea-couscous", "pea-mint-feta-soup",
-  "turkey-chilli-soup", "broccoli-cheddar-soup-toast", "chicken-lentil-spinach-curry", "turkey-bolognese-wholewheat-pasta", "three-bean-chilli-brown",
+  "lentil-carrot-cumin-soup", "curried-parsnip-butter-bean", "moroccan-chickpea-couscous", "pea-mint-feta-soup",
+  "turkey-chilli-soup", "broccoli-cheddar-soup-toast", "chicken-lentil-spinach-curry", "turkey-bolognese-wholewheat-pasta",
   "mushroom-leek-barley-risotto", "red-lentil-squash-dhal", "stuffed-peppers-quinoa-black", "beef-bean-cottage-pie", "chickpea-spinach-sweet-potato",
   "tuscan-bean-kale-stew", "aubergine-chickpea-tagine-couscous", "chicken-vegetable-stew-butter", "turkey-meatballs-tomato-sauce",
-  "cauliflower-pea-chickpea-curry", "fish-pie-leek-potato", "ratatouille-white-beans-mozzarella", "lemon-chicken-orzo-style"]);
-const reheats = (x: Recipe) => (x.own ? (x.mins ?? 0) >= 20 : REHEATS.has(x.id));
+  "cauliflower-pea-chickpea-curry", "fish-pie-leek-potato", "ratatouille-white-beans-mozzarella", "lemon-chicken-orzo-style",
+  "beef-bolognese", "beef-chilli-con-carne", "beef-stew-dumplings", "beef-lasagne", "beef-keema-naan", "chicken-tikka-masala", "chicken-leek-pie", "sausage-bean-casserole", "pea-gammon-soup",
+  "shepherds-pie", "lamb-apricot-tagine", "lamb-spinach-curry", "irish-lamb-stew", "lamb-moussaka"]);
+const reheats = (x: Recipe) => (x.lines ? (x.mins ?? 0) >= 20 : REHEATS.has(x.id));
 
 export type Double = { recipe: Recipe; slot: Slot; cook: string; eat: string; /** what it takes the place of, when it isn't there already */ instead?: Recipe; mins: number; save: number };
 /** Up to three meals worth cooking double: ones already planned twice, then ones that could do the next day too for no more money. */

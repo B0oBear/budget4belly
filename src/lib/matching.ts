@@ -148,6 +148,8 @@ const RULES: Rule[] = [
   ["hummus", /(reduced fat|lighter|light|less fat|lower fat).*(houmous|hummus)|(houmous|hummus).*(reduced fat|lighter|less fat)/i, /pepper|caramelised|lemon|chilli|jalapeno|beetroot|harissa|dippers|chips|crunchy|delphi red|mediterranean/i],
   ["mascarpone", /mascarpone/i, /sauce|nduja|pasta|mushroom|ricotta|parmesan|tomato|\b2\d0g rana/i],
   // Meat and fish
+  ["lambmince", /lamb.*\bmince\b|\bminced? lamb/i, /mint|hotpot|cooked|pies?|beef|pork|burger|seasoning/i],
+  ["dicedlamb", /\bdiced\b.*lamb|lamb.*\bdiced\b/i, /mint|cooked|hotpot/i],
   ["lamblegjoint", /lamb leg|leg of lamb/i, /cooked|roast|mint|garlic|steaks?|port/i],
   ["lambsteak", /lamb.*(steaks?|chops?|cutlets)/i, /mint|garlic|cooked/i],
   ["chickenwings", /chicken wings/i, /hot|garlic|fried|piri|cheese|salt|chilli|spicy|crispy|korean|buffalo/i],

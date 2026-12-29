@@ -87,7 +87,7 @@ const CONTAINS: Record<string, string> = {
   // made with calf rennet, so not vegetarian
   parmesan: "meat milk lactose histamine msg",
   bacon: "meat histamine", sausages: "meat gluten sulphites", gammon: "meat histamine", porkchops: "meat", dicedpork: "meat", porkjoint: "meat", wholechicken: "meat",
-  chickendrumsticks: "meat", chickenwings: "meat", cookedchicken: "meat", dicedbeef: "meat", mince15: "meat", lamblegjoint: "meat", lambsteak: "meat",
+  chickendrumsticks: "meat", chickenwings: "meat", cookedchicken: "meat", dicedbeef: "meat", mince15: "meat", lamblegjoint: "meat", lambsteak: "meat", lambmince: "meat", dicedlamb: "meat",
   tinnedmackerel: "fish histamine salicylates msg", sardinesoil: "fish histamine",
   tomato: "histamine salicylates msg", freshbroccoli: "salicylates", freshchilli: "salicylates", grapefruit: "histamine salicylates", turmericroot: "salicylates",
   frozenstrawberries: "histamine salicylates", frozenblueberries: "salicylates", frozenraspberries: "histamine salicylates", frozenblackberries: "salicylates",
@@ -138,6 +138,8 @@ const SWAPS: Record<string, string[]> = {
   almonds: ["pumpkinseeds"], walnuts: ["pumpkinseeds"], cashews: ["pumpkinseeds"], peanuts: [""], pumpkinseeds: [""], chia: [""],
   dijon: [""], vinegar: [""], celery: [""], olives: [""], capers: [""], apricots: [""], raisins: [""], chilli: [""], cinnamon: [""],
   coriander: [""], turmeric: [""], freshherbs: [""], springonion: [""],
+  butter: ["dfspread"], eggnoodles: ["noodles", "ricenoodles"], spaghetti: ["gfpasta"], chickenstock: ["stock", ""], beefstock: ["stock", ""],
+  wholegreek: ["lfyogurt", "soyayogurt", "coconutyogurt"], cremefraiche: ["lfyogurt", "soyayogurt"],
   soy: ["tamari", ""], curry: ["cumin"], stock: [""], paprika: [""], herbs: [""], garlic: [""], onion: [""],
 };
 const tags = (list: Record<string, string>, id: string) => (list[id] ? list[id].split(" ") : []);

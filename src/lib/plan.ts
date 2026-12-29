@@ -62,14 +62,18 @@ const KCAL_SLACK = 100;
  * shop closer to the budget (between min and max; a max of 0 is no budget, so anything fits). Several tries, the later ones allowing more repeats; the first that
  * fits wins, else the closest found. A slot no recipe suits stays empty. With `stock` left from last week, the plan also tries to use it up,
  * and doesn't mind coming in under the budget. Meals rated thumbs up come up more often, as far as the budget allows.
+ * With `only`, just that kind of meal is filled. The bottom of the budget doesn't count while other slots are still empty, so one kind isn't made dear to reach it.
  * Each day should come to about DAY_KCAL in single portions, which `portions` (how many to make of each meal) turns into everyone's calorie goal.
  */
 export function pickMeals(o: {
-  week: string; keep: Meal[]; menu: Menu; portions: number; budget: { min: number; max: number }; pricing: Pricing; have: Set<string>; stock: Record<string, number>;
+  week: string; keep: Meal[]; menu: Menu; portions: number; budget: { min: number; max: number }; pricing: Pricing; have: Set<string>; stock: Record<string, number>; only?: Slot;
 }): Meal[] {
   const saved = Object.keys(o.stock);
   const taken = new Set(o.keep.map((m) => `${m.date} ${m.slot}`));
   const pools = Object.fromEntries(PLANNED_SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Slot, string[]>;
+  const fills = (date: string, slot: Slot) => !taken.has(`${date} ${slot}`) && pools[slot].length > 0;
+  const more = o.only && weekDays(o.week).some((date) => PLANNED_SLOTS.some((slot) => slot !== o.only && fills(date, slot)));
+  const min = more ? 0 : o.budget.min;
   // how often one recipe may appear in the week: dinners vary most
   const varied = { breakfast: 3, lunch: 2, dinner: Math.ceil(7 / Math.max(1, pools.dinner.length)), snack: 2 };
   // when a week comes out over budget, the next tries pick from fewer, cheaper meals: random picks from them all rarely share packs
@@ -96,7 +100,7 @@ export function pickMeals(o: {
     const total = shopTotal(list, o.have);
     const over = o.budget.max ? Math.max(0, total - o.budget.max) * 100 : 0;
     const hungry = offKcal(meals);
-    if (!saved.length) return over + hungry + (over || !o.budget.max ? 0 : Math.max(0, o.budget.min - total));
+    if (!saved.length) return over + hungry + (over || !o.budget.max ? 0 : Math.max(0, min - total));
     const need = new Map(list.map((i) => [i.ing.id, i.need]));
     return over + hungry + saved.reduce((sum, id) => {
       const ing = ingredient(id, o.pricing.items);
@@ -127,7 +131,7 @@ export function pickMeals(o: {
     const added: Meal[] = [];
     for (const date of weekDays(o.week)) {
       for (const slot of PLANNED_SLOTS) {
-        if (taken.has(`${date} ${slot}`) || !pools[slot].length) continue;
+        if ((o.only && slot !== o.only) || !fills(date, slot)) continue;
         const meal = { date, slot, recipeId: pick(allowed(slot)) };
         all.push(meal);
         added.push(meal);

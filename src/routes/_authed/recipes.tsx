@@ -4,6 +4,7 @@ import { MealsList } from "../../components/MealsList";
 import { RecipeForm } from "../../components/RecipeForm";
 import { RecipeImport } from "../../components/RecipeImport";
 import { ErrorLine, fromMinor, list, toMinor, useRun } from "../../components/ui";
+import { categoryOf } from "../../lib/categories";
 import { householdOf } from "../../lib/eaters";
 import { costPerPerson, customIn, ingredient, money, unpriced } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/_authed/recipes")({
 
 function Recipes() {
   const d = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
   const { run, busy, error } = useRun();
   const [view, setView] = useState<"list" | "add" | "import" | OwnRecipe>("list");
   const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items };
@@ -32,14 +34,15 @@ function Recipes() {
     return (
       <main className="page medium">
         <h1>{view === "add" ? "Add a recipe" : view === "import" ? "Import recipes" : "Change a recipe"}</h1>
-        {view === "import" ? <RecipeImport own={d.own} onDone={back} /> : <RecipeForm items={d.items} base={d.base} recipe={view === "add" ? undefined : view} onDone={back} />}
+        {view === "import" ? <RecipeImport own={d.own.filter((x) => !x.shared)} onDone={back} /> : <RecipeForm categories={d.own.flatMap((x) => x.category ?? [])} items={d.items} base={d.base} recipe={view === "add" ? undefined : view} onDone={back} />}
       </main>
     );
   }
 
   const household = householdOf(d.settings);
   const menu = menuFor(d.needs, d.own, d.items);
-  const mine = d.own.map((row) => ({ row, x: toRecipe(row, d.items) }));
+  const all = d.own.map((row) => ({ row, x: toRecipe(row, d.items) }));
+  const mine = all.filter(({ row }) => !row.shared);
   const custom = [...new Set(mine.flatMap(({ x }) => customIn(x)))].sort();
   /** Why plans skip a recipe, if they do. */
   const status = (x: (typeof mine)[number]["x"]) => {
@@ -51,7 +54,7 @@ function Recipes() {
   };
 
   return (
-    <main className="page medium">
+    <main className="page">
       <div className="split">
         <h1>Recipes</h1>
         <div className="row">
@@ -60,9 +63,10 @@ function Recipes() {
         </div>
       </div>
       <ErrorLine error={error} />
-      <MealsList own={mine.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} />
+      <MealsList tags={d.tags} own={all.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} />
       <section className="card">
         <h2>Your recipes</h2>
+        <p className="muted">{user.owner ? "Everyone who uses the app can see and plan these. Only you can change them." : "Only you can see these."}</p>
         {mine.length === 0 ? (
           <p>Nothing here yet. Recipes you add join ours when you plan a week, and go on the shopping list like any other.</p>
         ) : (
@@ -74,12 +78,12 @@ function Recipes() {
                 <li key={row.id}>
                   <span>
                     {row.name}
-                    <small>{row.slot}, serves {row.servings}{row.mins && `, ${row.mins} min`}{!missing && `, about ${money(costPerPerson(x, pricing, household.size), pricing.currency)} each`}</small>
+                    <small>{row.slot}, {categoryOf(x)}, serves {row.servings}{row.mins && `, ${row.mins} min`}{!missing && `, about ${money(costPerPerson(x, pricing, household.size), pricing.currency)} each`}</small>
                     {note && <small>{note}</small>}
                   </span>
                   <button className="link" onClick={() => show(row)} aria-label={`Change ${row.name}`}>Change</button>
                   <button className="link quiet" disabled={busy} aria-label={`Delete ${row.name}`}
-                    onClick={() => confirm(`Delete ${row.name}? It will come off any week it's planned for.`) && run(() => deleteRecipe({ data: { id: row.id } }))}>Delete</button>
+                    onClick={() => confirm(`Delete ${row.name}? It will come off ${user.owner ? "everyone's plans" : "any week it's planned for"}.`) && run(() => deleteRecipe({ data: { id: row.id } }))}>Delete</button>
                 </li>
               );
             })}

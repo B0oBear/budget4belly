@@ -59,7 +59,7 @@ export function RecipeImport({ own, onDone }: { own: OwnRecipe[]; onDone: () => 
               <ul className="lines">
                 {read.meals.map((m) => (
                   <li key={m.name}>
-                    <span>{m.name}<small>{m.slot}, serves {m.servings}, {m.ingredients.length} {m.ingredients.length === 1 ? "ingredient" : "ingredients"}, {m.steps.length} {m.steps.length === 1 ? "step" : "steps"}</small></span>
+                    <span>{m.name}<small>{m.slot}, {m.category && `${m.category}, `}serves {m.servings}, {m.ingredients.length} {m.ingredients.length === 1 ? "ingredient" : "ingredients"}, {m.steps.length} {m.steps.length === 1 ? "step" : "steps"}</small></span>
                     {has(m.name) && <span className="muted">Replaces yours</span>}
                   </li>
                 ))}

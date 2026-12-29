@@ -1,9 +1,11 @@
-// The account menu's Profile page: who's signed in, their password and their recovery code. The owner can also let someone back in.
+// The account menu's Profile page: who's signed in, their password and their recovery code, and their data: a copy of it, and deleting the account. The owner can also let someone back in.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { CodeToCopy, showRecoveryCode, useWarnOnClose } from "../../components/RecoveryCode";
 import { ErrorLine } from "../../components/ui";
-import { changePassword, makeHelpCode, makeRecoveryCode, type Result } from "../../server/auth";
+import { openFresh, sayDeleted } from "../../lib/fresh";
+import { forget } from "../../lib/offlineStore";
+import { changePassword, deleteAccount, makeHelpCode, makeRecoveryCode, type Result } from "../../server/auth";
 
 export const Route = createFileRoute("/_authed/profile")({
   head: () => ({ meta: [{ title: "Profile | Budget for Your Belly" }] }),
@@ -125,6 +127,53 @@ function Security({ has, at }: { has: boolean; at: number | null }) {
   );
 }
 
+function YourData() {
+  return (
+    <section className="card form">
+      <h2>Your data</h2>
+      <p className="muted">A copy of everything we keep for your account, as a JSON file: open it in any text editor. It has your budget and food needs in it, so keep it somewhere private.</p>
+      <a className="button secondary" href="/api/my-data">Download your data</a>
+      <p><Link to="/privacy">What we keep about you, and why</Link></p>
+    </section>
+  );
+}
+
+function DeleteAccount({ id, owner }: { id: number; owner: boolean }) {
+  const { run, busy, error } = useAccount();
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const current = new FormData(e.currentTarget).get("current");
+    await run(async () => {
+      const r = await deleteAccount({ data: { current } });
+      if (!r.ok) return r;
+      forget(id);
+      sayDeleted(id);
+      return openFresh("/?deleted=true");
+    });
+  }
+  return (
+    <details className="card">
+      <summary>Delete your account</summary>
+      {owner ? (
+        <p className="muted">
+          This account runs the app, so it can't be deleted here. Your recipes are in everyone's plans, and anyone who signed up with your email afterwards would become the owner.
+        </p>
+      ) : (
+        <form className="form" onSubmit={onSubmit}>
+          <p>
+            <strong>This can't be undone.</strong> It deletes your account straight away, with your budget, savings, food needs, meal plans, recipes and shopping lists, including the copy on this device.
+            You'll be signed out everywhere. If you might want any of it, download your data first.
+          </p>
+          <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
+          <label className="tick"><input type="checkbox" required />I understand that nobody can get this back</label>
+          <ErrorLine error={error} />
+          <button disabled={busy}>{busy ? "Deleting…" : "Delete my account for good"}</button>
+        </form>
+      )}
+    </details>
+  );
+}
+
 function Profile() {
   const { user } = Route.useRouteContext();
   return (
@@ -138,6 +187,8 @@ function Profile() {
       </section>
       <Security has={user.hasRecoveryCode} at={user.recoveryAt} />
       {user.owner && <HelpSomeone />}
+      <YourData />
+      <DeleteAccount id={user.id} owner={user.owner} />
       <p className="muted small">
         Who you're feeding, your budget and week start are in <Link to="/setup">Settings</Link>.
       </p>

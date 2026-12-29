@@ -18,6 +18,10 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     Signed out, only `signUp` may say whether an email has an account (there's no email to confirm with), at most 3 times an hour to each client. Everything else that takes an email must answer the same,
     count the same limits and take as long either way: check a password against `NO_ACCOUNT` when there's no account.
     Check `users.sessionsFrom`, never `passwordHash`, to tell whether a password has changed: signing in replaces an old hash (`upgradePassword`). Read a password someone is choosing with `readPassword`.
+  - `personal.ts` — what we keep about one person: `erase` (deleting an account, on `/profile`) and `readPersonal` (the download, `routes/api/my-data.ts`) both go through `PERSONAL`. A new table with a
+    `userId` has to be added there, or `tests/personal.test.ts` fails: check how its columns read in the download too (money, ids). Anything new in `kv` about a person needs their id in its key or value
+    and a line in `erase` (or `accountLimits`, for counters), and after saving it check `stillExists`, because their account can be deleted meanwhile. The database refuses rows for someone who's gone.
+    Anything new in `localStorage` about them goes in `forget` (`lib/offlineStore.ts`). New accounts get a random id (`newUserId`), never one that's been used before. The owner's account can't be deleted.
   - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are
@@ -44,6 +48,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - The live app gets a 403 from that API, so load prices from a computer with `npm run prices:load` (`scripts/load-prices.ts`). It needs two keys in `.env.cresslet`: that API's, and
     `PRICE_LOAD_KEY`, the app's secret for `/api/products` alone (unset, it refuses everyone; never let it take the API's key). The route checks that instead of a cookie, so
     `src/start.ts` leaves it out of the CSRF check. The script only sends to https or localhost, and a load can be `MAX_LOAD` at most (`src/lib/priceLoad.ts`). "Get the latest prices" on `/prices` works where the API answers.
+- `src/routes/privacy.tsx` — tells people what's kept, why, how long and who can see it. Change it with anything that makes it untrue: something new stored, a different time limit, another service that gets data.
+- `src/lib/fresh.ts` — data the router has loaded outlives signing out, so `__root.tsx` loads the page afresh when who's signed in changes, in this tab or another. After signing in or out, go on
+  with `router.navigate` or `openFresh`, and never keep anything personal in a way that survives a page load, except in `lib/offlineStore.ts`.
 - `src/lib/matching.ts` — which item a product counts as, from its name. Free-from versions and other forms (frozen, tinned) must stay apart from the ordinary item, because its
   allergens and nutrition are used for every product that counts as it. Add cases to `tests/matching.test.ts`. `src/lib/shops.ts` works out how much is in a product: new drained tins,
   and counted items also sold by weight, need `LABEL_GRAMS`. A new built-in item needs a rule in `RULES` to get a price; until it has one it uses the estimate in `ROWS`.

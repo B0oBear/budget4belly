@@ -1,7 +1,7 @@
 // What someone just removed, kept in kv for a few minutes so they can have it back.
 import { kv } from "cresslet";
 import { sql } from "drizzle-orm";
-import { orm } from "./db.server";
+import { orm, stillExists } from "./db.server";
 import { saveWithin } from "./limits.server";
 import { billChanges, bills, expenses, meals, savings, todos } from "./schema";
 
@@ -20,6 +20,7 @@ const keyOf = (userId: number, token: string) => `undo:${userId}:${token}`;
 export async function keepForUndo(userId: number, removed: Removed) {
   const token = crypto.randomUUID();
   await kv.set(keyOf(userId, token), removed, { ttl: KEEP_SECONDS });
+  if (!(await stillExists(userId))) await kv.delete(keyOf(userId, token));
   return token;
 }
 

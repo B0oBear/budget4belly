@@ -8,7 +8,7 @@ import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } f
 import { clientOf, type Incr, perClient, type take, takeGuess, takeOne } from "../lib/rateLimit";
 import { type Session, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
-import { orm } from "./db.server";
+import { orm, stillExists } from "./db.server";
 import { hashPassword, outdated } from "./passwords.server";
 import { users } from "./schema";
 
@@ -41,7 +41,9 @@ export async function startSession({ id, sessionsFrom }: { id: number; sessionsF
 
 /** Keeps the session for another 30 days, here and in their browser. */
 async function saveSession(token: string, session: Session) {
-  await kv.set(await sessionKey(token), session, { ttl: SESSION_DAYS * 86400 });
+  const key = await sessionKey(token);
+  await kv.set(key, session, { ttl: SESSION_DAYS * 86400 });
+  if (!(await stillExists(session.userId))) return kv.delete(key);
   const { name, options } = cookie();
   setCookie(name, token, { ...options, maxAge: SESSION_DAYS * 86400 });
 }
@@ -103,6 +105,19 @@ export const rateLimit = async (scope: string, max: number, windowSec: number) =
 
 /** For guesses at an account's password (limits in `takeGuess`): call it before checking one, and the function it returns if it was right. */
 export const limitGuesses = async (scope: string, account: string) => allow(await takeGuess(incr, scope, await sha256(account), client()));
+
+/** What the keys of the counters for one account start with, for deleting it: guesses at its password on Profile and at sign-in, and changes (limits.server.ts). */
+export const accountLimits = async ({ id, email }: { id: number; email: string }) => {
+  const account = await sha256(email);
+  return [`rl:changes:${id}:`, `rl:password:${id}:`, `rl:signin:${account}:`, `rl:signin:account:${account}:`];
+};
+
+/** An id for a new account. Random, because SQLite would give a deleted account's to the next one, and with it anything still on its way for the old one: a session, a change from a phone. */
+export const newUserId = () => {
+  const [a, b] = crypto.getRandomValues(new Uint32Array(2));
+  // 2^32 up to 2^52: over any id from when they were counted, and exact as a number
+  return ((a % 0xfffff) + 1) * 2 ** 32 + b;
+};
 
 /** Stores the password they just signed in with the way new ones are, if it isn't already. Never stops them signing in. */
 export async function upgradePassword(userId: number, password: string, stored: string) {

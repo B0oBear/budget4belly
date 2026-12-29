@@ -18,8 +18,10 @@ export function openFresh(path: string): Promise<never> {
 
 const CHANNEL = "account-deleted";
 const channel = () => (typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL));
+let saidIt = false;
 /** Tells other tabs that this account is gone. */
 export function sayDeleted(userId: number) {
+  saidIt = true;
   const c = channel();
   c?.postMessage(userId);
   c?.close();
@@ -27,6 +29,7 @@ export function sayDeleted(userId: number) {
 /** Calls `then` when another tab deletes this account. Returns how to stop. */
 export function onDeleted(userId: number, then: () => void) {
   const c = channel();
-  if (c) c.onmessage = (e) => { if (e.data === userId) then(); };
+  // this tab hears itself too
+  if (c) c.onmessage = (e) => { if (e.data === userId && !saidIt) then(); };
   return () => c?.close();
 }

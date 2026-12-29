@@ -4,11 +4,16 @@
 // (`npm run db:generate` after editing schema.ts); never write or edit them by hand.
 import { db } from "cresslet";
 import { drizzle, migrate as migrateDb } from "cresslet/drizzle";
+import { eq } from "drizzle-orm";
 import migrations from "../../drizzle/migrations";
 import * as schema from "./schema";
+import { users } from "./schema";
 
 /** Drizzle on the app's `db`. Several writes that must land together: `orm.batch([...])` (one transaction). */
 export const orm = drizzle(db, { schema });
+
+/** Whether the account is still there. Check it after saving anything about someone in `kv`, and take it away again if not: deleting their account can finish in between. */
+export const stillExists = async (userId: number) => !!(await orm.select({ id: users.id }).from(users).where(eq(users.id, userId)).get());
 
 /** Applies the migrations in drizzle/ the database hasn't had (each in one transaction). */
 export const migrate = () => migrateDb(db, migrations);

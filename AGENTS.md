@@ -31,7 +31,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     takes the attempt back, for limits that only count failures) and `limitGuesses` for passwords. The rules and numbers are in `src/lib/rateLimit.ts`: clients come from `cf-connecting-ip` only
     (never `x-forwarded-for`, which visitors can set), IPv6 by /64. Don't add a limit everyone shares, or one per account that refuses everybody: either lets one person lock others out.
   - `sessions.server.ts` — an account keeps its 20 most recently renewed sessions (`MAX_SESSIONS`, `src/lib/session.ts`): starting or renewing one ends the oldest over that. Each session has a second `kv` row,
-    `sessions:<userId>:<its key>`, so an account's are found without reading everyone's. They must be written and deleted together, in one transaction, and renewing must never bring back one that has ended.
+    `sessions:<userId>:<its key>`, so an account's are found without reading everyone's. Write and delete them together, in one transaction, and never save or renew one that has ended or doesn't count (`sessionCounts`).
     Sessions from before this have no second row until they're renewed, so `erase` still looks for those by what's in them.
   - `limits.ts`, `limits.server.ts` — how much each account can keep and how fast it can change things; the numbers and messages are in `src/lib/limits.ts`. Every server function that changes
     what someone has uses the `changing` middleware instead of `authed` (`[authedAs, changing]` for ones sent from the offline list), and anything that can add rows to a table with a `userId` saves

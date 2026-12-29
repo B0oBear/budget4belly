@@ -12,11 +12,12 @@ registerHooks({
     return next(/^\.\.?\/.*(?<!\.[jt]s)$/.test(name) && !context.parentURL?.includes("node_modules") ? `${name}.ts` : name, context);
   },
 });
-const { dropSession, keepSession, sessionsOf } = await import("../src/server/sessions.server.ts");
+const { dropSession, keepSession, sessionsOf, trim } = await import("../src/server/sessions.server.ts");
 const { erase } = await import("../src/server/personal.ts");
 const { MAX_SESSIONS } = await import("../src/lib/session.ts");
 const { orm } = await import("../src/server/db.server.ts");
 const { kv } = await import("cresslet");
+const { sql } = await import("drizzle-orm");
 
 const root = new URL("..", import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), "sessions-"));
@@ -109,7 +110,27 @@ test("deleting an account ends its sessions, and none can start or be renewed af
   assert.deepEqual((await kv.list()).map((x) => x.key).sort(), ["session:theirs", `${sessionsOf(OTHER)}session:theirs`].sort());
 });
 
+test("one that doesn't count doesn't take the place of one that does", async () => {
+  await fill();
+  const before = await kv.list();
+  // read, then expired before it was renewed
+  await kv.set("session:lapsed", { userId: ME, from: 0 }, { ttl: 1 });
+  await age("lapsed", 1);
+  assert.equal(await renew("lapsed"), false);
+  await kv.delete("session:lapsed");
+  assert.deepEqual(await kv.list(), before);
+  // the password was changed after the old one was checked
+  await db.run("update users set sessions_from = 5 where id = ?", ME);
+  assert.equal(await start("late"), false);
+  assert.equal(await renew("s0"), false);
+  assert.equal(await keepSession("session:s0", { userId: ME, at: 4 }, { renew: true }), false);
+  assert.deepEqual(await kv.list(), before);
+  assert.equal(await keepSession("session:s0", { userId: ME, at: 5 }, { renew: true }), true);
+  assert.equal(await keepSession("session:new", { userId: ME, from: 5, at: 6 }), true);
+});
+
 test("finding an account's sessions doesn't read everyone's", async () => {
-  const plan = await db.query("explain query plan select key from _cresslet_kv where key >= ? and key < ? order by expires_at desc", sessionsOf(ME), `sessions:${ME};`);
-  assert.match(String(plan[0].detail), /SEARCH _cresslet_kv USING .*\(key>\? AND key<\?\)/);
+  const plan = (await orm.all<unknown[]>(sql`explain query plan ${trim(ME, "session:x")}`)).map((x) => String(Object.values(x).at(-1)));
+  assert.ok(plan.some((x) => /^SEARCH _cresslet_kv .*key>\? AND key<\?/.test(x)), plan.join("; "));
+  assert.ok(!plan.some((x) => x.startsWith("SCAN _cresslet_kv")), plan.join("; "));
 });

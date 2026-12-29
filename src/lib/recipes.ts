@@ -2,7 +2,7 @@
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
 // allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
 import { baseId, customId, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
-import { categoryName } from "./categories";
+import { categoryName, categoryOf } from "./categories";
 import { titleCase } from "./titleCase";
 
 export type Unit = "g" | "kg" | "oz" | "lb" | "ml" | "l" | "fl oz" | "pint" | "tsp" | "tbsp" | "cup" | "item" | "slice" | "clove" | "tin" | "pack";
@@ -218,6 +218,27 @@ export function toRecipe(x: OwnRecipe, items: Items): Recipe {
     return { id, food, name: pick?.name ?? l.name, unit: l.unit, qty: l.qty / x.servings, q: q / x.servings };
   });
   return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: !x.shared, shared: x.shared, category: x.category ?? undefined, portion: x.portion ?? undefined, lines };
+}
+
+/** So much of a food, in its own unit, as a line of a recipe. */
+function lineOf(id: string, q: number, items: Items): Line {
+  const { unit, name } = ingredient(id, items);
+  // nobody weighs out 183.3g
+  const qty = (unit === "g" || unit === "ml") && q >= 20 ? Math.round(q) : q;
+  return { qty, unit: unit === "g" || unit === "ml" ? unit : unit === "slices" ? "slice" : unit === "cloves" ? "clove" : "item", name };
+}
+/** A recipe from someone's menu, with everything they changed in it, as the start of a new one of their own. */
+export function copyRecipe(x: Recipe, items: Items, servings: number): RecipeInput {
+  const lines = x.lines?.filter((l) => l.id).map((l): Line => {
+    if (l.from !== undefined) return lineOf(l.id, l.q * servings, items);
+    const product = items[l.id]?.of ? Number(l.id.slice(productId(0).length - 1)) : undefined;
+    return { qty: l.qty * servings, unit: l.unit, name: product ? ingredient(l.food ?? l.id, items).name : l.name, ...(product && { product }) };
+  });
+  const all = lines ? [...lines, ...(x.added ?? []).map((a) => lineOf(a.id, a.q * servings, items))] : Object.entries(x.uses).map(([id, q]) => lineOf(id, q * servings, items));
+  const extra = x.added?.length === 1 && !/ with /i.test(x.name) ? `${x.name} With ${ingredient(x.added[0].id, items).name}` : "";
+  const name = titleCase(extra && extra.length <= LIMITS.name ? extra : `My ${x.name}`).slice(0, LIMITS.name);
+  // the portion's weight was for the ingredients it had before
+  return { name, slot: x.slot, servings, portion: null, mins: x.mins ?? null, category: categoryOf(x), ingredients: all, steps: x.steps };
 }
 
 const num = (n: number) => String(+n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0));

@@ -376,6 +376,8 @@ export type Recipe = {
   own?: boolean; /** The owner's, which everyone gets. */ shared?: boolean; portion?: number; lines?: { id: string; /** the generic item, when `id` is an exact product */ food?: string; name: string; unit: Unit; qty: number; /** how much of `id`, in its own unit */ q: number; from?: string; mine?: boolean }[];
   /** Only on a menu: each ingredient the recipe came with, and what's used for it. */
   parts?: Part[];
+  /** Only on a menu: foods the user added (lib/exchanges.ts), for one portion. They're in `uses` too, but not in `parts` or `lines`. */
+  added?: { id: string; q: number }[];
   /** Ingredients we can't check against the household's food needs. */
   unchecked?: string[];
   rating?: Rating;

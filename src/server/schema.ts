@@ -168,6 +168,13 @@ export const recipeExchanges = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.recipeId, t.item] })],
 );
 
+/** Foods someone added to a recipe, for every time they have it (lib/exchanges.ts). `qty` is for one portion, in the food's own unit. */
+export const recipeAdditions = sqliteTable(
+  "recipe_additions",
+  { userId: owner(), recipeId: text("recipe_id").notNull(), item: text().notNull(), qty: real().notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.recipeId, t.item] })],
+);
+
 /** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */
 export const marks = sqliteTable(
   "marks",

@@ -195,6 +195,8 @@ dialog.lookup[open] { display: flex; flex-direction: column; gap: 14px; }
 .ingredients li + li { border-top: 1px solid var(--border); }
 .ingredients small { display: block; color: var(--muted); }
 .ingredients button { flex: none; }
+.ingredient-actions { margin: 10px 0 14px; }
+.ingredient-actions > * { font-size: 0.95rem; }
 .picks { display: flex; flex-direction: column; gap: 6px; }
 .pick { width: 100%; justify-content: space-between; gap: 12px; }
 

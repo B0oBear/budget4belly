@@ -55,7 +55,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   The owner can add any number. Everyone else can add `LIMITS.recipes` of their own, and neither built-in nor shared ones count towards it.
 - `src/lib/exchanges.ts` — ingredients people swap in a recipe because they want to (`recipe_exchanges`, `components/Ingredients.tsx`), or leave out. They count every time that person has the recipe.
   Food needs still decide: `menuFor` ignores one that no longer suits, and one that suits can bring a recipe onto the menu. Always pass `menuFor` the `exchanges`, and read what a recipe uses from the
-  menu, never from `RECIPES`. New ingredients go in `ALIKE` to be suggested, and in `STRENGTH` if much less of them is needed. Retiring a recipe has to move these too.
+  menu, never from `RECIPES`. Foods they add to a recipe (`recipe_additions`, `setAddition`) are in the same `exchanges`, as `added`, and work the same way: private, every time, and
+  ignored while they don't suit. On a menu they're in `uses` and `added`, not in `parts` or `lines`. "Save as a new recipe" (`/recipes?copy=<id>`, `copyRecipe` in `lib/recipes.ts`) opens the changed recipe in `RecipeForm`.
+  Undo for these is in `Ingredients.tsx`, because the usual message is behind the recipe's dialog. New ingredients go in `ALIKE` to be suggested, and in `STRENGTH` if much less of them is needed. Retiring a recipe has to move both tables too.
 - `src/lib/tags.ts` — tags people give any meal (`recipe_tags`, `components/Tags.tsx`), private to them, to filter by on `/recipes` and when picking a planned meal.
 - `src/lib/eaters.ts` — who the food is for (`settings.eaters`; null means `people` adults on 2,000 kcal) and their daily calories: a guide by woman/man and lose/maintain/gain,
   or a goal they typed. Recipes are written for a 1,500 kcal plan, so amounts are scaled: always pass `householdOf(settings).size` to `costPerPerson` and `nutrition`,

@@ -196,11 +196,11 @@ export function suits(n: FoodNeeds, items: Items): (id: string) => boolean {
 
 const isPicky = (n: FoodNeeds) => n.diet !== "any" || n.allergies.length + n.intolerances.length + n.avoid.length > 0;
 
-/** A recipe with the user's exchanges (`mine`) and the swaps for their food needs made. `misfits` are the ingredients with nothing that suits. */
-function fit(n: FoodNeeds, swap: ReturnType<typeof swapper>, recipe: Recipe, items: Items, mine: Record<string, string> = {}): { recipe: Recipe; misfits: string[] } {
+/** A recipe with the user's exchanges (`mine`), the foods they added and the swaps for their food needs made. `misfits` are the ingredients with nothing that suits. */
+function fit(n: FoodNeeds, swap: ReturnType<typeof swapper>, recipe: Recipe, items: Items, { swaps = {}, added = {} }: Exchanges[string] = {}): { recipe: Recipe; misfits: string[] } {
   /** What they chose instead, unless it no longer suits them or has gone. */
   const choice = (id: string) => {
-    const to = mine[baseId(id, items)];
+    const to = swaps[baseId(id, items)];
     if (!to) return to;
     return isChoice(to, items) && swap(to) === to && sameAmount(id, to, 1, items) !== null ? to : undefined;
   };
@@ -221,7 +221,11 @@ function fit(n: FoodNeeds, swap: ReturnType<typeof swapper>, recipe: Recipe, ite
       changes.push(id ? `Use ${INGREDIENTS[id].name.toLowerCase()} instead of ${name}.` : `Leave out the ${name}.`);
     }
   }
+  // like a swap, one that no longer suits them is left out
+  const extras = Object.entries(added).filter(([id]) => isChoice(id, items) && swap(id) === id).map(([id, q]) => ({ id, q }));
+  for (const { id, q } of extras) uses[id] = (uses[id] ?? 0) + q;
   const fitted: Recipe = { ...recipe, uses, parts };
+  if (extras.length) fitted.added = extras;
   if (changes.length) fitted.changes = changes;
   fitted.lines = recipe.lines?.flatMap((l) => {
     const { id, mine: chosen } = parts.find((p) => p.from === l.id)!;
@@ -231,7 +235,7 @@ function fit(n: FoodNeeds, swap: ReturnType<typeof swapper>, recipe: Recipe, ite
     return chosen ? { ...to, food: id, mine: true, q: id ? sameAmount(l.id, id, l.q, items)! : 0 } : to;
   });
   const picky = isPicky(n);
-  const unsure = parts.map((p) => (p.mine ? p.id : p.from)).filter((id) => {
+  const unsure = [...parts.map((p) => (p.mine ? p.id : p.from)), ...extras.map((x) => x.id)].filter((id) => {
     const { of, aisle } = items[id] ?? {};
     if (isCustom(id)) return picky;
     // a brand can add things the plain food doesn't have, except to fruit and veg

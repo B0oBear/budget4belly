@@ -9,9 +9,14 @@ import { orm } from "./db.server";
 import * as schema from "./schema";
 
 const count = (kind: Stored, userId: number) => orm.$count(schema[kind], eq(schema[kind].userId, userId));
-/** Throws in SQLite, which undoes the batch it's in, when there are more than `max`. */
-const guard = (kind: Stored, userId: number, max: number) => orm.all(sql`select json(case when ${count(kind, userId)} > ${max} then 'too many' else '1' end)`);
-const isGuard = (e: unknown): boolean => e instanceof Error && (/malformed JSON/i.test(e.message) || isGuard(e.cause));
+/** Throws in SQLite, which undoes the batch it's in, when there are more than `max`. The kind isn't a JSON path ("$" is), so the error names it. */
+const guard = (kind: Stored, userId: number, max: number) => orm.all(sql`select json_extract('{}', case when ${count(kind, userId)} > ${max} then ${kind} else '$' end)`);
+/** Which kind there were too many of, if that's what this error is. */
+const tooMany = (e: unknown): Stored | undefined => {
+  if (!(e instanceof Error)) return undefined;
+  const kind = /JSON path.*'(\w+)'/i.exec(e.message)?.[1];
+  return kind && Object.hasOwn(STORED, kind) ? (kind as Stored) : tooMany(e.cause);
+};
 
 /**
  * Makes these writes together, or none of them if this person would end up with too many rows of one of these kinds. Use it for anything that
@@ -28,8 +33,8 @@ export async function saveWithin(userId: number, kinds: Stored | Stored[], write
     const [first, ...rest] = writes;
     await orm.batch([first, ...rest]);
   } catch (e) {
-    if (isGuard(e)) throw new UserError([kinds].flat().map(fullMessage).join(". "));
-    throw e;
+    const kind = tooMany(e);
+    throw kind ? new UserError(fullMessage(kind)) : e;
   }
 }
 

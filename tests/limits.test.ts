@@ -57,6 +57,10 @@ test("several together are all saved or none are", async () => {
   const had = await weeks();
   await assert.rejects(saveWithin(ME, "weekBudgets", [weekRow(6000), weekRow(6001)]), full);
   assert.equal(await weeks(), had);
+  // and it says which kind there are too many of
+  const bill = orm.insert(bills).values({ userId: ME, name: "Rent", amount: 1 });
+  await assert.rejects(saveWithin(ME, ["bills", "weekBudgets"], [bill, weekRow(6000), weekRow(6001)]), new RegExp(`^Error: ${full.source}`));
+  assert.equal(await orm.$count(bills), 0);
 });
 
 test("someone already over it can change and swap what they have, but not add", async () => {

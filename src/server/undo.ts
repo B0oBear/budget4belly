@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { changing } from "./limits";
 import { putBack } from "./undo.server";
 
-/** Puts back something the user just removed, from the token its delete function returned. False when it's too late. */
+/** Puts back something the user just removed, from the token its delete function returned. False when it's too late, or it's already back. */
 export const undoRemove = createServerFn({ method: "POST" })
   .middleware([changing])
   .validator((d: unknown) => {

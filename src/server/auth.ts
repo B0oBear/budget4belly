@@ -2,7 +2,7 @@
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { and, eq, gt, or, sql } from "drizzle-orm";
-import { accountLimits, currentUser, endSession, limitGuesses, newRecoveryCode, newUserId, rateLimit, recoveryHashOf, startSession, upgradePassword, UserError } from "./auth.server";
+import { accountLimits, currentUser, endSession, limitGuesses, newRecoveryCode, newUserId, rateLimit, recoveryHashOf, signedOutAfter, startSession, upgradePassword, UserError } from "./auth.server";
 import { isCommon } from "./commonPasswords.server";
 import { orm } from "./db.server";
 import { hashPassword, NO_ACCOUNT, verifyPassword } from "./passwords.server";
@@ -49,13 +49,16 @@ export const owner = createMiddleware({ type: "function" }).middleware([authed])
   return next();
 });
 
-/** `code` is a new recovery code, sent this once: only its hash is stored. `at` is when it was made (ms), to tell which is newest. */
-export type Result = { ok: true; code?: string; at?: number } | { ok: false; error: string };
+/**
+ * `code` is a new recovery code, sent this once: only its hash is stored. `at` is when it was made (ms), to tell which is newest.
+ * `signedOut`: what they asked for is saved, but they couldn't be signed in, so they have to do that themselves.
+ */
+export type Result = { ok: true; code?: string; at?: number; signedOut?: boolean } | { ok: false; error: string };
 /** Expected failures come back as `{ ok: false, error }` for the form to show; anything else is a real error. */
-const userErrors = async (fn: () => Promise<{ code: string; at: number } | void>): Promise<Result> => {
+const userErrors = async (fn: () => Promise<{ code: string; at: number; signedOut?: boolean } | void>): Promise<Result> => {
   try {
     const made = await fn();
-    return made ? { ok: true, code: made.code, at: made.at } : { ok: true };
+    return made ? { ok: true, code: made.code, at: made.at, signedOut: made.signedOut } : { ok: true };
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
     throw e;
@@ -106,9 +109,11 @@ export const signUp = createServerFn({ method: "POST" })
       const row = await orm.insert(users).values({ id: newUserId(), email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("An account with that email already exists");
-      await wasNew();
-      await startSession(row);
-      return recovery;
+      const signedOut = await signedOutAfter("signUp", async () => {
+        await wasNew();
+        await startSession(row);
+      });
+      return { ...recovery, signedOut };
     })
   );
 
@@ -154,8 +159,7 @@ export const recoverAccount = createServerFn({ method: "POST" })
       const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: moved() })
         .where(and(eq(users.email, email), or(eq(users.recoveryHash, old), and(eq(users.helpHash, old), gt(users.helpUntil, Date.now()))))).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("That email and recovery code don't match");
-      await startSession(row);
-      return recovery;
+      return { ...recovery, signedOut: await signedOutAfter("recoverAccount", () => startSession(row)) };
     })
   );
 
@@ -172,9 +176,11 @@ export const changePassword = createServerFn({ method: "POST" })
       const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: moved() })
         .where(stillHas(context.user.id, old)).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError(CHANGED);
-      await endSession();
-      await startSession(row);
-      return recovery;
+      const signedOut = await signedOutAfter("changePassword", async () => {
+        await endSession();
+        await startSession(row);
+      });
+      return { ...recovery, signedOut };
     })
   );
 

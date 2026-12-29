@@ -15,6 +15,8 @@ export const users = sqliteTable("users", {
   passwordHash: text("password_hash").notNull(),
   /** SHA-256 of the code that resets a forgotten password. Null for accounts that haven't made one. */
   recoveryHash: text("recovery_hash"),
+  /** When that code was made (ms). Set it wherever recoveryHash is. Null when there's no code, or it's from before we kept this. */
+  recoveryAt: integer("recovery_at"),
   /** SHA-256 of a one-time code the owner made for someone locked out, and when it stops working (ms). Works as well as their own code. */
   helpHash: text("help_hash"),
   helpUntil: integer("help_until"),

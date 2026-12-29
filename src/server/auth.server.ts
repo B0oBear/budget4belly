@@ -11,7 +11,7 @@ import { orm } from "./db.server";
 import { users } from "./schema";
 
 /** `owner`: runs the app, and may change the shared prices. */
-export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean };
+export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean; /** when (ms), or null if it's from before we kept this */ recoveryAt: number | null };
 
 /** Always get the cookie's name and settings from here: they're different on the live app. */
 const cookie = () => sessionCookie(app, getRequestUrl());
@@ -81,7 +81,7 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
   if (!token) return null;
   const session = await kv.get<Session>(await sessionKey(token));
   if (!session) return null;
-  const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, sessionsFrom: users.sessionsFrom }).from(users)
+  const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, recoveryAt: users.recoveryAt, sessionsFrom: users.sessionsFrom }).from(users)
     .where(eq(users.id, session.userId)).get();
   if (!row || (session.at ?? 0) < row.sessionsFrom) return null;
   // `at` stays as it was, so a password changed at the same moment still signs this session out

@@ -65,14 +65,18 @@ const readPassword = (v: unknown) => {
   if (password.length > 200) throw new UserError("Password is too long");
   return password;
 };
-/** Throws unless it's the signed-in user's password. */
+/** Throws unless it's the signed-in user's password. Returns its stored hash, to check it's still their password when saving. */
 const checkPassword = async (userId: number, password: unknown) => {
   // the id is in the scope too: they can only guess at their own account, so others on the same connection shouldn't count
   const right = await limitGuesses(`password:${userId}`, String(userId));
   const row = await orm.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).get();
   if (!row || typeof password !== "string" || !(await verifyPassword(password, row.passwordHash))) throw new UserError("That isn't your current password");
   await right();
+  return row.passwordHash;
 };
+/** Their row, if the password is still the one that was checked: it can be changed while a slow check is running. */
+const stillHas = (userId: number, passwordHash: string) => and(eq(users.id, userId), eq(users.passwordHash, passwordHash));
+const CHANGED = "Your password has just been changed. Sign in again with the new one.";
 
 export const signUp = createServerFn({ method: "POST" })
   .validator((d: unknown) => {
@@ -88,7 +92,7 @@ export const signUp = createServerFn({ method: "POST" })
       await rateLimit("signup", 10, 3600);
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
-      const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, createdAt: Date.now() })
+      const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: Date.now(), createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id }).get();
       if (!row) throw new UserError("An account with that email already exists");
       await startSession(row.id);
@@ -130,7 +134,7 @@ export const recoverAccount = createServerFn({ method: "POST" })
       const passwordHash = await hashPassword(password);
       const recovery = await newRecoveryCode();
       // the code is checked and replaced in one statement, so it can't be used twice
-      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: Date.now(), helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
         .where(and(eq(users.email, email), or(eq(users.recoveryHash, old), and(eq(users.helpHash, old), gt(users.helpUntil, Date.now()))))).returning({ id: users.id }).get();
       if (!row) throw new UserError("That email and recovery code don't match");
       await startSession(row.id);
@@ -138,17 +142,22 @@ export const recoverAccount = createServerFn({ method: "POST" })
     })
   );
 
-/** Signs out everywhere else. */
+/** Signs out everywhere else, and swaps the recovery code for a new one: whoever knew the old password could have made the last one. */
 export const changePassword = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator((d: unknown) => ({ current: record(d).current, password: record(d).password }))
   .handler(({ data, context }) =>
     userErrors(async () => {
       const password = readPassword(data.password);
-      await checkPassword(context.user.id, data.current);
-      await orm.update(users).set({ passwordHash: await hashPassword(password), helpHash: null, helpUntil: null, sessionsFrom: Date.now() }).where(eq(users.id, context.user.id));
+      const old = await checkPassword(context.user.id, data.current);
+      const passwordHash = await hashPassword(password);
+      const recovery = await newRecoveryCode();
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: Date.now(), helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
+        .where(stillHas(context.user.id, old)).returning({ id: users.id }).get();
+      if (!row) throw new UserError(CHANGED);
       await endSession();
-      await startSession(context.user.id);
+      await startSession(row.id);
+      return recovery.code;
     })
   );
 
@@ -158,9 +167,10 @@ export const makeRecoveryCode = createServerFn({ method: "POST" })
   .validator((d: unknown) => ({ current: record(d).current }))
   .handler(({ data, context }) =>
     userErrors(async () => {
-      await checkPassword(context.user.id, data.current);
+      const password = await checkPassword(context.user.id, data.current);
       const recovery = await newRecoveryCode();
-      await orm.update(users).set({ recoveryHash: recovery.hash }).where(eq(users.id, context.user.id));
+      const row = await orm.update(users).set({ recoveryHash: recovery.hash, recoveryAt: Date.now() }).where(stillHas(context.user.id, password)).returning({ id: users.id }).get();
+      if (!row) throw new UserError(CHANGED);
       return recovery.code;
     })
   );

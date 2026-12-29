@@ -11,7 +11,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `api/health.ts` — a server route (`server.handlers.GET`), plain Request → Response.
 - `src/server/` — server code. `*.server.ts` files are server-only (import protection keeps them out of the client).
   - `auth.ts` — `getUser`, `signUp`, `signIn`, `signOut`, `recoverAccount`, `changePassword`, `makeRecoveryCode` server functions; `authed` middleware (`context.user`).
-    There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used. Accounts from before
+    There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used and whenever the password changes.
+    Set `users.recoveryAt` wherever `recoveryHash` is set: `/profile` shows it. Show a new code with `showRecoveryCode` (`components/RecoveryCode.tsx`), which keeps it up in place of every page until they've saved it. Accounts from before
     codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
     `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom`, which signs out older sessions.
   - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`

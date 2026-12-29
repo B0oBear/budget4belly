@@ -1,7 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { Result } from "../server/auth";
-import { RecoveryCode } from "./RecoveryCode";
+import { showRecoveryCode } from "./RecoveryCode";
 
 type Field = { name: string; label: string; type: string; autoComplete: string; minLength?: number; hint?: string };
 
@@ -19,12 +19,8 @@ export function AuthForm(props: {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState<string | null>(null);
 
-  async function enter() {
-    await router.invalidate(); // the root route re-reads the user
-    await router.navigate({ to: props.redirect.startsWith("/") ? props.redirect : "/dashboard" });
-  }
+  const next = props.redirect.startsWith("/") ? props.redirect : "/dashboard";
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,9 +30,9 @@ export function AuthForm(props: {
       const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
       const r = await props.submit({ data });
       if (!r.ok) return setError(r.error);
-      // signed in now, but this page has to stay until they've saved the code: it can't be shown again
-      if (r.code) return setCode(r.code);
-      await enter();
+      if (r.code) return showRecoveryCode({ code: r.code, next });
+      await router.invalidate(); // the root route re-reads the user
+      await router.navigate({ to: next });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -44,16 +40,6 @@ export function AuthForm(props: {
     }
   }
 
-  if (code) {
-    return (
-      <main className="page narrow">
-        <section className="card form">
-          <h1>Save your recovery code</h1>
-          <RecoveryCode code={code} onDone={enter} />
-        </section>
-      </main>
-    );
-  }
   return (
     <main className="page narrow">
       <form className="card form" onSubmit={onSubmit}>

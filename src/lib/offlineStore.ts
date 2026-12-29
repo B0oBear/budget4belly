@@ -72,6 +72,7 @@ function set(next: Partial<State>) {
 /** Gets what other tabs have saved, which this one may not have heard about yet. Do it before saving after a wait, or theirs is lost. */
 function refresh() {
   state = { ...(stored() ? read() : dropOld(get(), Date.now())), problem: get().problem };
+  for (const l of listeners) l();
 }
 /** Another tab changed it. */
 const onStorage = (e: StorageEvent) => {
@@ -83,7 +84,6 @@ const onStorage = (e: StorageEvent) => {
 const onVisible = () => {
   if (document.visibilityState !== "visible") return;
   refresh();
-  for (const l of listeners) l();
 };
 function subscribe(l: () => void) {
   if (!listeners.size) {
@@ -174,6 +174,7 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
         if (sent.length) {
           await reload?.().catch(() => {});
           const keys = new Set(sent.map((c) => c.key));
+          refresh();
           const now = get();
           set({ lists: now.userId === userId ? now.lists.map((l) => applyChanges(l, sent)) : now.lists, changes: now.changes.filter((c) => !keys.has(c.key)) });
         }
@@ -184,7 +185,9 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
     await (navigator.locks ? navigator.locks.request(KEY, work) : work());
   } finally {
     sending = false;
-    set({ problem });
+    // not saved: another tab may have signed out and discarded these since
+    state = { ...get(), problem };
+    for (const l of listeners) l();
   }
   // made just as it finished
   if (!problem && waiting().length) void sync(userId, reload);
@@ -224,15 +227,15 @@ export function useSync(userId: number | null, reload?: () => Promise<unknown>) 
  * signal, an error or anything else back, it returns null and the lists stay.
  */
 export async function askWho(): Promise<{ userId: number | null } | null> {
-  const lastSaved = () => Math.max(0, ...get().lists.map((l) => l.savedAt));
-  const before = lastSaved();
+  const whenSaved = () => get().lists.map((l) => `${l.week} ${l.savedAt}`).join();
+  const before = whenSaved();
   try {
     const res = await fetch("/api/session", { cache: "no-store", signal: AbortSignal.timeout(8000) });
     const { userId } = (res.ok ? await res.json() : {}) as { userId?: unknown };
     if (userId !== null && typeof userId !== "number") return null;
     refresh();
     // another tab saved one while this waited, so they may have just signed in there
-    if (userId !== get().userId && lastSaved() !== before) return askWho();
+    if (userId !== get().userId && whenSaved() !== before) return askWho();
     if (userId !== null) own(userId);
     else if (get().lists.length) set({ lists: [] });
     return { userId };

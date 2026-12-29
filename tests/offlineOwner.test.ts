@@ -169,20 +169,22 @@ test("/offline: the lists go when the server says nobody is signed in or someone
 });
 
 test("/offline: what another tab saves while it waits for an answer isn't lost", async (t) => {
-  for (const now of [B, null]) {
-    keep([list(Date.now() - DAY)], [soap(A, Date.now())]);
+  // one saved while the device's clock was ahead doesn't hide a newer one
+  for (const [now, savedAt] of [[B, -DAY], [null, -DAY], [B, DAY]] as const) {
+    const first = { ...list(Date.now() + savedAt), week: "2026-12-21" };
+    keep([first], [soap(A, Date.now())]);
     const p = await open();
     let asked = 0;
     t.mock.method(globalThis, "fetch", async () => {
       if (asked++) return Response.json({ userId: now });
       // B signs in there, saves a list and adds something, and this tab hasn't heard yet
-      store.set("shopping-offline-2", JSON.stringify({ userId: B, lists: [list(Date.now())], changes: [soap(A, Date.now()), soap(B, Date.now())] }));
+      store.set("shopping-offline-2", JSON.stringify({ userId: B, lists: savedAt > 0 ? [list(Date.now()), first] : [list(Date.now())], changes: [soap(A, Date.now()), soap(B, Date.now())] }));
       return Response.json({ userId: null });
     });
     assert.deepEqual(await p.askWho(), { userId: now });
     assert.equal(asked, 2);
     // it's only kept if they're still signed in
-    assert.equal(saved().lists.length, now === B ? 1 : 0);
+    assert.equal(saved().lists.length, now === B ? (savedAt > 0 ? 2 : 1) : 0);
     assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [A, B]);
   }
 });
@@ -209,4 +211,16 @@ test("signing out takes the lists, and only that person's changes if they're dis
     page.leave(A, discard);
     assert.deepEqual([saved().userId, saved().lists.length, saved().changes.length], [B, 1, 1]);
   }
+});
+
+test("a change that couldn't be sent doesn't come back after another tab discards it", async () => {
+  const page = await open();
+  page.own(A);
+  page.change(A, { kind: "add", title: "Soap", done: false, at: 100 });
+  server.online = false;
+  const sending = page.sync(A);
+  // it signs out there while this one is still trying, and this tab hasn't heard yet
+  keep([], []);
+  await sending;
+  assert.deepEqual(saved().changes, []);
 });

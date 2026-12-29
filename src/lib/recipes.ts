@@ -52,7 +52,8 @@ export const parseUnit = (v: unknown): Unit | undefined => {
 };
 
 const FRACTIONS: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8" };
-const plainFractions = (s: string) => s.replace(/[½¼¾⅓⅔⅛]/g, (c) => ` ${FRACTIONS[c]}`).trim();
+/** "1½" as "1 1/2". */
+export const plainFractions = (s: string) => s.replace(/[½¼¾⅓⅔⅛]/g, (c) => ` ${FRACTIONS[c]}`).trim();
 /** 250, "1.5", "1/2", "1 1/2" or "1½" as a number; NaN for anything else. */
 export function parseQty(v: unknown): number {
   if (typeof v === "number") return v;

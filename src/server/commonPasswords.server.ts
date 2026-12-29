@@ -4,7 +4,7 @@
 /** Whether a password is on the list, whatever its capitals. */
 export const isCommon = (password: string) => COMMON.has(password.toLowerCase());
 
-/*
+/*! (kept in the built app, because of the licence)
 The 12,788 of the 30,000 most used passwords that are 8 or more characters (shorter ones are refused anyway), lowercased, most used first.
 From wordlists/ignis-100K.txt in https://github.com/ignis-sec/Pwdb-Public at 9b53917, under this licence:
 

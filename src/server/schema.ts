@@ -20,7 +20,7 @@ export const users = sqliteTable("users", {
   /** SHA-256 of a one-time code the owner made for someone locked out, and when it stops working (ms). Works as well as their own code. */
   helpHash: text("help_hash"),
   helpUntil: integer("help_until"),
-  /** Sessions started before this don't count: it's set when the password changes. */
+  /** Which password sessions are for: a new one moves it (`moved` in auth.ts, always later than the last), and sessions from before stop counting. */
   sessionsFrom: integer("sessions_from").notNull().default(0),
   createdAt: integer("created_at").notNull(),
 });

@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
 import { clientOf, type Incr, perClient, take, takeGuess } from "../lib/rateLimit";
+import { type Session, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
 import { orm } from "./db.server";
 import { hashPassword, outdated } from "./passwords.server";
@@ -19,11 +20,6 @@ const cookie = () => sessionCookie(app, getRequestUrl());
 /** How long people stay signed in without opening the app. */
 const SESSION_DAYS = 30;
 const DAY = 86_400_000;
-/**
- * `from`: the account's `sessionsFrom` when they proved who they are. A new password moves that, which ends the session. `at`: when they signed in,
- * which is checked instead in sessions from before `from`. `renewed`: when its 30 days last started again. Older sessions can be missing any of them.
- */
-type Session = { userId: number; from?: number; at?: number; renewed?: number };
 
 const enc = new TextEncoder();
 const b64 = (bytes: Uint8Array) =>
@@ -65,7 +61,7 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
   if (!session) return null;
   const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, recoveryAt: users.recoveryAt, sessionsFrom: users.sessionsFrom }).from(users)
     .where(eq(users.id, session.userId)).get();
-  if (!row || (session.from === undefined ? (session.at ?? 0) < row.sessionsFrom : session.from !== row.sessionsFrom)) return null;
+  if (!row || !sessionCounts(session, row.sessionsFrom)) return null;
   // `from` and `at` stay as they were, so a password changed at the same moment still signs this session out
   if (renew && Date.now() - (session.renewed ?? session.at ?? 0) > DAY) await saveSession(token, { ...session, renewed: Date.now() });
   const { recoveryHash, sessionsFrom: _, ...user } = row;

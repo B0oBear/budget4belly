@@ -20,6 +20,7 @@ import m0017 from './0017_fixed_smasher.sql';
 import m0018 from './0018_next_ma_gnuci.sql';
 import m0019 from './0019_awesome_miracleman.sql';
 import m0020 from './0020_retired_recipes.sql';
+import m0021 from './0021_calm_satana.sql';
 
   export default {
     journal,
@@ -44,7 +45,8 @@ m0016,
 m0017,
 m0018,
 m0019,
-m0020
+m0020,
+m0021
     }
   }
   

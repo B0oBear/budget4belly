@@ -89,7 +89,7 @@ function Setup() {
         <fieldset className="card form">
           <legend>Money</legend>
           {cash("monthlyIncome", "Monthly take-home income", s?.monthlyIncome, "Add benefits, a second job or other regular income on the Budget page, not here.")}
-          {cash("monthlySaving", "Amount to save each month", s?.monthlySaving)}
+          {cash("monthlySaving", "Amount you aim to save each month", s?.monthlySaving, "Only what you really add to savings comes off what's left to spend.")}
           <label>
             What you're saving for
             <input name="goalName" maxLength={60} defaultValue={s?.goalName ?? ""} placeholder="Emergency fund" />

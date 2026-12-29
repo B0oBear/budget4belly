@@ -74,17 +74,20 @@ export const goalLabel = (s: { goalName: string }) => s.goalName || "Savings";
 type Row = { category: string; amount: number };
 
 /**
- * The month's plan. Income (the amount in settings and any regular income), less regular costs, food and saving, leaves `other`, and `otherLeft` is
+ * The month's plan. Income (the amount in settings and any regular income), less regular costs, food and what they really put in savings, leaves `other`, and `otherLeft` is
  * the "Left to spend" every page shows: `other` less what's been spent on it and any food over its budget. Food under budget stays set aside for food.
+ * `settings.monthlySaving` is only what they aim to save, so saving less is fine. Money taken out of savings can be spent again. A week's food leftover moved
+ * to savings (it has a `week`) isn't taken off, because the whole food budget already was.
  */
 export function monthPlan(d: {
-  settings: FoodBudget["settings"] & { monthlyIncome: number; monthlySaving: number };
+  settings: FoodBudget["settings"] & { monthlyIncome: number };
   month: string;
   budgets: WeekBudgets;
   food: MonthFood;
   bills: Bill[];
   incomes: Bill[];
   expenses: Row[];
+  monthSavings: { amount: number; week: string | null }[];
 }) {
   const add = (rows: { amount: number }[]) => rows.reduce((n, x) => n + x.amount, 0);
   const income = d.settings.monthlyIncome + totalOf(allPayments(d.incomes, d.month));
@@ -93,7 +96,8 @@ export function monthPlan(d: {
   const food = d.settings.foodPeriod === "month" ? d.settings.monthlyFood : weeksIn(d.month, d.settings.weekStart).reduce((n, w) => n + budgetInMonth(d, w, d.month).max, 0);
   const foodCost = Object.values(d.food).reduce((n, w) => n + w.cost, 0);
   const foodOver = Math.max(0, foodCost - food);
-  const other = income - bills - food - d.settings.monthlySaving;
+  const saved = add(d.monthSavings.filter((x) => !x.week));
+  const other = income - bills - food - saved;
   const otherSpent = add(d.expenses.filter((e) => e.category !== "Groceries"));
-  return { income, bills, food, foodCost, foodOver, other, otherSpent, otherLeft: other - otherSpent - foodOver };
+  return { income, bills, food, foodCost, foodOver, saved, other, otherSpent, otherLeft: other - otherSpent - foodOver };
 }

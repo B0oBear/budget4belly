@@ -142,6 +142,9 @@ const readTags = async (userId: number): Promise<Tags> => {
   return out;
 };
 
+const readSaved = async (userId: number) =>
+  Number((await orm.select({ total: sum(savings.amount) }).from(savings).where(eq(savings.userId, userId)).get())?.total ?? 0);
+
 /** Everything the pages show for one week and one month. */
 export const getPlanner = createServerFn({ method: "GET" })
   .middleware([authed])
@@ -158,16 +161,18 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: expenses.id, date: expenses.date, category: expenses.category, note: expenses.note, amount: expenses.amount })
         .from(expenses).where(and(eq(expenses.userId, me), gte(expenses.date, from), lte(expenses.date, to)))
         .orderBy(desc(expenses.date), desc(expenses.id));
-    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, mealRows, markRows, priceMap, stockMap, extras, ratingMap, tags] = await Promise.all([
+    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, monthPots, mealRows, markRows, priceMap, stockMap, extras, ratingMap, tags] = await Promise.all([
       readNeeds(me),
       readRecipes(me),
       readBudgets(me, start),
       readBills(me),
       spent(`${data.month}-01`, `${data.month}-31`),
       spent(week, addDays(week, 6)),
-      orm.select({ id: savings.id, date: savings.date, amount: savings.amount, week: savings.week }).from(savings)
+      orm.select({ id: savings.id, date: savings.date, amount: savings.amount, week: savings.week, note: savings.note }).from(savings)
         .where(eq(savings.userId, me)).orderBy(desc(savings.date), desc(savings.id)).limit(20),
-      orm.select({ total: sum(savings.amount) }).from(savings).where(eq(savings.userId, me)).get(),
+      readSaved(me),
+      orm.select({ amount: savings.amount, week: savings.week }).from(savings)
+        .where(and(eq(savings.userId, me), gte(savings.date, `${data.month}-01`), lte(savings.date, `${data.month}-31`))),
       readMeals(me, week),
       readMarks(me, week),
       readPrices(me),
@@ -184,7 +189,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null,
       bills: billRows.filter((b) => b.kind === "cost"), incomes: billRows.filter((b) => b.kind === "income"), expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
-      savings: pots, saved: Number(saved?.total ?? 0), weekBanked: !!banked,
+      savings: pots, saved, weekBanked: !!banked, monthSavings: monthPots,
       meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, base, items, stock: stockMap, extras, ratings: ratingMap, tags,
     };
   });
@@ -445,13 +450,21 @@ export const deleteExpense = createServerFn({ method: "POST" })
     return row ? keepForUndo(context.user.id, { kind: "expense", row }) : null;
   });
 
+/** Adds to the savings pot, or takes out of it with `out`. `week` says it's what was left of that week's food budget. */
 export const addSaving = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator((d: unknown) => ({ amount: int(rec(d).amount, "amount", 1), day: rec(d).week == null ? null : date(rec(d).week) }))
+  .validator((d: unknown) => {
+    const x = rec(d);
+    return {
+      amount: int(x.amount, "amount", 1), out: x.out === true, note: text(x.note ?? "", "reason", 100, true),
+      date: x.date == null ? today() : date(x.date), day: x.week == null ? null : date(x.week),
+    };
+  })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
     const week = data.day && (await readWeekKey(me, data.day));
-    await orm.insert(savings).values({ amount: data.amount, week, date: today(), userId: me }).onConflictDoNothing();
+    if (data.out && data.amount > (await readSaved(me))) throw new Error("That's more than you have in savings");
+    await orm.insert(savings).values({ amount: data.out ? -data.amount : data.amount, week, note: data.note, date: data.date, userId: me }).onConflictDoNothing();
   });
 export const deleteSaving = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)

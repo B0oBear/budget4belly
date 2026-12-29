@@ -5,6 +5,7 @@ import { kv, secrets } from "cresslet";
 import { eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
+import { clientOf, type Incr, perClient, take, takeGuess } from "../lib/rateLimit";
 import { orm } from "./db.server";
 import { users } from "./schema";
 
@@ -105,19 +106,21 @@ export const recoveryHashOf = (typed: string) => sha256(typed.toUpperCase().repl
 /** An error whose message is safe to show the user. */
 export class UserError extends Error {}
 
+const client = () => clientOf(getRequestHeader("cf-connecting-ip"));
+const incr: Incr = (key, by, opts) => kv.incr(key, by, opts);
+const allow = ({ over, refund }: Awaited<ReturnType<typeof take>>) => {
+  if (over) throw new UserError(`Too many attempts. Try again in ${over.seconds > 600 ? "an hour" : "a few minutes"}.`);
+  return refund;
+};
+
 /**
- * Counts an attempt and throws once there were more than `max` within `windowSec` (kv counters with a TTL): per client
- * IP, and 10x that for the whole app, a ceiling for when the client IP isn't known.
+ * Counts an attempt and throws once this client has made more than `max` within `windowSec`. Nobody else's attempts
+ * count, except that everyone whose address isn't known shares 10x that. To count only failures, call the function it returns after a success.
  */
-export async function rateLimit(scope: string, max: number, windowSec: number) {
-  const ip = getRequestHeader("cf-connecting-ip") ?? getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const checks: [string, number][] = [[`rl:${scope}:ip:${ip}`, max], [`rl:${scope}`, max * 10]];
-  for (const [key, limit] of checks) {
-    if ((await kv.incr(key, 1, { ttl: windowSec })) > limit) {
-      throw new UserError("Too many attempts. Try again in a few minutes.");
-    }
-  }
-}
+export const rateLimit = async (scope: string, max: number, windowSec: number) => allow(await take(incr, [perClient(scope, client(), max, windowSec)]));
+
+/** For guesses at an account's password (limits in `takeGuess`): call it before checking one, and the function it returns if it was right. */
+export const limitGuesses = async (scope: string, account: string) => allow(await takeGuess(incr, scope, await sha256(account), client()));
 
 /** The account that runs the app, whose recipes everyone gets. Null when there isn't one. */
 export async function ownerId(): Promise<number | null> {

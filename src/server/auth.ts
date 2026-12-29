@@ -2,7 +2,7 @@
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { and, eq, gt, or } from "drizzle-orm";
-import { currentUser, endSession, hashPassword, newRecoveryCode, rateLimit, recoveryHashOf, startSession, UserError, verifyPassword } from "./auth.server";
+import { currentUser, endSession, hashPassword, limitGuesses, newRecoveryCode, rateLimit, recoveryHashOf, startSession, UserError, verifyPassword } from "./auth.server";
 import { orm } from "./db.server";
 import { users } from "./schema";
 
@@ -52,9 +52,11 @@ const readPassword = (v: unknown) => {
 };
 /** Throws unless it's the signed-in user's password. */
 const checkPassword = async (userId: number, password: unknown) => {
-  await rateLimit(`password:${userId}`, 10, 600);
+  // the id is in the scope too: they can only guess at their own account, so others on the same connection shouldn't count
+  const right = await limitGuesses(`password:${userId}`, String(userId));
   const row = await orm.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).get();
   if (!row || typeof password !== "string" || !(await verifyPassword(password, row.passwordHash))) throw new UserError("That isn't your current password");
+  await right();
 };
 
 export const signUp = createServerFn({ method: "POST" })
@@ -88,10 +90,11 @@ export const signIn = createServerFn({ method: "POST" })
     userErrors(async () => {
       const email = str(data.email, "Email", 254).toLowerCase();
       const password = typeof data.password === "string" ? data.password : "";
-      await rateLimit("signin", 10, 600);
+      const right = await limitGuesses("signin", email);
       const user = await orm.select({ id: users.id, passwordHash: users.passwordHash }).from(users)
         .where(eq(users.email, email)).get();
       if (!user || !(await verifyPassword(password, user.passwordHash))) throw new UserError("Wrong email or password");
+      await right();
       await startSession(user.id);
     })
   );
@@ -107,6 +110,7 @@ export const recoverAccount = createServerFn({ method: "POST" })
       const email = str(data.email, "Email", 254).toLowerCase();
       const old = await recoveryHashOf(str(data.code, "Recovery code", 60));
       const password = readPassword(data.password);
+      // no limit per account: the codes are too long to guess, and it would let anyone lock the owner out of the way back in
       await rateLimit("recover", 10, 600);
       const passwordHash = await hashPassword(password);
       const recovery = await newRecoveryCode();

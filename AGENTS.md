@@ -16,7 +16,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom`, which signs out older sessions.
   - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
-  - `auth.server.ts` — PBKDF2 passwords, sessions in `kv` (cookie `sid`, 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters).
+  - `auth.server.ts` — PBKDF2 passwords, sessions in `kv` (cookie `sid`, 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters, per client; returns a function that
+    takes the attempt back, for limits that only count failures) and `limitGuesses` for passwords. The rules and numbers are in `src/lib/rateLimit.ts`: clients come from `cf-connecting-ip` only
+    (never `x-forwarded-for`, which visitors can set), IPv6 by /64. Don't add a limit everyone shares, or one per account that refuses everybody: either lets one person lock others out.
   - `schema.ts` — the tables (Drizzle: `users`, `todos`). Change them here, then `npm run db:generate`.
   - `db.server.ts` — `orm` (Drizzle on `db`) for queries, and `migrate()`, which `src/start.ts` runs before every
     request: the tables exist from the app's first request, so queries don't call `migrate()` themselves.

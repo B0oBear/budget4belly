@@ -46,13 +46,13 @@ export const owner = createMiddleware({ type: "function" }).middleware([authed])
   return next();
 });
 
-/** `code` is a new recovery code, sent this once: only its hash is stored. */
-export type Result = { ok: true; code?: string } | { ok: false; error: string };
+/** `code` is a new recovery code, sent this once: only its hash is stored. `at` is when it was made (ms), to tell which is newest. */
+export type Result = { ok: true; code?: string; at?: number } | { ok: false; error: string };
 /** Expected failures come back as `{ ok: false, error }` for the form to show; anything else is a real error. */
-const userErrors = async (fn: () => Promise<string | void>): Promise<Result> => {
+const userErrors = async (fn: () => Promise<{ code: string; at: number } | void>): Promise<Result> => {
   try {
-    const code = await fn();
-    return code ? { ok: true, code } : { ok: true };
+    const made = await fn();
+    return made ? { ok: true, code: made.code, at: made.at } : { ok: true };
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
     throw e;
@@ -92,11 +92,11 @@ export const signUp = createServerFn({ method: "POST" })
       await rateLimit("signup", 10, 3600);
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
-      const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: Date.now(), createdAt: Date.now() })
+      const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id }).get();
       if (!row) throw new UserError("An account with that email already exists");
       await startSession(row.id);
-      return recovery.code;
+      return recovery;
     })
   );
 
@@ -134,11 +134,11 @@ export const recoverAccount = createServerFn({ method: "POST" })
       const passwordHash = await hashPassword(password);
       const recovery = await newRecoveryCode();
       // the code is checked and replaced in one statement, so it can't be used twice
-      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: Date.now(), helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
         .where(and(eq(users.email, email), or(eq(users.recoveryHash, old), and(eq(users.helpHash, old), gt(users.helpUntil, Date.now()))))).returning({ id: users.id }).get();
       if (!row) throw new UserError("That email and recovery code don't match");
       await startSession(row.id);
-      return recovery.code;
+      return recovery;
     })
   );
 
@@ -152,12 +152,12 @@ export const changePassword = createServerFn({ method: "POST" })
       const old = await checkPassword(context.user.id, data.current);
       const passwordHash = await hashPassword(password);
       const recovery = await newRecoveryCode();
-      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: Date.now(), helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
+      const row = await orm.update(users).set({ passwordHash, recoveryHash: recovery.hash, recoveryAt: recovery.at, helpHash: null, helpUntil: null, sessionsFrom: Date.now() })
         .where(stillHas(context.user.id, old)).returning({ id: users.id }).get();
       if (!row) throw new UserError(CHANGED);
       await endSession();
       await startSession(row.id);
-      return recovery.code;
+      return recovery;
     })
   );
 
@@ -169,9 +169,9 @@ export const makeRecoveryCode = createServerFn({ method: "POST" })
     userErrors(async () => {
       const password = await checkPassword(context.user.id, data.current);
       const recovery = await newRecoveryCode();
-      const row = await orm.update(users).set({ recoveryHash: recovery.hash, recoveryAt: Date.now() }).where(stillHas(context.user.id, password)).returning({ id: users.id }).get();
+      const row = await orm.update(users).set({ recoveryHash: recovery.hash, recoveryAt: recovery.at }).where(stillHas(context.user.id, password)).returning({ id: users.id }).get();
       if (!row) throw new UserError(CHANGED);
-      return recovery.code;
+      return recovery;
     })
   );
 
@@ -190,7 +190,7 @@ export const makeHelpCode = createServerFn({ method: "POST" })
       const row = await orm.update(users).set({ helpHash: help.hash, helpUntil: Date.now() + HELP_HOURS * 3_600_000 })
         .where(eq(users.email, email)).returning({ id: users.id }).get();
       if (!row) throw new UserError("There's no account with that email");
-      return help.code;
+      return help;
     })
   );
 

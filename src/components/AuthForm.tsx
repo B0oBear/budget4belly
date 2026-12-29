@@ -30,7 +30,7 @@ export function AuthForm(props: {
       const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
       const r = await props.submit({ data });
       if (!r.ok) return setError(r.error);
-      if (r.code) return showRecoveryCode({ code: r.code, next });
+      if (r.code) return showRecoveryCode({ code: r.code, at: r.at, next });
       await router.invalidate(); // the root route re-reads the user
       await router.navigate({ to: next });
     } catch (err) {

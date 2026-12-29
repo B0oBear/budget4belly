@@ -22,16 +22,22 @@ export function CodeToCopy({ code, label }: { code: string; label: string }) {
   );
 }
 
-/** `about` is anything to say first. `next` is the page to go to once they've saved it. */
-type NewCode = { code: string; about?: string; next: string };
+/** `at` is when it was made. `about` is anything to say first. `next` is the page to go to once they've saved it. */
+type NewCode = { code: string; at?: number; about?: string; next: string };
 let unsaved: NewCode | null = null;
+let newest = 0;
 const listeners = new Set<() => void>();
 const keep = (c: NewCode | null) => {
   unsaved = c;
   listeners.forEach((l) => l());
 };
 /** Shows a new recovery code in place of every page, the only time it can be seen, until they say they've saved it. */
-export const showRecoveryCode = (c: NewCode) => keep(c);
+export function showRecoveryCode(c: NewCode) {
+  // a slow answer can come after a newer one, whose code stopped this one working
+  if ((c.at ?? 0) < newest) return;
+  newest = c.at ?? 0;
+  keep(c);
+}
 
 /** The browser asks before they close the page. */
 export function useWarnOnClose(on: boolean) {

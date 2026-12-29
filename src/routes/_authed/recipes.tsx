@@ -10,6 +10,7 @@ import { costPerPerson, customIn, ingredient, money, unpriced } from "../../lib/
 import { loadPlanner } from "../../lib/load";
 import { clashes, menuFor } from "../../lib/needs";
 import { ownId, toRecipe, type OwnRecipe } from "../../lib/recipes";
+import type { WebRecipe } from "../../lib/webRecipe";
 import { deleteRecipe, setPrice } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/recipes")({
@@ -22,7 +23,7 @@ function Recipes() {
   const d = Route.useLoaderData();
   const { user } = Route.useRouteContext();
   const { run, busy, error } = useRun();
-  const [view, setView] = useState<"list" | "add" | "import" | OwnRecipe>("list");
+  const [view, setView] = useState<"list" | "add" | "import" | { draft: WebRecipe } | OwnRecipe>("list");
   const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items };
   const show = (v: typeof view) => {
     setView(v);
@@ -31,10 +32,13 @@ function Recipes() {
   const back = () => show("list");
 
   if (view !== "list") {
+    const draft = typeof view === "object" && "draft" in view ? view.draft : undefined;
+    const recipe = typeof view === "object" && !("draft" in view) ? view : undefined;
     return (
       <main className="page medium">
-        <h1>{view === "add" ? "Add a recipe" : view === "import" ? "Import recipes" : "Change a recipe"}</h1>
-        {view === "import" ? <RecipeImport own={d.own.filter((x) => !x.shared)} onDone={back} /> : <RecipeForm categories={d.own.flatMap((x) => x.category ?? [])} items={d.items} base={d.base} recipe={view === "add" ? undefined : view} onDone={back} />}
+        <h1>{view === "import" ? "Import recipes" : recipe ? "Change a recipe" : "Add a recipe"}</h1>
+        {view === "import" ? <RecipeImport own={d.own.filter((x) => !x.shared)} owner={user.owner} onRead={(draft) => show({ draft })} onDone={back} />
+          : <RecipeForm categories={d.own.flatMap((x) => x.category ?? [])} items={d.items} base={d.base} recipe={recipe} draft={draft} onDone={back} />}
       </main>
     );
   }
@@ -59,7 +63,7 @@ function Recipes() {
         <h1>Recipes</h1>
         <div className="row">
           <button onClick={() => show("add")}>Add a recipe</button>
-          <button className="secondary" onClick={() => show("import")}>Import from a file</button>
+          <button className="secondary" onClick={() => show("import")}>Import recipes</button>
         </div>
       </div>
       <ErrorLine error={error} />

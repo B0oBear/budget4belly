@@ -5,7 +5,7 @@ import { app, kv, secrets } from "cresslet";
 import { and, eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
-import { clientOf, type Incr, perClient, take, takeGuess } from "../lib/rateLimit";
+import { clientOf, type Incr, perClient, type take, takeGuess, takeOne } from "../lib/rateLimit";
 import { type Session, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
 import { orm } from "./db.server";
@@ -99,7 +99,7 @@ const allow = ({ over, refund }: Awaited<ReturnType<typeof take>>) => {
  * Counts an attempt and throws once this client has made more than `max` within `windowSec`. Nobody else's attempts
  * count, except that everyone whose address isn't known shares 10x that. To count only failures, call the function it returns after a success.
  */
-export const rateLimit = async (scope: string, max: number, windowSec: number) => allow(await take(incr, [perClient(scope, client(), max, windowSec)]));
+export const rateLimit = async (scope: string, max: number, windowSec: number) => allow(await takeOne(incr, perClient(scope, client(), max, windowSec)));
 
 /** For guesses at an account's password (limits in `takeGuess`): call it before checking one, and the function it returns if it was right. */
 export const limitGuesses = async (scope: string, account: string) => allow(await takeGuess(incr, scope, await sha256(account), client()));

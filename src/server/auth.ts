@@ -119,6 +119,8 @@ export const signIn = createServerFn({ method: "POST" })
     userErrors(async () => {
       const email = str(data.email, "Email", 254).toLowerCase();
       const password = typeof data.password === "string" ? data.password : "";
+      // nobody has one this long, and checking megabytes would take longer for an account with an old hash
+      if (password.length > 200) throw new UserError("Wrong email or password");
       const right = await limitGuesses("signin", email);
       const user = await orm.select({ id: users.id, passwordHash: users.passwordHash, sessionsFrom: users.sessionsFrom }).from(users)
         .where(eq(users.email, email)).get();

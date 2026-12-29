@@ -5,7 +5,7 @@ import { and, eq, gt, or, sql } from "drizzle-orm";
 import { currentUser, endSession, limitGuesses, newRecoveryCode, rateLimit, recoveryHashOf, startSession, upgradePassword, UserError } from "./auth.server";
 import { isCommon } from "./commonPasswords.server";
 import { orm } from "./db.server";
-import { hashPassword, verifyPassword } from "./passwords.server";
+import { hashPassword, NO_ACCOUNT, verifyPassword } from "./passwords.server";
 import { users } from "./schema";
 
 export type { User } from "./auth.server";
@@ -96,11 +96,15 @@ export const signUp = createServerFn({ method: "POST" })
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email");
       const password = readPassword(data.password);
       await rateLimit("signup", 10, 3600);
+      // saying an email is taken tells people it has an account, so only 3 of those an hour. Counted before looking and given back if
+      // the email is new: past 3, every sign-up from here is refused, which says nothing about the email
+      const wasNew = await rateLimit("signup:taken", 3, 3600);
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
       const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("An account with that email already exists");
+      await wasNew();
       await startSession(row);
       return recovery;
     })
@@ -118,7 +122,9 @@ export const signIn = createServerFn({ method: "POST" })
       const right = await limitGuesses("signin", email);
       const user = await orm.select({ id: users.id, passwordHash: users.passwordHash, sessionsFrom: users.sessionsFrom }).from(users)
         .where(eq(users.email, email)).get();
-      if (!user || !(await verifyPassword(password, user.passwordHash))) throw new UserError("Wrong email or password");
+      // checked even when there's no account, so a quick answer doesn't tell people there isn't one
+      const matches = await verifyPassword(password, user?.passwordHash ?? NO_ACCOUNT);
+      if (!user || !matches) throw new UserError("Wrong email or password");
       await right();
       await upgradePassword(user.id, password, user.passwordHash);
       await startSession(user);

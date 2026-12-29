@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { pbkdf2Sync } from "node:crypto";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { isCommon } from "../src/server/commonPasswords.server.ts";
-import { hashPassword, outdated, verifyPassword } from "../src/server/passwords.server.ts";
+import { hashPassword, NO_ACCOUNT, outdated, verifyPassword } from "../src/server/passwords.server.ts";
 
 const url = (b: Buffer) => b.toString("base64url");
 const pass = (password: string, salt: Buffer) => pbkdf2Sync(password, salt, 100_000, 32, "sha256");
@@ -28,6 +28,18 @@ test("hashes from before still verify, and are outdated", async () => {
   assert.equal(await verifyPassword("password", stored), true);
   assert.equal(await verifyPassword("passwore", stored), false);
   assert.equal(outdated(stored), true);
+});
+
+test("a wrong password costs the same with a new hash, an old one or no account", async () => {
+  const old = `pbkdf2$100000$${url(salt)}$${url(pass("password", salt))}`;
+  const stored = [await hashPassword("password"), old, NO_ACCOUNT];
+  const derive = mock.method(crypto.subtle, "deriveBits");
+  for (const hash of stored) {
+    derive.mock.resetCalls();
+    assert.equal(await verifyPassword("passwore", hash), false);
+    assert.deepEqual(derive.mock.calls.map((c) => (c.arguments[0] as Pbkdf2Params).iterations), Array(6).fill(100_000), hash);
+  }
+  derive.mock.restore();
 });
 
 test("a hash that isn't one of ours never verifies", async () => {

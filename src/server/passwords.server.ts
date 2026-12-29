@@ -27,6 +27,10 @@ export async function hashPassword(password: string): Promise<string> {
   return `${SCHEME}$${ITERATIONS}$${b64(salt)}$${b64(await derive(password, salt, ITERATIONS / PASS))}`;
 }
 
+/** What to check a password against when there's no account. Nothing matches it, and it takes as long as any other wrong password. */
+export const NO_ACCOUNT = `${SCHEME}$${ITERATIONS}$${b64(new Uint8Array(16))}$${b64(new Uint8Array(32))}`;
+
+/** A wrong password always costs all the passes of a new hash, or a quick answer would tell people there's an account with an old one. */
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, iterations, salt, hash] = stored.split("$");
   const passes = Number(iterations) / PASS;
@@ -35,7 +39,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const got = await derive(password, unb64(salt), passes);
   let diff = want.length ^ got.length;
   for (let i = 0; i < want.length; i++) diff |= want[i] ^ (got[i] ?? 0);
-  return diff === 0;
+  if (diff === 0) return true;
+  if (passes < ITERATIONS / PASS) await derive(password, got, ITERATIONS / PASS - passes);
+  return false;
 }
 
 /** Whether a stored hash isn't how new ones are made. */

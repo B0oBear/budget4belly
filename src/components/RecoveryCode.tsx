@@ -71,7 +71,8 @@ function SaveCode({ code, about, next }: NewCode) {
       await router.invalidate(); // the root route re-reads the user
       await router.navigate({ to: next });
     } finally {
-      keep(null);
+      // a newer one can have come meanwhile, which they haven't saved
+      if (unsaved?.code === code) keep(null);
     }
   }
   return (

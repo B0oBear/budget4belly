@@ -12,7 +12,11 @@ import { users } from "./schema";
 export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean };
 
 const COOKIE = "sid";
+/** How long people stay signed in without opening the app. */
 const SESSION_DAYS = 30;
+const DAY = 86_400_000;
+/** `at`: when they signed in, which a new password checks. `renewed`: when its 30 days last started again. Older sessions can be missing either. */
+type Session = { userId: number; at?: number; renewed?: number };
 const ITERATIONS = 100_000;
 
 const enc = new TextEncoder();
@@ -45,8 +49,12 @@ const sha256 = async (s: string) => b64(new Uint8Array(await crypto.subtle.diges
 const sessionKey = async (token: string) => `session:${await sha256(token)}`;
 
 export async function startSession(userId: number) {
-  const token = b64(crypto.getRandomValues(new Uint8Array(32)));
-  await kv.set(await sessionKey(token), { userId, at: Date.now() }, { ttl: SESSION_DAYS * 86400 });
+  await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId, at: Date.now() });
+}
+
+/** Keeps the session for another 30 days, here and in their browser. */
+async function saveSession(token: string, session: Session) {
+  await kv.set(await sessionKey(token), session, { ttl: SESSION_DAYS * 86400 });
   setCookie(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -62,16 +70,17 @@ export async function endSession() {
   deleteCookie(COOKIE, { path: "/" });
 }
 
-/** The signed-in user, or null. */
-export async function currentUser(): Promise<User | null> {
+/** The signed-in user, or null. `renew` starts their 30 days again, at most once a day. It sets the cookie, so don't use it where something else signs them in or out. */
+export async function currentUser({ renew = false } = {}): Promise<User | null> {
   const token = getCookie(COOKIE);
   if (!token) return null;
-  // `at` is missing from sessions started before passwords could change
-  const session = await kv.get<{ userId: number; at?: number }>(await sessionKey(token));
+  const session = await kv.get<Session>(await sessionKey(token));
   if (!session) return null;
   const row = await orm.select({ id: users.id, email: users.email, name: users.name, recoveryHash: users.recoveryHash, sessionsFrom: users.sessionsFrom }).from(users)
     .where(eq(users.id, session.userId)).get();
   if (!row || (session.at ?? 0) < row.sessionsFrom) return null;
+  // `at` stays as it was, so a password changed at the same moment still signs this session out
+  if (renew && Date.now() - (session.renewed ?? session.at ?? 0) > DAY) await saveSession(token, { ...session, renewed: Date.now() });
   const { recoveryHash, sessionsFrom: _, ...user } = row;
   // sign-up doesn't check that people own their email: only set OWNER_EMAIL once the owner's account exists
   const owner = secrets.optional("OWNER_EMAIL")?.trim().toLowerCase();

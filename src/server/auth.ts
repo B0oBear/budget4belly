@@ -16,7 +16,7 @@ const str = (v: unknown, name: string, max = 200) => {
 const record = (d: unknown) => (d && typeof d === "object" ? (d as Record<string, unknown>) : {});
 
 /** The signed-in user or null (the root route loads it for every page). */
-export const getUser = createServerFn({ method: "GET" }).handler(() => currentUser());
+export const getUser = createServerFn({ method: "GET" }).handler(() => currentUser({ renew: true }));
 
 /** For server functions that need a signed-in user: `.middleware([authed])`, then `context.user`. */
 export const authed = createMiddleware({ type: "function" }).server(async ({ next }) => {

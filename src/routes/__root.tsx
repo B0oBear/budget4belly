@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from "react";
 import { AccountMenu } from "../components/AccountMenu";
 import { TAB_ICONS } from "../components/icons";
+import { installScript, useAppShell } from "../components/InstallApp";
 import { ThemeToggle } from "../components/ui";
 import { themeScript } from "../lib/themes";
 import { UndoProvider } from "../components/Undo";
@@ -23,13 +24,19 @@ export const Route = createRootRouteWithContext<{ user: User | null }>()({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      // the name under the icon on an iPhone
+      { name: "apple-mobile-web-app-title", content: "Budget4Belly" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "mobile-web-app-capable", content: "yes" },
       { title: "Budget for Your Belly" },
       { name: "description", content: "Plan a week of cheap, healthy meals and save what you don't spend." },
     ],
     links: [
       { rel: "stylesheet", href: css },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),
   shellComponent: Shell,
@@ -50,6 +57,10 @@ function Shell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        {/* the default themes' top bar, until useAppShell knows which theme is on. Not in head(), which keeps only one of each name */}
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fff8ec" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#311416" />
+        <script dangerouslySetInnerHTML={{ __html: installScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
@@ -68,6 +79,7 @@ const TABS = [
 
 function Layout() {
   const { user } = Route.useRouteContext();
+  useAppShell();
   return (
     <UndoProvider>
       <header className={user ? "topbar has-tabs" : "topbar"}>

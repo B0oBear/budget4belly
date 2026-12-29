@@ -4,7 +4,7 @@ import { markItem } from "../server/planner";
 import { addTodo, toggleTodo } from "../server/todos";
 import { type Planner, plannedWeek } from "./load";
 import { menuFor, mustCheckLabels } from "./needs";
-import { addChange, applyChanges, type Change, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
+import { addChange, applyChanges, type Change, dropOld, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
 import { shoppingList, unpriced } from "./food";
 
 type Saved = { /** whose lists they are */ userId: number | null; lists: SavedList[]; /** anyone's who has used this device: each says whose it is */ changes: Change[] };
@@ -31,7 +31,21 @@ function parse(key: string): { userId: number | null; lists: SavedList[]; change
   }
   return null;
 }
+/** What's in storage, without anything too old, which goes from there too. */
 function read(): Saved {
+  const saved = readAll();
+  const kept = dropOld(saved, Date.now());
+  if (kept !== saved) write(kept);
+  return kept;
+}
+function write({ userId, lists, changes }: Saved) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ userId, lists, changes }));
+  } catch {
+    // storage blocked or full: it lasts until the page is closed
+  }
+}
+function readAll(): Saved {
   const saved = (parse(KEY) as Saved | null) ?? EMPTY;
   const old = parse(OLD_KEY);
   if (!old || (!old.lists.length && !old.changes.length)) return saved;
@@ -52,12 +66,12 @@ function read(): Saved {
 const get = () => (state ??= { ...read(), problem: null });
 function set(next: Partial<State>) {
   state = { ...get(), ...next };
-  try {
-    const { userId, lists, changes } = state;
-    localStorage.setItem(KEY, JSON.stringify({ userId, lists, changes }));
-  } catch {
-    // storage blocked or full: it lasts until the page is closed
-  }
+  write(state);
+  for (const l of listeners) l();
+}
+/** Gets what other tabs have saved, which this one may not have heard about yet. Do it before saving after a wait, or theirs is lost. */
+function refresh() {
+  state = { ...(stored() ? read() : dropOld(get(), Date.now())), problem: get().problem };
   for (const l of listeners) l();
 }
 /** Another tab changed it. */
@@ -66,12 +80,22 @@ const onStorage = (e: StorageEvent) => {
   state = { ...read(), problem: get().problem };
   for (const l of listeners) l();
 };
+/** An installed app can stay open for weeks, so opening it again may not load the page. */
+const onVisible = () => {
+  if (document.visibilityState !== "visible") return;
+  refresh();
+};
 function subscribe(l: () => void) {
-  if (!listeners.size) addEventListener("storage", onStorage);
+  if (!listeners.size) {
+    addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+  }
   listeners.add(l);
   return () => {
     listeners.delete(l);
-    if (!listeners.size) removeEventListener("storage", onStorage);
+    if (listeners.size) return;
+    removeEventListener("storage", onStorage);
+    document.removeEventListener("visibilitychange", onVisible);
   };
 }
 const theirs = (changes: Change[], userId: number | null) => changes.filter((c) => c.userId === userId);
@@ -127,7 +151,7 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
   try {
     const work = async () => {
       // another tab may have sent some while this one waited
-      if (stored()) state = { ...read(), problem: get().problem };
+      refresh();
       const tried = new Set<string>();
       for (;;) {
         const sent: Change[] = [];
@@ -150,6 +174,7 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
         if (sent.length) {
           await reload?.().catch(() => {});
           const keys = new Set(sent.map((c) => c.key));
+          refresh();
           const now = get();
           set({ lists: now.userId === userId ? now.lists.map((l) => applyChanges(l, sent)) : now.lists, changes: now.changes.filter((c) => !keys.has(c.key)) });
         }
@@ -160,7 +185,9 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
     await (navigator.locks ? navigator.locks.request(KEY, work) : work());
   } finally {
     sending = false;
-    set({ problem });
+    // not saved: another tab may have signed out and discarded these since
+    state = { ...get(), problem };
+    for (const l of listeners) l();
   }
   // made just as it finished
   if (!problem && waiting().length) void sync(userId, reload);
@@ -193,6 +220,38 @@ export function useSync(userId: number | null, reload?: () => Promise<unknown>) 
       clearInterval(timer);
     };
   }, [userId, changes.length > 0]);
+}
+
+let asks = 0;
+/**
+ * Asks the server who's signed in, for `/offline`, which can't know. If it's nobody or someone else, the saved lists go. Only a clear answer counts: with no
+ * signal, an error or anything else back, it returns null and the lists stay. Undefined means it has asked again since, so this answer is too old to use.
+ */
+export async function askWho(): Promise<{ userId: number | null } | null | undefined> {
+  const ask = ++asks;
+  const whenSaved = () => get().lists.map((l) => `${l.week} ${l.savedAt}`).join();
+  const before = whenSaved();
+  try {
+    const res = await fetch("/api/session", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const { userId } = (res.ok ? await res.json() : {}) as { userId?: unknown };
+    if (ask !== asks) return undefined;
+    if (userId !== null && typeof userId !== "number") return null;
+    refresh();
+    // another tab saved one while this waited, so they may have just signed in there
+    if (userId !== get().userId && whenSaved() !== before) return askWho();
+    if (userId !== null) own(userId);
+    else if (get().lists.length) set({ lists: [] });
+    return { userId };
+  } catch {
+    return ask === asks ? null : undefined;
+  }
+}
+
+/** They've signed out here: their lists go, and their unsent changes too if they said so. Someone else may have signed in in another tab by now. */
+export function leave(userId: number, discard: boolean) {
+  refresh();
+  const { userId: whose, lists, changes } = get();
+  set({ lists: whose === userId ? [] : lists, changes: discard ? changes.filter((c) => c.userId !== userId) : changes });
 }
 
 /** Signed out: the list goes. Unsent changes stay for when the same person signs in again. */

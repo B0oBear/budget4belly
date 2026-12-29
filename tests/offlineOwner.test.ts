@@ -134,3 +134,115 @@ test("the server refuses a change that's someone else's, or doesn't say whose it
     await refused;
   }
 });
+
+const DAY = 86_400_000;
+const list = (savedAt: number) => ({ week: "2026-12-28", marks: {}, extras: [], items: [], currency: "GBP", checkLabels: false, savedAt });
+const soap = (userId: number, madeAt?: number) => ({ kind: "add", title: "Soap", done: false, at: 100, userId, key: `soap${userId}`, madeAt });
+const keep = (lists: object[], changes: object[]) => store.set("shopping-offline-2", JSON.stringify({ userId: A, lists, changes }));
+
+test("/offline: the lists go when the server says nobody is signed in or someone else is, and never when it can't say", async (t) => {
+  const page = async (answer: () => Response | Promise<Response>, savedAt = Date.now() - DAY) => {
+    keep([list(savedAt)], [soap(A, Date.now())]);
+    const p = await open();
+    t.mock.method(globalThis, "fetch", async () => answer());
+    const who = await p.askWho();
+    // their unsent changes always stay
+    assert.equal(saved().changes.length, 1);
+    return { who, lists: saved().lists.length, userId: saved().userId };
+  };
+  assert.deepEqual(await page(() => Response.json({ userId: null })), { who: { userId: null }, lists: 0, userId: A });
+  assert.deepEqual(await page(() => Response.json({ userId: B })), { who: { userId: B }, lists: 0, userId: B });
+  assert.deepEqual(await page(() => Response.json({ userId: A })), { who: { userId: A }, lists: 1, userId: A });
+
+  const unclear: (() => Response | Promise<Response>)[] = [
+    () => Promise.reject(new TypeError("Failed to fetch")),
+    () => Promise.reject(new DOMException("", "TimeoutError")),
+    () => Response.json({ userId: null }, { status: 500 }),
+    () => Response.json({ userId: null }, { status: 401 }),
+    () => new Response("<h1>Sign in to the wifi</h1>"),
+    () => Response.json({}),
+    () => Response.json(null),
+  ];
+  for (const answer of unclear) assert.deepEqual(await page(answer), { who: null, lists: 1, userId: A });
+  // saved when the device's clock was wrong
+  assert.equal((await page(() => Response.json({ userId: null }), Date.now() + DAY)).lists, 0);
+});
+
+test("/offline: what another tab saves while it waits for an answer isn't lost", async (t) => {
+  // one saved while the device's clock was ahead doesn't hide a newer one
+  for (const [now, savedAt] of [[B, -DAY], [null, -DAY], [B, DAY]] as const) {
+    const first = { ...list(Date.now() + savedAt), week: "2026-12-21" };
+    keep([first], [soap(A, Date.now())]);
+    const p = await open();
+    let asked = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      if (asked++) return Response.json({ userId: now });
+      // B signs in there, saves a list and adds something, and this tab hasn't heard yet
+      store.set("shopping-offline-2", JSON.stringify({ userId: B, lists: savedAt > 0 ? [list(Date.now()), first] : [list(Date.now())], changes: [soap(A, Date.now()), soap(B, Date.now())] }));
+      return Response.json({ userId: null });
+    });
+    assert.deepEqual(await p.askWho(), { userId: now });
+    assert.equal(asked, 2);
+    // it's only kept if they're still signed in
+    assert.equal(saved().lists.length, now === B ? (savedAt > 0 ? 2 : 1) : 0);
+    assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [A, B]);
+  }
+});
+
+test("opening the app deletes what's too old without the server, whoever's it is", async () => {
+  server.online = false;
+  keep([list(Date.now() - 31 * DAY)], [soap(A, Date.now() - 61 * DAY), soap(B, Date.now() - 31 * DAY), soap(3)]);
+  (await open()).own(A);
+  assert.deepEqual(saved().lists, []);
+  assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [B, 3]);
+  assert.ok(saved().changes[1].madeAt > Date.now() - DAY);
+});
+
+test("signing out takes the lists, and only that person's changes if they're discarded", async () => {
+  for (const discard of [false, true]) {
+    keep([list(Date.now())], [soap(A, Date.now()), soap(B, Date.now())]);
+    (await open()).leave(A, discard);
+    assert.deepEqual(saved().lists, []);
+    assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), discard ? [B] : [A, B]);
+    // B has signed in in another tab since
+    const page = await open();
+    page.own(A);
+    store.set("shopping-offline-2", JSON.stringify({ userId: B, lists: [list(Date.now())], changes: [soap(B, Date.now())] }));
+    page.leave(A, discard);
+    assert.deepEqual([saved().userId, saved().lists.length, saved().changes.length], [B, 1, 1]);
+  }
+});
+
+test("a change that couldn't be sent doesn't come back after another tab discards it", async () => {
+  const page = await open();
+  page.own(A);
+  page.change(A, { kind: "add", title: "Soap", done: false, at: 100 });
+  server.online = false;
+  const sending = page.sync(A);
+  // it signs out there while this one is still trying, and this tab hasn't heard yet
+  keep([], []);
+  await sending;
+  assert.deepEqual(saved().changes, []);
+});
+
+test("/offline: a slow answer from before they signed in again doesn't clear the list", async (t) => {
+  keep([list(Date.now() - DAY)], []);
+  const page = await open();
+  const answers: ((r: Response) => void)[] = [];
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>((done) => answers.push(done)));
+  const first = page.askWho(), second = page.askWho();
+  answers[1](Response.json({ userId: A }));
+  assert.deepEqual(await second, { userId: A });
+  answers[0](Response.json({ userId: null }));
+  assert.equal(await first, undefined);
+  assert.equal(JSON.parse(store.get("shopping-offline-2")!).lists.length, 1);
+});
+
+test("what another tab does while sent changes are being reloaded isn't undone", async () => {
+  const page = await open();
+  page.own(A);
+  page.change(A, { kind: "add", title: "Soap", done: false, at: 100 });
+  server.cookie = A;
+  await page.sync(A, async () => keep([], [soap(B, Date.now())]));
+  assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [B]);
+});

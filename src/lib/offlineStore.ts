@@ -22,7 +22,7 @@ const RETRY_MS = 20_000;
 let state: State | null = null;
 const listeners = new Set<() => void>();
 
-function parse(key: string): { userId: number | null; lists: SavedList[]; changes: (Change | Omit<Change, "userId">)[] } | null {
+function parse(key: string): { userId: number | null; lists: SavedList[]; changes: (Edit & { key: string })[] } | null {
   try {
     const s = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<Saved> | null;
     if (s && Array.isArray(s.lists) && Array.isArray(s.changes)) return { userId: s.userId ?? null, lists: s.lists, changes: s.changes };
@@ -38,8 +38,8 @@ function read(): Saved {
   // theirs, by the old record's own `userId`: this one's may be someone who has signed in since. With nobody's, they can't be sent
   const { userId } = old;
   const had = new Set(saved.changes.map((c) => c.key));
-  const moved = userId === null ? [] : old.changes.filter((c) => !had.has(c.key)).map((c) => ({ ...c, userId }) as Change);
-  const next = { ...(saved.userId === null ? { userId, lists: old.lists } : { userId: saved.userId, lists: saved.lists }), changes: [...saved.changes, ...moved] };
+  const changes = userId === null ? saved.changes : old.changes.filter((c) => !had.has(c.key)).reduce((all, c) => addChange(all, userId, c, c.key), saved.changes);
+  const next = { ...(saved.userId === null ? { userId, lists: old.lists } : { userId: saved.userId, lists: saved.lists }), changes };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
     // it stays theirs, for anything else that page saves

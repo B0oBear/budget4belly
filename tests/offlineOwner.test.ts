@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 import { beforeEach, test } from "node:test";
 
 // stands in for the server: `cookie` is who's signed in
-type Sent = { userId: number; title?: string; item?: string };
+type Sent = { userId: number; title?: string; item?: string; done?: boolean };
 const server = { cookie: null as number | null, online: true, saved: [] as Sent[] };
 Object.assign(globalThis, { server });
 const stub = (code: string) => `data:text/javascript,${encodeURIComponent(code)}`;
@@ -111,11 +111,14 @@ test("a page from before this, still open as A, can't add to B's changes", async
   page = await open();
   await page.sync(B);
   assert.deepEqual(server.saved, []);
+  // ticked there again after it was moved: only the last one counts
+  oldPage([{ kind: "add", title: "Foil", done: true, at: 200, key: "c" }]);
+  page = await open();
 
   server.cookie = A;
   page.own(A);
   await page.sync(A);
-  assert.deepEqual(server.saved.map((c) => [c.userId, c.title]), [[A, "Soap"], [A, "Foil"]]);
+  assert.deepEqual(server.saved.map((c) => [c.userId, c.title, c.done]), [[A, "Soap", false], [A, "Foil", true]]);
 });
 
 test("the server refuses a change that's someone else's, or doesn't say whose it is", async (t) => {

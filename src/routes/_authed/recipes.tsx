@@ -9,6 +9,7 @@ import { householdOf } from "../../lib/eaters";
 import { costPerPerson, customIn, ingredient, money, unpriced } from "../../lib/food";
 import { loadPlanner } from "../../lib/load";
 import { clashes, menuFor } from "../../lib/needs";
+import { useSaveList } from "../../lib/offlineStore";
 import { ownId, toRecipe, type OwnRecipe } from "../../lib/recipes";
 import type { WebRecipe } from "../../lib/webRecipe";
 import { deleteRecipe, setPrice } from "../../server/planner";
@@ -22,6 +23,8 @@ export const Route = createFileRoute("/_authed/recipes")({
 function Recipes() {
   const d = Route.useLoaderData();
   const { user } = Route.useRouteContext();
+  // swapping an ingredient changes what to buy
+  useSaveList(user.id, d);
   const { run, busy, error } = useRun();
   const [view, setView] = useState<"list" | "add" | "import" | { draft: WebRecipe } | OwnRecipe>("list");
   const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items };

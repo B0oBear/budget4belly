@@ -27,17 +27,26 @@ export const addTodo = createServerFn({ method: "POST" })
   .validator((d: unknown) => {
     const title = String((d as { title?: unknown })?.title ?? "").trim();
     if (!title || title.length > 500) throw new Error("title must be 1-500 characters");
-    return { title };
+    const { at, done } = d as { at?: unknown; done?: unknown };
+    if (at !== undefined && (!Number.isSafeInteger(at) || Number(at) <= 0)) throw new Error("bad time");
+    return { title, done: done === true, at: at === undefined ? null : Number(at) };
   })
-  .handler(async ({ data, context }) => {
-    await orm.insert(todos).values({ userId: context.user.id, title: data.title, createdAt: Date.now() });
+  .handler(async ({ data: { title, done, at }, context }) => {
+    const userId = context.user.id;
+    // `at` is when it was added on their device. With a bad signal it can be sent twice, and the second is only for whether it's ticked.
+    if (at !== null && (await orm.update(todos).set({ done }).where(and(eq(todos.userId, userId), eq(todos.createdAt, at), eq(todos.title, title))).returning({ id: todos.id })).length) return;
+    await orm.insert(todos).values({ userId, title, done, createdAt: at ?? Date.now() });
   });
 
+/** Sets `done`, or switches it for pages opened before they said which. */
 export const toggleTodo = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(id)
+  .validator((d: unknown) => {
+    const { done } = (d ?? {}) as { done?: unknown };
+    return { ...id(d), done: typeof done === "boolean" ? done : null };
+  })
   .handler(async ({ data, context }) => {
-    await orm.update(todos).set({ done: not(todos.done) }).where(mine(data.id, context.user.id));
+    await orm.update(todos).set({ done: data.done ?? not(todos.done) }).where(mine(data.id, context.user.id));
   });
 
 export const deleteTodo = createServerFn({ method: "POST" })

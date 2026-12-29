@@ -73,15 +73,16 @@ export function InstallSteps({ onClose }: { onClose: () => void }) {
               <section><h3>Android</h3>{ANDROID}</section>
             </>
           )}
-          <p className="muted small">You may need to sign in again the first time you open it. It needs the internet to work.</p>
+          <p className="muted small">You may need to sign in again the first time you open it. Your shopping list works without the internet, once you've opened the app with it. Everything else needs it.</p>
         </div>
       )}
     </Dialog>
   );
 }
 
-/** Keeps the phone's status bar the colour of the top bar, whichever theme is on, and starts the service worker (public/sw.js). */
-export function useAppShell() {
+/** Keeps the phone's status bar the colour of the top bar, whichever theme is on, and starts the service worker (public/sw.js). `keepOffline`
+ * has it save the offline shopping list page, which is only any use to someone signed in. */
+export function useAppShell(keepOffline = false) {
   useEffect(() => {
     const paint = () => {
       const bar = document.querySelector(".topbar");
@@ -101,4 +102,13 @@ export function useAppShell() {
       mq.removeEventListener("change", paint);
     };
   }, []);
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!import.meta.env.PROD || !sw || !keepOffline) return;
+    const save = () => void sw.ready.then((r) => r.active?.postMessage("save-offline"));
+    save();
+    // a new service worker took over
+    sw.addEventListener("controllerchange", save);
+    return () => sw.removeEventListener("controllerchange", save);
+  }, [keepOffline]);
 }

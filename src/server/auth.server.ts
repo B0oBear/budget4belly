@@ -50,11 +50,16 @@ async function saveSession(token: string, session: Session, opts?: { renew: bool
   return true;
 }
 
-export async function endSession() {
+/** Signs this browser out without touching the session itself, so it can't fail. */
+export function clearCookie() {
   const { name, options } = cookie();
-  const token = getCookie(name);
-  if (token) await dropSession(await sessionKey(token));
   deleteCookie(name, options);
+}
+
+export async function endSession() {
+  const token = getCookie(cookie().name);
+  if (token) await dropSession(await sessionKey(token));
+  clearCookie();
 }
 
 /**
@@ -68,8 +73,7 @@ export async function signedOutAfter(where: string, start: () => Promise<void>) 
   } catch (e) {
     console.error(`${where}: saved, but couldn't start a session: ${describe(e)}`);
     // an old one could be for an account someone else signed in to in another tab
-    const { name, options } = cookie();
-    deleteCookie(name, options);
+    clearCookie();
     return true;
   }
 }

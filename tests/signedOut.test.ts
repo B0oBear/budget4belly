@@ -1,4 +1,4 @@
-// The session store failing once a password or account has been saved, on a real SQLite database: the one `npm run dev` uses, in a temporary folder.
+// The session store failing once a password or account has been saved, or an account deleted, on a real SQLite database: the one `npm run dev` uses, in a temporary folder.
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -30,7 +30,7 @@ const { kv } = await import("cresslet");
 
 type Result = import("../src/server/auth.ts").Result;
 type Call = (o: { data: Record<string, string>; context?: unknown }) => Promise<Result>;
-const { signUp, signIn, recoverAccount, changePassword } = auth as unknown as Record<"signUp" | "signIn" | "recoverAccount" | "changePassword", Call>;
+const { signUp, signIn, recoverAccount, changePassword, deleteAccount } = auth as unknown as Record<"signUp" | "signIn" | "recoverAccount" | "changePassword" | "deleteAccount", Call>;
 const { jar } = globalThis as unknown as { jar: Map<string, string> };
 
 const root = new URL("..", import.meta.url).pathname;
@@ -137,4 +137,29 @@ test("signing in fails when the password is changed just after it's checked", as
   }
   assert.equal(jar.size, 0);
   assert.equal((await kv.list("session")).length, 2, "only the one from signing up, and its second row");
+});
+
+test("a deleted account is still said to be deleted when its session can't be read any more", async () => {
+  const [{ key }] = await kv.list("session:");
+  // once the account goes, reading the session throws, because it isn't JSON
+  await db.exec(`create trigger broken after delete on users begin insert into _cresslet_kv (key, value) values ('${key}', 'secret'); end`);
+  try {
+    ok(await deleteAccount({ data: { current: OLD }, context }));
+    await assert.rejects(kv.get(key));
+  } finally {
+    await db.exec("drop trigger broken");
+  }
+  assert.equal(jar.size, 0);
+  assert.deepEqual(await signInWith(OLD), { ok: false, error: "Wrong email or password" });
+});
+
+test("what fails before the account is deleted is still a failure, and leaves them signed in", async () => {
+  assert.deepEqual(await deleteAccount({ data: { current: "wrong-one-42" }, context }), { ok: false, error: "That isn't your current password" });
+  await db.exec("create trigger stuck before delete on users begin select raise(abort, 'secret'); end");
+  try {
+    await assert.rejects(deleteAccount({ data: { current: OLD }, context }));
+  } finally {
+    await db.exec("drop trigger stuck");
+  }
+  assert.equal((await currentUser())?.email, email);
 });

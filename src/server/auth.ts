@@ -2,7 +2,7 @@
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { and, eq, gt, lte, or, sql } from "drizzle-orm";
-import { accountLimits, currentUser, endSession, limitGuesses, newRecoveryCode, newUserId, rateLimit, recoveryHashOf, signedOutAfter, startSession, upgradePassword, UserError } from "./auth.server";
+import { accountLimits, clearCookie, currentUser, endSession, limitGuesses, newRecoveryCode, newUserId, rateLimit, recoveryHashOf, signedOutAfter, startSession, upgradePassword, UserError } from "./auth.server";
 import { INVITE_DAYS } from "../lib/invites";
 import { isCommon } from "./commonPasswords.server";
 import { orm } from "./db.server";
@@ -285,7 +285,8 @@ export const deleteAccount = createServerFn({ method: "POST" })
       const sessionsFrom = await checkPassword(id, data.current);
       const done = await orm.batch(erase(orm, { id, sessionsFrom, limits: await accountLimits({ id, email }) }));
       if (!(done.at(-1) as unknown[]).length) throw new UserError(CHANGED);
-      await endSession();
+      // it's gone, and its sessions with it. Nothing after this may fail, or they'd be told it's still there
+      clearCookie();
     })
   );
 

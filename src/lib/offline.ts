@@ -16,14 +16,14 @@ export type Edit =
   | { kind: "done"; id: number; done: boolean }
   | { kind: "add"; title: string; done: boolean; at: number };
 /** `userId` is whose it is: it's only ever sent as theirs. */
-export type Change = Edit & { userId: number; /** new each time, so a change made while an older one is being sent isn't lost */ key: string };
+export type Change = Edit & { userId: number; /** new each time, so a change made while an older one is being sent isn't lost */ key: string; /** when they made it */ madeAt: number };
 
 const target = (c: Edit) => (c.kind === "mark" ? `mark ${c.week} ${c.item}` : c.kind === "done" ? `done ${c.id}` : `add ${c.at}`);
 
 /** Adds a change, which replaces an earlier one of theirs to the same thing. */
-export function addChange(changes: Change[], userId: number, edit: Edit, key: string): Change[] {
+export function addChange(changes: Change[], userId: number, edit: Edit, key: string, madeAt = Date.now()): Change[] {
   const i = changes.findIndex((c) => c.userId === userId && target(c) === target(edit));
-  const change = { ...edit, userId, key };
+  const change = { ...edit, userId, key, madeAt };
   return i < 0 ? [...changes, change] : changes.map((c, n) => (n === i ? change : c));
 }
 
@@ -63,6 +63,20 @@ const KEEP = 3;
 /** Puts a list first, over an older copy of the same week. Extras aren't tied to a week, so every list gets the latest. */
 export const keepList = (lists: SavedList[], list: SavedList): SavedList[] =>
   [list, ...lists.filter((l) => l.week !== list.week).map((l) => ({ ...l, extras: list.extras }))].slice(0, KEEP);
+
+const DAY = 86_400_000;
+/** How long a list stays on the device after it was last saved: as long as a session does (`auth.server.ts`). */
+const LIST_DAYS = 30;
+/** Changes that were never sent stay longer than a session, so there's time to sign in again and send them after it ends. */
+export const CHANGE_DAYS = 60;
+/** Leaves out what's been on the device too long. It only needs the device's clock. Gives back the same object when there's nothing to do. */
+export function dropOld<T extends { lists: SavedList[]; changes: Change[] }>(saved: T, now: number): T {
+  const lists = saved.lists.filter((l) => now - l.savedAt < LIST_DAYS * DAY);
+  // ones from before they said when they were made count from now
+  const changes = saved.changes.map((c) => (c.madeAt ? c : { ...c, madeAt: now })).filter((c) => now - c.madeAt < CHANGE_DAYS * DAY);
+  const same = lists.length === saved.lists.length && changes.length === saved.changes.length && changes.every((c, i) => c === saved.changes[i]);
+  return same ? saved : { ...saved, lists, changes };
+}
 
 /** Whether something failed because there's no internet, rather than because the server said no. */
 export function isOffline(e: unknown) {

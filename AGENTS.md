@@ -109,6 +109,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   and `components/OfflineList.tsx` shows it at `/offline` and when a page can't load. Ticks and extras on `/shopping` always go through `change()`, online too, and must be safe to send
   twice: say how things end up (`done: true`), never "switch it". Each change says whose it is (`userId`): the page only sends the signed-in
   person's, and the server refuses anyone else's (`authedAs` in `auth.ts`), so use that for anything new that's sent this way. Any page that can change a week's shop calls `useSaveList`. Nothing personal may be rendered on the server at `/offline`.
+  Saved lists go when they're 30 days old, when someone signs out, and when `/offline` hears from `/api/session` that nobody or someone else is signed in (`askWho`). Only that clear
+  answer counts: no signal or an error must never clear them. Unsent changes outlive a session, so they're kept 60 days (`madeAt`, `dropOld`) for the same person to sign in again,
+  unless they discard them when signing out (`AccountMenu.tsx`).
   The service worker isn't used in `npm run dev`, so try changes to it with a real build.
 - `src/server.ts` — the server's entry: puts the security headers (`src/lib/headers.ts`) on everything it answers, all of it `no-store`, so don't set `Cache-Control` in a route.
   Only a deployed app sends `frame-ancestors 'none'`, because Studio's preview shows the app in a frame. Files under `/assets/*` and `public/` get their headers from Cresslet, not from here.

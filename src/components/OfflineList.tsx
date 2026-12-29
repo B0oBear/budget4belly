@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AISLES, money } from "../lib/food";
 import { applyChanges, type Edit, type SavedItem, tickExtra } from "../lib/offline";
-import { change, forgetExtra, useSaved, useSync } from "../lib/offlineStore";
+import { askWho, change, forgetExtra, useSaved, useSync } from "../lib/offlineStore";
 import { addDays, shortDate } from "../lib/plan";
 import { useAppShell } from "./InstallApp";
 import { LabelWarning } from "./LabelNote";
@@ -9,17 +9,17 @@ import { Meter } from "./ui";
 
 const CHECK_MS = 20_000;
 
-/** Whether the server answers. Being on wifi doesn't mean it does, so this asks it. */
-function useOnline() {
-  const [online, setOnline] = useState(false);
+/** Whether the server answers, and if anyone's signed in. Being on wifi doesn't mean it does, so this asks it. */
+function useServer() {
+  const [server, setServer] = useState<"offline" | "signedOut" | "signedIn">("offline");
   useEffect(() => {
     let on = true;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
-      const ok = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);
-      if (on) setOnline(ok);
+      const who = await askWho();
+      if (on) setServer(!who ? "offline" : who.userId === null ? "signedOut" : "signedIn");
     };
-    const lost = () => setOnline(false);
+    const lost = () => setServer("offline");
     void check();
     const timer = setInterval(check, CHECK_MS);
     addEventListener("online", check);
@@ -33,15 +33,16 @@ function useOnline() {
       document.removeEventListener("visibilitychange", check);
     };
   }, []);
-  return online;
+  return server;
 }
 
 /** The shopping list with no internet, from the copy on this device. Links here are plain ones: they load the page afresh, which is how you get back online. */
 export function OfflineList() {
   useAppShell();
-  const online = useOnline();
+  const server = useServer();
+  const online = server !== "offline";
   const { userId, lists, changes, problem } = useSaved();
-  // it doesn't know who's signed in, so the server refuses these if it's someone else
+  // until the server says who's signed in, this could be someone else, so it refuses these if they are
   useSync(userId);
   const [week, setWeek] = useState<string | null>(null);
   const saved = lists.find((l) => l.week === week) ?? lists[0];
@@ -62,15 +63,15 @@ export function OfflineList() {
         <a href="/dashboard" className="brand"><img src="/header-chase.webp" alt="Budget for Your Belly" width={275} height={72} /></a>
       </header>
       <main className="page medium">
-        <h1>{list ? "Shopping" : online ? "You're back online" : "You're offline"}</h1>
+        <h1>{list ? "Shopping" : server === "signedOut" ? "You're signed out" : online ? "You're back online" : "You're offline"}</h1>
         <div className="note split" role="status">
           <span>
-            {online ? <strong>You're back online.</strong> : list ? <><strong>You're offline.</strong> You can still use your shopping list.</> : "Your plan and budget need the internet. Check your connection and try again."}
-            {changes.length > 0 && ` ${changes.length === 1 ? "1 change is" : `${changes.length} changes are`} saved on this device${problem?.kind === "signin" ? ". Sign in to send them." : " and will be sent when you're online."}`}
+            {server === "signedOut" ? "Sign in to see your shopping list." : online ? <strong>You're back online.</strong> : list ? <><strong>You're offline.</strong> You can still use your shopping list.</> : "Your plan and budget need the internet. Check your connection and try again."}
+            {changes.length > 0 && ` ${changes.length === 1 ? "1 change is" : `${changes.length} changes are`} saved on this device${server === "signedOut" || problem?.kind === "signin" ? ". Sign in to send them." : " and will be sent when you're online."}`}
             {problem?.kind === "error" && ` We couldn't send everything: ${problem.message}`}
           </span>
           {/* signed out, this goes to the sign-in page and then the list */}
-          <a className="button small" href="/shopping">{online ? "Open the full app" : "Try again"}</a>
+          <a className="button small" href="/shopping">{server === "signedOut" ? "Sign in" : online ? "Open the full app" : "Try again"}</a>
         </div>
         {list && (
           <>

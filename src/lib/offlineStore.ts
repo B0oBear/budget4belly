@@ -4,7 +4,7 @@ import { markItem } from "../server/planner";
 import { addTodo, toggleTodo } from "../server/todos";
 import { type Planner, plannedWeek } from "./load";
 import { menuFor, mustCheckLabels } from "./needs";
-import { addChange, applyChanges, type Change, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
+import { addChange, applyChanges, type Change, dropOld, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
 import { shoppingList, unpriced } from "./food";
 
 type Saved = { /** whose lists they are */ userId: number | null; lists: SavedList[]; /** anyone's who has used this device: each says whose it is */ changes: Change[] };
@@ -31,7 +31,21 @@ function parse(key: string): { userId: number | null; lists: SavedList[]; change
   }
   return null;
 }
+/** What's in storage, without anything too old, which goes from there too. */
 function read(): Saved {
+  const saved = readAll();
+  const kept = dropOld(saved, Date.now());
+  if (kept !== saved) write(kept);
+  return kept;
+}
+function write({ userId, lists, changes }: Saved) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ userId, lists, changes }));
+  } catch {
+    // storage blocked or full: it lasts until the page is closed
+  }
+}
+function readAll(): Saved {
   const saved = (parse(KEY) as Saved | null) ?? EMPTY;
   const old = parse(OLD_KEY);
   if (!old || (!old.lists.length && !old.changes.length)) return saved;
@@ -52,12 +66,7 @@ function read(): Saved {
 const get = () => (state ??= { ...read(), problem: null });
 function set(next: Partial<State>) {
   state = { ...get(), ...next };
-  try {
-    const { userId, lists, changes } = state;
-    localStorage.setItem(KEY, JSON.stringify({ userId, lists, changes }));
-  } catch {
-    // storage blocked or full: it lasts until the page is closed
-  }
+  write(state);
   for (const l of listeners) l();
 }
 /** Another tab changed it. */
@@ -66,12 +75,23 @@ const onStorage = (e: StorageEvent) => {
   state = { ...read(), problem: get().problem };
   for (const l of listeners) l();
 };
+/** An installed app can stay open for weeks, so opening it again may not load the page. */
+const onVisible = () => {
+  if (document.visibilityState !== "visible") return;
+  const kept = dropOld(get(), Date.now());
+  if (kept !== get()) set(kept);
+};
 function subscribe(l: () => void) {
-  if (!listeners.size) addEventListener("storage", onStorage);
+  if (!listeners.size) {
+    addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+  }
   listeners.add(l);
   return () => {
     listeners.delete(l);
-    if (!listeners.size) removeEventListener("storage", onStorage);
+    if (listeners.size) return;
+    removeEventListener("storage", onStorage);
+    document.removeEventListener("visibilitychange", onVisible);
   };
 }
 const theirs = (changes: Change[], userId: number | null) => changes.filter((c) => c.userId === userId);
@@ -194,6 +214,30 @@ export function useSync(userId: number | null, reload?: () => Promise<unknown>) 
     };
   }, [userId, changes.length > 0]);
 }
+
+/**
+ * Asks the server who's signed in, for `/offline`, which can't know. If it's nobody or someone else, the saved lists go. Only a clear answer counts: with no
+ * signal, an error or anything else back, it returns null and the lists stay.
+ */
+export async function askWho(): Promise<{ userId: number | null } | null> {
+  const asked = Date.now();
+  try {
+    const res = await fetch("/api/session", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const { userId } = (res.ok ? await res.json() : {}) as { userId?: unknown };
+    if (userId !== null && typeof userId !== "number") return null;
+    // a list saved since then is from another tab, where they've just signed in
+    if (get().lists.some((l) => l.savedAt > asked)) return { userId: get().userId };
+    if (userId !== null) own(userId);
+    else if (get().lists.length) set({ lists: [] });
+    return { userId };
+  } catch {
+    return null;
+  }
+}
+
+/** They've signed out here: the lists go, and their unsent changes too if they said so. */
+export const leave = (userId: number, discard: boolean) =>
+  set({ lists: [], changes: discard ? get().changes.filter((c) => c.userId !== userId) : get().changes });
 
 /** Signed out: the list goes. Unsent changes stay for when the same person signs in again. */
 export function useOwner(userId: number | null) {

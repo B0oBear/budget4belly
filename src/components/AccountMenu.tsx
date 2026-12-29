@@ -1,9 +1,12 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { CHANGE_DAYS } from "../lib/offline";
+import { leave, useSaved } from "../lib/offlineStore";
 import { signOut, type User } from "../server/auth";
+import { Dialog } from "./Dialog";
 import { InstallSteps, isInstalled, promptInstall } from "./InstallApp";
 import { ThemePicker } from "./ThemePicker";
-import { ThemeToggle } from "./ui";
+import { ErrorLine, ThemeToggle, useRun } from "./ui";
 
 const initials = (name: string) =>
   name
@@ -32,10 +35,18 @@ export function AccountMenu({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
   const [theming, setTheming] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const router = useRouter();
+  const { changes } = useSaved(user.id);
+  const { run, busy, error } = useRun();
+
+  async function onSignOut(discard = false) {
+    // signed out first: if that fails, nothing's lost
+    if (await run(async () => { await signOut(); leave(user.id, discard); })) await router.navigate({ to: "/" });
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -104,16 +115,39 @@ export function AccountMenu({ user }: { user: User }) {
             <button
               type="button"
               className="small secondary"
-              onClick={async () => {
-                await signOut();
-                await router.invalidate();
-                await router.navigate({ to: "/" });
+              disabled={busy}
+              onClick={() => {
+                if (!changes.length) return void onSignOut();
+                setOpen(false);
+                setLeaving(true);
               }}
             >
               Sign out
             </button>
           </div>
+          <ErrorLine error={error} />
         </div>
+      )}
+      {leaving && (
+        <Dialog label="Sign out" onClose={() => { setLeaving(false); trigger.current?.focus(); }}>
+          {(close) => (
+            <div className="stack">
+              <h2>Sign out?</h2>
+              {changes.length > 0 ? (
+                <p>
+                  {changes.length === 1 ? "1 change to your shopping list hasn't" : `${changes.length} changes to your shopping list haven't`} been saved to your account yet.
+                  Keep {changes.length === 1 ? "it" : "them"} on this device to send when you next sign in here, for up to {CHANGE_DAYS} days. If you share this device, you may want to discard {changes.length === 1 ? "it" : "them"}.
+                </p>
+              ) : <p>Your shopping list changes have all been saved to your account.</p>}
+              <ErrorLine error={error} />
+              <div className="row">
+                <button type="button" disabled={busy} onClick={() => onSignOut()}>{changes.length ? "Keep and sign out" : "Sign out"}</button>
+                {changes.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={() => onSignOut(true)}>Discard and sign out</button>}
+                <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </Dialog>
       )}
       {installing && <InstallSteps onClose={() => { setInstalling(false); trigger.current?.focus(); }} />}
       {theming && <ThemePicker onClose={() => { setTheming(false); trigger.current?.focus(); }} />}

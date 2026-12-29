@@ -68,7 +68,7 @@ function SaveCode({ code, about, next }: NewCode) {
   async function done() {
     setBusy(true);
     try {
-      await router.invalidate(); // the root route re-reads the user
+      // the root route re-reads the user, and loads this page afresh if they've just signed in
       await router.navigate({ to: next });
     } finally {
       // a newer one can have come meanwhile, which they haven't saved

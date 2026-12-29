@@ -4,20 +4,22 @@ import {
   HeadContent,
   Link,
   Outlet,
+  redirect,
   Scripts,
   useLocation,
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { AccountMenu } from "../components/AccountMenu";
 import { TAB_ICONS } from "../components/icons";
 import { installScript, useAppShell } from "../components/InstallApp";
 import { OfflineList } from "../components/OfflineList";
 import { UnsavedCode } from "../components/RecoveryCode";
 import { ThemeToggle } from "../components/ui";
+import { onDeleted, openFresh, showing, switched } from "../lib/fresh";
 import { isOffline } from "../lib/offline";
-import { useOwner, useSync } from "../lib/offlineStore";
+import { forget, useOwner, useSync } from "../lib/offlineStore";
 import { themeScript } from "../lib/themes";
 import { UndoProvider } from "../components/Undo";
 import { getUser, type User } from "../server/auth";
@@ -25,7 +27,12 @@ import css from "../styles.css?url";
 
 export const Route = createRootRouteWithContext<{ user: User | null }>()({
   // runs on the server for the first page, then before each client navigation
-  beforeLoad: async () => ({ user: await getUser() }),
+  beforeLoad: async ({ location }) => {
+    const user = await getUser();
+    // someone else's pages could still be in memory
+    if (switched(user?.id ?? null)) throw redirect({ href: location.href, reloadDocument: true });
+    return { user };
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -93,6 +100,13 @@ function App() {
   useAppShell(!!user);
   useOwner(user?.id ?? null);
   useSync(user?.id ?? null, () => router.invalidate());
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    showing(userId);
+    if (userId === null) return;
+    // this tab may have saved something since the other one cleared the device
+    return onDeleted(userId, () => { forget(userId); void openFresh("/"); });
+  }, [userId]);
   return (
     <UndoProvider>
       <header className={user ? "topbar has-tabs" : "topbar"}>

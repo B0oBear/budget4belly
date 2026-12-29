@@ -31,7 +31,7 @@ export function AuthForm(props: {
       const r = await props.submit({ data });
       if (!r.ok) return setError(r.error);
       if (r.code) return showRecoveryCode({ code: r.code, at: r.at, next });
-      await router.invalidate(); // the root route re-reads the user
+      // the root route sees that someone else is signed in, and loads this page afresh
       await router.navigate({ to: next });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

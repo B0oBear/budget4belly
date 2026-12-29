@@ -256,6 +256,17 @@ export function leave(userId: number, discard: boolean) {
   set({ lists: whose === userId ? [] : lists, changes: discard ? changes.filter((c) => c.userId !== userId) : changes });
 }
 
+/** They've deleted their account: nothing of theirs stays here, not even whose it was. */
+export function forget(userId: number) {
+  leave(userId, true);
+  if (get().userId === userId) set({ userId: null });
+  try {
+    if (parse(OLD_KEY)?.userId === userId) localStorage.removeItem(OLD_KEY);
+  } catch {
+    // storage blocked: there's nothing in it
+  }
+}
+
 /** Signed out: the list goes. Unsent changes stay for when the same person signs in again. */
 export function useOwner(userId: number | null) {
   useEffect(() => {

@@ -1,7 +1,8 @@
 // Recipes people add themselves: checking what they typed, and turning it into a Recipe the planner can use.
 // Ingredients are free text. A name that is exactly one of ours (or a plain synonym) gets its price, nutrition and
 // allergens, and so does the exact name of an item the owner added; anything else becomes a custom ingredient (customId in lib/food.ts) that nobody has checked.
-import { baseId, customId, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
+import type { BasePrice } from "./basePrice";
+import { baseId, customId, customIn, ingredient, INGREDIENTS, productId, SLOTS, type Item, type Items, type Recipe, type Slot } from "./food";
 import { categoryName, categoryOf } from "./categories";
 import { titleCase } from "./titleCase";
 
@@ -218,6 +219,13 @@ export function toRecipe(x: OwnRecipe, items: Items): Recipe {
     return { id, food, name: pick?.name ?? l.name, unit: l.unit, qty: l.qty / x.servings, q: q / x.servings };
   });
   return { id: ownId(x.id), name: x.name, slot: x.slot, mins: x.mins ?? undefined, uses, steps: x.steps, own: !x.shared, shared: x.shared, category: x.category ?? undefined, portion: x.portion ?? undefined, lines };
+}
+
+/** The owner's own `prices` that others may see: only those of custom ingredients in the recipes the owner shares now. */
+export function sharedPrices(own: OwnRecipe[], prices: Record<string, number>, items: Items): Record<string, BasePrice> {
+  const used = new Set(own.filter((x) => x.shared).flatMap((x) => customIn(toRecipe(x, items))));
+  return Object.fromEntries(Object.entries(prices).filter(([id]) => used.has(id))
+    .map(([id, price]) => [id, { price, source: "manual", shop: null, product: null, pricedOn: "" }]));
 }
 
 /** So much of a food, in its own unit, as a line of a recipe. */

@@ -8,10 +8,10 @@ import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
 import { budgetFor, shopInMonth } from "../lib/budget";
 import { checkEaters, householdOf, type Eater } from "../lib/eaters";
 import { isChoice, MAX_ADDED, MAX_AMOUNT, type Exchanges } from "../lib/exchanges";
-import { baseId, CURRENCIES, isCustom, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
+import { baseId, CURRENCIES, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Items, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, suits, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
-import { checkRecipe, LIMITS, ownId, toRecipe, type OwnRecipe, type RecipeInput } from "../lib/recipes";
+import { checkRecipe, LIMITS, ownId, sharedPrices, toRecipe, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { allTags, checkTags, type Tags } from "../lib/tags";
 import { titleCase } from "../lib/titleCase";
 import { authed } from "./auth";
@@ -84,16 +84,17 @@ const readRecipes = async (userId: number): Promise<OwnRecipe[]> => {
   return [...mine, ...shared.map((x) => ({ ...x, shared: true }))];
 };
 /** What the owner pays for ingredients only their recipes have, so others can plan those too. Shared prices are in pounds. */
-const readSharedPrices = async (own: OwnRecipe[]): Promise<Record<string, BasePrice>> => {
+const readSharedPrices = async (own: OwnRecipe[], items: Items): Promise<Record<string, BasePrice>> => {
   const owner = own.some((x) => x.shared) ? await ownerId() : null;
   if (!owner || ((await readSettings(owner))?.currency ?? "GBP") !== "GBP") return {};
-  return Object.fromEntries(Object.entries(await readPrices(owner)).filter(([id]) => isCustom(id))
-    .map(([id, price]) => [id, { price, source: "manual", shop: null, product: null, pricedOn: "" }]));
+  return sharedPrices(own, await readPrices(owner), items);
 };
 /** The owner's items and the exact products these recipes ask for, and what everything costs. */
 const readFood = async (own: OwnRecipe[]) => {
-  const [mine, base, shared] = await Promise.all([getItems(), getBasePrices(), readSharedPrices(own)]);
-  const picks = await pickedItems(own.flatMap((x) => x.ingredients.flatMap((l) => l.product ?? [])), mine);
+  const mine = await getItems();
+  const [base, shared, picks] = await Promise.all([
+    getBasePrices(), readSharedPrices(own, mine), pickedItems(own.flatMap((x) => x.ingredients.flatMap((l) => l.product ?? [])), mine),
+  ]);
   return { items: { ...mine, ...picks.items }, base: { ...shared, ...base, ...picks.base } };
 };
 /** Takes planned meals that aren't on the menu, or are now for another time of day, off the plan from this week on. */

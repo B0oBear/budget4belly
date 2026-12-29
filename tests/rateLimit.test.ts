@@ -5,9 +5,15 @@ import { ACCOUNT, CAREFUL, clientOf, type Incr, perClient, take, takeGuess } fro
 // a window ending in the middle of a test would let more through
 mock.timers.enable({ apis: ["Date"], now: 0 });
 
+/** Counts like `kv.incr`: the ttl starts with the counter, and one that has ended counts as 0. */
 const counters = () => {
-  const kv = new Map<string, number>();
-  const incr: Incr = async (key, by) => { kv.set(key, (kv.get(key) ?? 0) + by); return kv.get(key)!; };
+  const kv = new Map<string, { n: number; ends: number }>();
+  const incr: Incr = async (key, by, { ttl }) => {
+    const old = kv.get(key);
+    const now = old && old.ends > Date.now() ? { ...old, n: old.n + by } : { n: by, ends: Date.now() + ttl * 1000 };
+    kv.set(key, now);
+    return now.n;
+  };
   return { kv, incr };
 };
 const id = (ip: string) => clientOf(ip).id;
@@ -48,13 +54,13 @@ test("right passwords don't use up any limit", async () => {
     assert.equal(t.over, null);
     await t.refund();
   }
-  assert.deepEqual([...new Set(kv.values())], [0]);
+  assert.deepEqual([...new Set([...kv.values()].map((c) => c.n))], [0]);
 });
 test("a refund from a window that has ended doesn't add to the next one", async () => {
   mock.timers.setTime(599_000);
   const { incr } = counters();
   const slow = await takeGuess(incr, "signin", "me", clientOf("192.0.2.1"));
-  mock.timers.setTime(601_000);
+  mock.timers.setTime(1_200_000);
   await slow.refund();
   for (let i = 0; i < 10; i++) assert.equal(await guess(incr, "me", "192.0.2.1"), true);
   assert.equal(await guess(incr, "me", "192.0.2.1"), false);

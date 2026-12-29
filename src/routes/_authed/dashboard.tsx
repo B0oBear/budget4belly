@@ -13,7 +13,7 @@ import { useSaveList } from "../../lib/offlineStore";
 import { addDays, dayDate, dayName, monthOnly } from "../../lib/plan";
 
 export const Route = createFileRoute("/_authed/dashboard")({
-  loader: () => loadBudget(),
+  loader: ({ context }) => loadBudget(context.user.id),
   head: () => ({ meta: [{ title: "This week | Budget for Your Belly" }] }),
   component: Dashboard,
 });
@@ -32,7 +32,7 @@ function Dashboard() {
   const w = useMemo(() => plannedWeek(d, menu), [d, menu]);
   const budget = budgetFor(d, d.week);
   const items = shoppingList(menu, d.meals.map((m) => m.recipeId), w.people * w.size, w.pricing, d.stock);
-  useSaveList(user.id, d);
+  useSaveList(d);
   const planned = shopTotal(items, w.have);
   const toBuy = items.filter((i) => i.packs > 0 && !w.have.has(i.ing.id) && d.marks[i.ing.id] !== "bought").length;
   const doubles = batches(d.meals, menu);

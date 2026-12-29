@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { hold } from "../lib/fresh";
 
 /** A code, with a button to copy it. */
 export function CodeToCopy({ code, label }: { code: string; label: string }) {
@@ -36,6 +37,7 @@ export function showRecoveryCode(c: NewCode) {
   // a slow answer can come after a newer one, whose code stopped this one working
   if ((c.at ?? 0) < newest) return;
   newest = c.at ?? 0;
+  hold(true);
   keep(c);
 }
 
@@ -65,10 +67,11 @@ function SaveCode({ code, about, next }: NewCode) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   useWarnOnClose(!saved);
-  async function done() {
+  async function onDone() {
     setBusy(true);
+    hold(false);
     try {
-      await router.invalidate(); // the root route re-reads the user
+      // the root route re-reads the user, and loads this page afresh if they've just signed in
       await router.navigate({ to: next });
     } finally {
       // a newer one can have come meanwhile, which they haven't saved
@@ -87,7 +90,7 @@ function SaveCode({ code, about, next }: NewCode) {
           <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
           I've saved my recovery code
         </label>
-        <button type="button" disabled={!saved || busy} onClick={done}>Continue</button>
+        <button type="button" disabled={!saved || busy} onClick={onDone}>Continue</button>
       </section>
     </main>
   );

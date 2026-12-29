@@ -2,10 +2,11 @@
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { and, eq, gt, or, sql } from "drizzle-orm";
-import { currentUser, endSession, limitGuesses, newRecoveryCode, rateLimit, recoveryHashOf, startSession, upgradePassword, UserError } from "./auth.server";
+import { accountLimits, currentUser, endSession, limitGuesses, newRecoveryCode, newUserId, rateLimit, recoveryHashOf, startSession, upgradePassword, UserError } from "./auth.server";
 import { isCommon } from "./commonPasswords.server";
 import { orm } from "./db.server";
 import { hashPassword, NO_ACCOUNT, verifyPassword } from "./passwords.server";
+import { erase } from "./personal";
 import { users } from "./schema";
 
 export type { User } from "./auth.server";
@@ -102,7 +103,7 @@ export const signUp = createServerFn({ method: "POST" })
       await rateLimit("signup", 10, 3600);
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
-      const row = await orm.insert(users).values({ email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
+      const row = await orm.insert(users).values({ id: newUserId(), email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("An account with that email already exists");
       await wasNew();
@@ -207,6 +208,23 @@ export const makeHelpCode = createServerFn({ method: "POST" })
         .where(eq(users.email, email)).returning({ id: users.id }).get();
       if (!row) throw new UserError("There's no account with that email");
       return help;
+    })
+  );
+
+/** Deletes their account and everything in it, at once and for good. The page clears the device (`forget`). */
+export const deleteAccount = createServerFn({ method: "POST" })
+  // the page says whose account it's showing: someone else can have signed in in another tab, with the same password
+  .middleware([authedAs])
+  .validator((d: unknown) => ({ current: record(d).current }))
+  .handler(({ data, context }) =>
+    userErrors(async () => {
+      const { id, email, owner } = context.user;
+      // their recipes are in other people's plans, and whoever signed up with their email next would be the owner
+      if (owner) throw new UserError("This account runs the app, so it can't be deleted here");
+      const sessionsFrom = await checkPassword(id, data.current);
+      const done = await orm.batch(erase(orm, { id, sessionsFrom, limits: await accountLimits({ id, email }) }));
+      if (!(done.at(-1) as unknown[]).length) throw new UserError(CHANGED);
+      await endSession();
     })
   );
 

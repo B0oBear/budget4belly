@@ -3,10 +3,11 @@ import { useState, type FormEvent } from "react";
 import { ErrorLine, useRun } from "../../components/ui";
 import { SLOTS } from "../../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, type Diet, type FoodNeeds } from "../../lib/needs";
-import { getPlanner, saveFood } from "../../server/planner";
+import { askPlanner } from "../../lib/load";
+import { saveFood } from "../../server/planner";
 
 export const Route = createFileRoute("/_authed/food")({
-  loader: () => getPlanner({ data: {} }),
+  loader: ({ context }) => askPlanner(context.user.id),
   head: () => ({ meta: [{ title: "Your food needs | Budget for Your Belly" }] }),
   component: Food,
 });

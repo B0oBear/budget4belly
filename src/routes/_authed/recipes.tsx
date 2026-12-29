@@ -17,7 +17,7 @@ import { deleteRecipe, setPrice } from "../../server/planner";
 export const Route = createFileRoute("/_authed/recipes")({
   /** `copy` is the recipe to start a new one from, with this person's changes in it. */
   validateSearch: (s: Record<string, unknown>): { copy?: string } => (typeof s.copy === "string" ? { copy: s.copy } : {}),
-  loader: () => loadPlanner(),
+  loader: ({ context }) => loadPlanner(context.user.id),
   head: () => ({ meta: [{ title: "Recipes | Budget for Your Belly" }] }),
   component: Recipes,
 });
@@ -28,7 +28,7 @@ function Recipes() {
   const { copy } = Route.useSearch();
   const router = useRouter();
   // swapping or adding an ingredient changes what to buy
-  useSaveList(user.id, d);
+  useSaveList(d);
   const { run, busy, error } = useRun();
   const [view, setView] = useState<"list" | "add" | "import" | { draft: WebRecipe } | OwnRecipe>("list");
   const pricing = { currency: d.settings.currency, prices: d.prices, base: d.base, items: d.items };

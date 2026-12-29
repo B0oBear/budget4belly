@@ -220,7 +220,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: savings.id }).from(savings).where(and(eq(savings.userId, me), eq(savings.week, weekKey(week)))).get(),
     ]);
     return {
-      week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null,
+      userId: me, week, month: data.month, today: today(), thisWeek: weekOf(today(), start), needs, own, budgets, settings: set as SavedSettings | null,
       bills: billRows.filter((b) => b.kind === "cost"), incomes: billRows.filter((b) => b.kind === "income"), expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved, weekBanked: !!banked, monthSavings: monthPots,
@@ -246,7 +246,8 @@ export const saveFood = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const me = context.user.id;
-    await orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data });
+    // in a batch, because an error from a write by itself has what they typed in it, and goes in the server's log
+    await orm.batch([orm.insert(foodNeeds).values({ ...data, userId: me }).onConflictDoUpdate({ target: foodNeeds.userId, set: data })]);
     await pruneMeals(me);
   });
 
@@ -459,7 +460,8 @@ export const saveSettings = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }) => {
-    await orm.insert(settings).values({ ...data, userId: context.user.id }).onConflictDoUpdate({ target: settings.userId, set: data });
+    // in a batch for the same reason as in saveFood
+    await orm.batch([orm.insert(settings).values({ ...data, userId: context.user.id }).onConflictDoUpdate({ target: settings.userId, set: data })]);
   });
 
 const optionalDate = (v: unknown) => (v == null ? null : date(v));
@@ -487,23 +489,23 @@ export const saveBill = createServerFn({ method: "POST" })
       return;
     }
     const old = await readBill(me, id);
-    const update = orm.update(bills).set(bill).where(eq(bills.id, id));
+    const update = orm.update(bills).set(bill).where(and(eq(bills.id, id), eq(bills.userId, me)));
     // single payments are kept by week or by month, so they mean nothing after a switch between the two
     if (byWeek(old.repeats) === byWeek(bill.repeats)) await update;
-    else await orm.batch([update, orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, "once")))]);
+    else await orm.batch([update, orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.userId, me), eq(billChanges.kind, "once")))]);
   });
 const readBill = async (userId: number, id: number) => {
   const row = await orm.select({ repeats: bills.repeats }).from(bills).where(and(eq(bills.id, id), eq(bills.userId, userId))).get();
   if (!row) throw new Error("That isn't there any more");
   return row;
 };
-/** Saves a change to a cost or income the user owns, or takes it away when the amount is null. */
+/** Saves a change to a cost or income the user owns, or takes it away when the amount is null. Each write says whose it is too: the bill can go meanwhile, and its id to someone else's. */
 const setChange = async (userId: number, kind: BillChange["kind"], { id, date, amount }: { id: number; date: string; amount: number | null }) => {
   await readBill(userId, id);
-  if (amount === null) await orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.kind, kind), eq(billChanges.date, date)));
+  if (amount === null) await orm.delete(billChanges).where(and(eq(billChanges.billId, id), eq(billChanges.userId, userId), eq(billChanges.kind, kind), eq(billChanges.date, date)));
   else {
     await saveWithin(userId, "billChanges", [orm.insert(billChanges).values({ billId: id, userId, kind, date, amount })
-      .onConflictDoUpdate({ target: [billChanges.billId, billChanges.kind, billChanges.date], set: { amount } })]);
+      .onConflictDoUpdate({ target: [billChanges.billId, billChanges.kind, billChanges.date], set: { amount }, setWhere: eq(billChanges.userId, userId) })]);
   }
 };
 const readChange = (d: unknown, min: number) => ({ ...rowId(d), date: date(rec(d).date), amount: rec(d).amount === null ? null : int(rec(d).amount, "amount", min) });
@@ -606,7 +608,7 @@ export const getMonthFood = createServerFn({ method: "GET" })
     if (!isMonth(month)) throw new Error("Check the month");
     return { month };
   })
-  .handler(async ({ data, context }): Promise<MonthFood> => {
+  .handler(async ({ data, context }): Promise<{ userId: number; food: MonthFood }> => {
     const me = context.user.id;
     const set = await readSettings(me);
     const weeks = weeksIn(data.month, set?.weekStart ?? MONDAY);
@@ -616,7 +618,7 @@ export const getMonthFood = createServerFn({ method: "GET" })
       orm.select({ date: expenses.date, amount: expenses.amount }).from(expenses)
         .where(and(eq(expenses.userId, me), eq(expenses.category, "Groceries"), gte(expenses.date, weeks[0]), lte(expenses.date, addDays(weeks[weeks.length - 1], 6)))),
     ]);
-    return Object.fromEntries(weeks.map((week, i) => {
+    const food = Object.fromEntries(weeks.map((week, i) => {
       const shops = logged.filter((e) => e.date >= week && e.date <= addDays(week, 6));
       const shopped = shops.length > 0;
       const add = (rows: typeof shops) => rows.reduce((n, e) => n + e.amount, 0);
@@ -624,6 +626,7 @@ export const getMonthFood = createServerFn({ method: "GET" })
       const spent = set?.foodPeriod === "month" ? add(shops.filter((e) => monthOf(e.date) === data.month)) : shopInMonth(add(shops), week, data.month);
       return [week, { planned: planned[i], shopped, cost: shopped ? spent : planned[i] }];
     }));
+    return { userId: me, food };
   });
 
 /** Logs what a week's shop cost. With a monthly budget, a week in two months counts towards each for the meals planned in it. */

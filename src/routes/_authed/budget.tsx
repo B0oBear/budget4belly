@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authed/budget")({
     ...((s.tab === "regular" || s.tab === "savings") && { tab: s.tab }),
   }),
   loaderDeps: ({ search }) => ({ month: search.month }),
-  loader: ({ deps }) => loadBudget(deps),
+  loader: ({ context, deps }) => loadBudget(context.user.id, deps),
   head: () => ({ meta: [{ title: "Budget | Budget for Your Belly" }] }),
   component: Budget,
 });

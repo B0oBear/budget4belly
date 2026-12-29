@@ -7,13 +7,14 @@ import { usualBudget, type FoodPeriod } from "../../lib/budget";
 import { eatersOf, newEater, type Eater } from "../../lib/eaters";
 import { CURRENCIES, type Currency } from "../../lib/food";
 import { dayName, MONDAY, weekDays } from "../../lib/plan";
-import { getPlanner, saveSettings } from "../../server/planner";
+import { askPlanner } from "../../lib/load";
+import { saveSettings } from "../../server/planner";
 
 /** The days of the week, Monday first, as [weekStart value, name]. 2024-01-01 was a Monday. */
 const DAYS = weekDays("2024-01-01").map((d, i) => [(i + 1) % 7, dayName(d)] as const);
 
 export const Route = createFileRoute("/_authed/setup")({
-  loader: () => getPlanner({ data: {} }),
+  loader: ({ context }) => askPlanner(context.user.id),
   head: () => ({ meta: [{ title: "Settings | Budget for Your Belly" }] }),
   component: Setup,
 });

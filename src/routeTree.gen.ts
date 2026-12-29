@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OfflineRouteImport } from './routes/offline'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthedBudgetRouteImport } from './routes/_authed/budget'
@@ -25,6 +26,7 @@ import { Route as AuthedRecipesRouteImport } from './routes/_authed/recipes'
 import { Route as AuthedSetupRouteImport } from './routes/_authed/setup'
 import { Route as AuthedShoppingRouteImport } from './routes/_authed/shopping'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiMyDataRouteImport } from './routes/api/my-data'
 import { Route as ApiProductsRouteImport } from './routes/api/products'
 import { Route as ApiSessionRouteImport } from './routes/api/session'
 
@@ -45,6 +47,11 @@ const LoginRoute = LoginRouteImport.update({
 const OfflineRoute = OfflineRouteImport.update({
   id: '/offline',
   path: '/offline',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecoverRoute = RecoverRouteImport.update({
@@ -107,6 +114,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMyDataRoute = ApiMyDataRouteImport.update({
+  id: '/api/my-data',
+  path: '/api/my-data',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiProductsRoute = ApiProductsRouteImport.update({
   id: '/api/products',
   path: '/api/products',
@@ -122,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
+  '/privacy': typeof PrivacyRoute
   '/recover': typeof RecoverRoute
   '/signup': typeof SignupRoute
   '/budget': typeof AuthedBudgetRoute
@@ -134,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof AuthedSetupRoute
   '/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/my-data': typeof ApiMyDataRoute
   '/api/products': typeof ApiProductsRoute
   '/api/session': typeof ApiSessionRoute
 }
@@ -141,6 +155,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
+  '/privacy': typeof PrivacyRoute
   '/recover': typeof RecoverRoute
   '/signup': typeof SignupRoute
   '/budget': typeof AuthedBudgetRoute
@@ -153,6 +168,7 @@ export interface FileRoutesByTo {
   '/setup': typeof AuthedSetupRoute
   '/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/my-data': typeof ApiMyDataRoute
   '/api/products': typeof ApiProductsRoute
   '/api/session': typeof ApiSessionRoute
 }
@@ -162,6 +178,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
   '/offline': typeof OfflineRoute
+  '/privacy': typeof PrivacyRoute
   '/recover': typeof RecoverRoute
   '/signup': typeof SignupRoute
   '/_authed/budget': typeof AuthedBudgetRoute
@@ -174,6 +191,7 @@ export interface FileRoutesById {
   '/_authed/setup': typeof AuthedSetupRoute
   '/_authed/shopping': typeof AuthedShoppingRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/my-data': typeof ApiMyDataRoute
   '/api/products': typeof ApiProductsRoute
   '/api/session': typeof ApiSessionRoute
 }
@@ -183,6 +201,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/offline'
+    | '/privacy'
     | '/recover'
     | '/signup'
     | '/budget'
@@ -195,6 +214,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/shopping'
     | '/api/health'
+    | '/api/my-data'
     | '/api/products'
     | '/api/session'
   fileRoutesByTo: FileRoutesByTo
@@ -202,6 +222,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/offline'
+    | '/privacy'
     | '/recover'
     | '/signup'
     | '/budget'
@@ -214,6 +235,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/shopping'
     | '/api/health'
+    | '/api/my-data'
     | '/api/products'
     | '/api/session'
   id:
@@ -222,6 +244,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/login'
     | '/offline'
+    | '/privacy'
     | '/recover'
     | '/signup'
     | '/_authed/budget'
@@ -234,6 +257,7 @@ export interface FileRouteTypes {
     | '/_authed/setup'
     | '/_authed/shopping'
     | '/api/health'
+    | '/api/my-data'
     | '/api/products'
     | '/api/session'
   fileRoutesById: FileRoutesById
@@ -243,9 +267,11 @@ export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
   OfflineRoute: typeof OfflineRoute
+  PrivacyRoute: typeof PrivacyRoute
   RecoverRoute: typeof RecoverRoute
   SignupRoute: typeof SignupRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiMyDataRoute: typeof ApiMyDataRoute
   ApiProductsRoute: typeof ApiProductsRoute
   ApiSessionRoute: typeof ApiSessionRoute
 }
@@ -278,6 +304,13 @@ declare module '@tanstack/react-router' {
       path: '/offline'
       fullPath: '/offline'
       preLoaderRoute: typeof OfflineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recover': {
@@ -364,6 +397,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/my-data': {
+      id: '/api/my-data'
+      path: '/api/my-data'
+      fullPath: '/api/my-data'
+      preLoaderRoute: typeof ApiMyDataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/products': {
       id: '/api/products'
       path: '/api/products'
@@ -413,9 +453,11 @@ const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
   OfflineRoute: OfflineRoute,
+  PrivacyRoute: PrivacyRoute,
   RecoverRoute: RecoverRoute,
   SignupRoute: SignupRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiMyDataRoute: ApiMyDataRoute,
   ApiProductsRoute: ApiProductsRoute,
   ApiSessionRoute: ApiSessionRoute,
 }

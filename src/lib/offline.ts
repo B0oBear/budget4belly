@@ -66,7 +66,7 @@ export const keepList = (lists: SavedList[], list: SavedList): SavedList[] =>
 
 const DAY = 86_400_000;
 /** How long a list stays on the device after it was last saved: as long as a session does (`auth.server.ts`). */
-const LIST_DAYS = 30;
+export const LIST_DAYS = 30;
 /** Changes that were never sent stay longer than a session, so there's time to sign in again and send them after it ends. */
 export const CHANGE_DAYS = 60;
 /** Leaves out what's been on the device too long. It only needs the device's clock. Gives back the same object when there's nothing to do. */

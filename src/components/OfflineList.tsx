@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AISLES, money } from "../lib/food";
 import { applyChanges, type Edit, type SavedItem, tickExtra } from "../lib/offline";
-import { askWho, change, forgetExtra, useSaved, useSync } from "../lib/offlineStore";
+import { askWho, change, dropGone, forgetExtra, useSaved, useSync } from "../lib/offlineStore";
 import { addDays, shortDate } from "../lib/plan";
 import { useAppShell } from "./InstallApp";
 import { LabelWarning } from "./LabelNote";
@@ -17,6 +17,7 @@ function useServer() {
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       const who = await askWho();
+      if (who) void dropGone(who.userId);
       if (on && who !== undefined) setServer(!who ? "offline" : who.userId === null ? "signedOut" : "signedIn");
     };
     const lost = () => setServer("offline");

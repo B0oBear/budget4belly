@@ -20,7 +20,7 @@ import { clearSlot, planWeek } from "../../server/planner";
 export const Route = createFileRoute("/_authed/meals")({
   validateSearch: weekSearch,
   loaderDeps: ({ search }) => ({ week: search.week }),
-  loader: ({ deps }) => loadPlanner(deps),
+  loader: ({ context, deps }) => loadPlanner(context.user.id, deps),
   head: () => ({ meta: [{ title: "Meals | Budget for Your Belly" }] }),
   component: Meals,
 });
@@ -51,7 +51,7 @@ function Meals() {
   const { pricing, have, people, size } = w;
   const doubles = useMemo(() => batches(d.meals, menu), [d.meals, menu]);
   const items = shoppingList(menu, d.meals.map((m) => m.recipeId), people * size, pricing, d.stock);
-  useSaveList(user.id, d);
+  useSaveList(d);
   const total = shopTotal(items, have);
   const noPrice = unpriced(items.map((i) => i.ing.id), pricing).filter((i) => !have.has(i)).length;
   const left = budget.max - total;

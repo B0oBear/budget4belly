@@ -117,8 +117,9 @@ export const change = (userId: number, edit: Edit) => set({ changes: addChange(g
 /** Drops an extra that was never sent. */
 export const forgetExtra = (userId: number, at: number) => set({ changes: get().changes.filter((c) => c.userId !== userId || c.kind !== "add" || c.at !== at) });
 
-/** Keeps a copy of a week's list, on every page that has one, so it's right even if they never opened Shopping. */
-export function useSaveList(userId: number, d: Planner) {
+/** Keeps a copy of a week's list, on every page that has one, so it's right even if they never opened Shopping. It's saved as whoever's the data says it is. */
+export function useSaveList(d: Planner) {
+  const { userId } = d;
   useEffect(() => {
     own(userId);
     const w = plannedWeek(d, menuFor(d.needs, d.own, d.items, d.exchanges));
@@ -130,7 +131,7 @@ export function useSaveList(userId: number, d: Planner) {
         currency: d.settings.currency, checkLabels: mustCheckLabels(d.needs), savedAt: Date.now(),
       }),
     });
-  }, [userId, d]);
+  }, [d]);
 }
 
 /** The server checks `userId` against who's signed in, which this page may not know yet, or be wrong about. */
@@ -256,10 +257,38 @@ export function leave(userId: number, discard: boolean) {
   set({ lists: whose === userId ? [] : lists, changes: discard ? changes.filter((c) => c.userId !== userId) : changes });
 }
 
+/** They've deleted their account: nothing of theirs stays here, not even whose it was. */
+export function forget(userId: number) {
+  leave(userId, true);
+  if (get().userId === userId) set({ userId: null });
+  try {
+    if (parse(OLD_KEY)?.userId === userId) localStorage.removeItem(OLD_KEY);
+  } catch {
+    // storage blocked: there's nothing in it
+  }
+}
+
+/**
+ * Unsent changes wait for the same person to sign in again, which they can't if they've deleted their account: on another device, or on this one if the answer never got here.
+ * So it asks about anyone but who's signed in. Only the server saying an account is gone counts.
+ */
+export async function dropGone(userId: number | null) {
+  const ids = [...new Set([get().userId, ...get().changes.map((c) => c.userId)])].filter((id): id is number => id !== null && id !== userId);
+  if (!ids.length) return;
+  try {
+    const res = await fetch(`/api/session?ids=${ids.join()}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const { gone } = (res.ok ? await res.json() : {}) as { gone?: unknown };
+    if (Array.isArray(gone)) for (const id of ids) if (gone.includes(id)) forget(id);
+  } catch {
+    // no signal: it asks again next time
+  }
+}
+
 /** Signed out: the list goes. Unsent changes stay for when the same person signs in again. */
 export function useOwner(userId: number | null) {
   useEffect(() => {
     if (userId !== null) own(userId);
     else if (get().lists.length) set({ lists: [] });
+    void dropGone(userId);
   }, [userId]);
 }

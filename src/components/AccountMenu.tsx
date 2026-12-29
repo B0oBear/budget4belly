@@ -1,5 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { openFresh } from "../lib/fresh";
 import { CHANGE_DAYS } from "../lib/offline";
 import { leave, useSaved } from "../lib/offlineStore";
 import { signOut, type User } from "../server/auth";
@@ -45,7 +46,7 @@ export function AccountMenu({ user }: { user: User }) {
 
   async function onSignOut(discard = false) {
     // signed out first: if that fails, nothing's lost
-    if (await run(async () => { await signOut(); leave(user.id, discard); })) await router.navigate({ to: "/" });
+    await run(async () => { await signOut(); leave(user.id, discard); await openFresh("/"); });
   }
 
   useEffect(() => {

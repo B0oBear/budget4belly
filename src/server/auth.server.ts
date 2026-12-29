@@ -68,7 +68,7 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
   // `from` and `at` stay as they were, so a password changed at the same moment still signs this session out
   if (renew && Date.now() - (session.renewed ?? session.at ?? 0) > DAY) await saveSession(token, { ...session, renewed: Date.now() });
   const { recoveryHash, sessionsFrom: _, ...user } = row;
-  // sign-up doesn't check that people own their email: only set OWNER_EMAIL once the owner's account exists
+  // nobody checks that people own their email: only set OWNER_EMAIL once the owner's account exists
   const owner = secrets.optional("OWNER_EMAIL")?.trim().toLowerCase();
   return { ...user, owner: !!owner && user.email === owner, hasRecoveryCode: recoveryHash !== null };
 }

@@ -24,8 +24,12 @@ function Login() {
         { name: "email", label: "Email", type: "email", autoComplete: "email" },
         { name: "password", label: "Password", type: "password", autoComplete: "current-password" },
       ]}
-      extra={<p><Link to="/recover">Forgotten your password?</Link></p>}
-      alt={{ text: "No account yet?", to: "/signup", label: "Sign up" }}
+      extra={
+        <>
+          <p><Link to="/recover">Forgotten your password?</Link></p>
+          <p className="muted">New accounts are by invitation only. If you've been sent an invite, open the link in it.</p>
+        </>
+      }
     />
   );
 }

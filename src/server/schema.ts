@@ -25,6 +25,16 @@ export const users = sqliteTable("users", {
   createdAt: integer("created_at").notNull(),
 });
 
+/** People the owner has invited who haven't signed up yet. Signing up deletes theirs. */
+export const invites = sqliteTable("invites", {
+  /** Lowercased. The account they make has this email. */
+  email: text().primaryKey(),
+  /** SHA-256 of the code in their link. */
+  codeHash: text("code_hash").notNull().unique(),
+  /** When the link stops working (ms). */
+  until: integer().notNull(),
+});
+
 const owner = () => integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" });
 
 // Money is whole pence/cents everywhere. Dates are YYYY-MM-DD text; a week is the date of a Monday, whatever day

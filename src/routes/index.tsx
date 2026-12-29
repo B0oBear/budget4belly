@@ -30,10 +30,10 @@ function Home() {
           {user ? (
             <Link to="/dashboard" className="button">Open your planner</Link>
           ) : (
-            <div className="row">
-              <Link to="/signup" className="button">Start planning</Link>
-              <Link to="/login" className="button secondary">Sign in</Link>
-            </div>
+            <>
+              <Link to="/login" className="button">Sign in</Link>
+              <p className="muted">New accounts are by invitation only.</p>
+            </>
           )}
         </div>
         <img src="/logo.webp" alt="Budget for Your Belly logo: a cartoon stomach with a hungry, rumbling face" width={360} height={360} />

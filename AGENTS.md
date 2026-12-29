@@ -11,11 +11,14 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   - `api/health.ts` — a server route (`server.handlers.GET`), plain Request → Response.
 - `src/server/` — server code. `*.server.ts` files are server-only (import protection keeps them out of the client).
   - `auth.ts` — `getUser`, `signUp`, `signIn`, `signOut`, `recoverAccount`, `changePassword`, `makeRecoveryCode` server functions; `authed` middleware (`context.user`).
+    Signing up needs an invite (`invites` table): the owner makes a link for one email on `/profile` (`makeInvite`, `components/Invites.tsx`) and sends it themselves. It works once, for `INVITE_DAYS` (`lib/invites.ts`), and the
+    account gets the invite's email, never one the browser sends. The code goes after the `#` in the link, which browsers don't send, to stay out of the visit logs. Only the first account in an empty database needs no invite
+    (`nobodyYet`): then set `OWNER_EMAIL` to its email (in `.env.cresslet` for development), or nobody can be invited.
     There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used and whenever the password changes.
     Set `users.recoveryAt` wherever `recoveryHash` is set: `/profile` shows it. Show a new code with `showRecoveryCode` (`components/RecoveryCode.tsx`), which keeps it up in place of every page until they've saved it. Accounts from before
     codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
     `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom` (`moved`), which signs out older sessions.
-    Signed out, only `signUp` may say whether an email has an account (there's no email to confirm with), at most 3 times an hour to each client. Everything else that takes an email must answer the same,
+    Signed out, nothing may say whether an email has an account. Everything that takes an email must answer the same,
     count the same limits and take as long either way: check a password against `NO_ACCOUNT` when there's no account.
     Check `users.sessionsFrom`, never `passwordHash`, to tell whether a password has changed: signing in replaces an old hash (`upgradePassword`). Read a password someone is choosing with `readPassword`.
   - `personal.ts` — what we keep about one person: `erase` (deleting an account, on `/profile`) and `readPersonal` (the download, `routes/api/my-data.ts`) both go through `PERSONAL`. A new table with a

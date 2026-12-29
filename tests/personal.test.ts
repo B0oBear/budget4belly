@@ -40,7 +40,7 @@ const SECRETS = ["pw-secret", "recovery-secret", "help-secret"];
 const tables = Object.values(schema).filter((t) => is(t, SQLiteTable)).map(getTableConfig);
 const personal = new Set(Object.values(PERSONAL).map((t) => getTableConfig(t).name));
 /** Tables with nobody's own data in. Put a new table here only if that's true of it: otherwise it goes in PERSONAL. */
-const SHARED = ["base_prices", "products", "items"];
+const SHARED = ["invites", "base_prices", "products", "items"];
 
 /** A row in every table for this person, whatever its columns are. */
 async function fill(id: number) {

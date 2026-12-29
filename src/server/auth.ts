@@ -1,13 +1,14 @@
 // Auth server functions: called from components like normal async functions; their bodies run only on the server
 // (TanStack Start replaces them with RPC calls in the client bundle, so the *.server.ts imports never ship).
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
-import { and, eq, gt, or, sql } from "drizzle-orm";
+import { and, eq, gt, lte, or, sql } from "drizzle-orm";
 import { accountLimits, currentUser, endSession, limitGuesses, newRecoveryCode, newUserId, rateLimit, recoveryHashOf, startSession, upgradePassword, UserError } from "./auth.server";
+import { INVITE_DAYS } from "../lib/invites";
 import { isCommon } from "./commonPasswords.server";
 import { orm } from "./db.server";
 import { hashPassword, NO_ACCOUNT, verifyPassword } from "./passwords.server";
 import { erase } from "./personal";
-import { users } from "./schema";
+import { invites, users } from "./schema";
 
 export type { User } from "./auth.server";
 
@@ -85,28 +86,53 @@ const stillHas = (userId: number, sessionsFrom: number) => and(eq(users.id, user
 const moved = () => sql<number>`max(${Date.now()}, ${users.sessionsFrom} + 1)`;
 const CHANGED = "Your password has just been changed. Sign in again with the new one.";
 
+const readEmail = (v: unknown) => {
+  const email = str(v, "Email", 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email");
+  return email;
+};
+
+/** The invite with this code, while it works. */
+const inviteWith = (codeHash: string) => and(eq(invites.codeHash, codeHash), gt(invites.until, Date.now()));
+const NO_INVITE = "This invite has been used, cancelled or replaced, or it's too old. Ask whoever sent it for a new one.";
+/** A new copy of the app has nobody to send invites, so its first account doesn't need one. */
+const nobodyYet = async () => !(await orm.select({ id: users.id }).from(users).limit(1).get());
+
+/** What the sign-up page can do with the code from a link: whose invite it is, null if it doesn't work, or "first" when nobody has an account yet. */
+export const readInvite = createServerFn({ method: "POST" })
+  .validator((d: unknown) => ({ code: record(d).code }))
+  .handler(async ({ data }): Promise<{ email: string } | "first" | null> => {
+    await rateLimit("invite", 30, 600);
+    if (await nobodyYet()) return "first";
+    if (typeof data.code !== "string" || !data.code || data.code.length > 60) return null;
+    return (await orm.select({ email: invites.email }).from(invites).where(inviteWith(await recoveryHashOf(data.code))).get()) ?? null;
+  });
+
+/** Only for people with an invite: the account gets the email it was made for, never one they send. The very first account needs none. */
 export const signUp = createServerFn({ method: "POST" })
   .validator((d: unknown) => {
     const r = record(d);
-    return { name: r.name, email: r.email, password: r.password };
+    return { name: r.name, email: r.email, password: r.password, code: r.code };
   })
   .handler(({ data }) =>
     userErrors(async () => {
       const name = str(data.name, "Name", 80);
-      const email = str(data.email, "Email", 254).toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Enter a valid email");
       const password = readPassword(data.password);
-      // saying an email is taken tells people it has an account, so only 3 of those an hour. Counted before looking and given back if
-      // the email is new: past 3, every sign-up from here is refused, which says nothing about the email
-      const wasNew = await rateLimit("signup:taken", 3, 3600);
-      // after that one, so a sign-up it refuses doesn't count here too
       await rateLimit("signup", 10, 3600);
+      const first = await nobodyYet();
+      if (!first && (typeof data.code !== "string" || !data.code)) throw new UserError("You need an invite to sign up");
+      const invite = first ? null : inviteWith(await recoveryHashOf(str(data.code, "Invite", 60)));
+      // before the slow hash. It's checked again below
+      if (invite && !(await orm.select({ email: invites.email }).from(invites).where(invite).get())) throw new UserError(NO_INVITE);
       const hash = await hashPassword(password);
       const recovery = await newRecoveryCode();
+      // checked and used up in one statement, so a link can't make two accounts
+      const used = invite && (await orm.delete(invites).where(invite).returning({ email: invites.email }).get());
+      if (invite && !used) throw new UserError(NO_INVITE);
+      const email = used ? used.email : readEmail(data.email);
       const row = await orm.insert(users).values({ id: newUserId(), email, name, passwordHash: hash, recoveryHash: recovery.hash, recoveryAt: recovery.at, createdAt: Date.now() })
         .onConflictDoNothing({ target: users.email }).returning({ id: users.id, sessionsFrom: users.sessionsFrom }).get();
       if (!row) throw new UserError("An account with that email already exists");
-      await wasNew();
       await startSession(row);
       return recovery;
     })
@@ -211,6 +237,38 @@ export const makeHelpCode = createServerFn({ method: "POST" })
     })
   );
 
+/** Who's been invited and hasn't signed up yet, newest first. */
+export const getInvites = createServerFn({ method: "GET" })
+  .middleware([owner])
+  .handler(async () => {
+    await orm.delete(invites).where(lte(invites.until, Date.now()));
+    return orm.select({ email: invites.email, until: invites.until }).from(invites).orderBy(sql`${invites.until} desc`);
+  });
+
+/** Makes the code for someone's invite link, in place of any they had. It's sent this once: only its hash is stored. */
+export const makeInvite = createServerFn({ method: "POST" })
+  .middleware([owner])
+  .validator((d: unknown) => ({ email: record(d).email }))
+  .handler(({ data }) =>
+    userErrors(async () => {
+      const email = readEmail(data.email);
+      if (await orm.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) throw new UserError("They already have an account");
+      const made = await newRecoveryCode();
+      const invite = { codeHash: made.hash, until: Date.now() + INVITE_DAYS * 86_400_000 };
+      await orm.insert(invites).values({ email, ...invite }).onConflictDoUpdate({ target: invites.email, set: invite });
+      return made;
+    })
+  );
+
+export const cancelInvite = createServerFn({ method: "POST" })
+  .middleware([owner])
+  .validator((d: unknown) => ({ email: record(d).email }))
+  .handler(({ data }) =>
+    userErrors(async () => {
+      await orm.delete(invites).where(eq(invites.email, readEmail(data.email)));
+    })
+  );
+
 /** Deletes their account and everything in it, at once and for good. The page clears the device (`forget`). */
 export const deleteAccount = createServerFn({ method: "POST" })
   // the page says whose account it's showing: someone else can have signed in in another tab, with the same password
@@ -219,7 +277,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
   .handler(({ data, context }) =>
     userErrors(async () => {
       const { id, email, owner } = context.user;
-      // their recipes are in other people's plans, and whoever signed up with their email next would be the owner
+      // their recipes are in other people's plans, and nobody else can invite people
       if (owner) throw new UserError("This account runs the app, so it can't be deleted here");
       const sessionsFrom = await checkPassword(id, data.current);
       const done = await orm.batch(erase(orm, { id, sessionsFrom, limits: await accountLimits({ id, email }) }));

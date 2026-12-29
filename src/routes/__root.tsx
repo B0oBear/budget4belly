@@ -122,7 +122,6 @@ function App() {
         ) : (
           <nav aria-label="Account">
             <Link to="/login" {...active}>Sign in</Link>
-            <Link to="/signup" className="button small">Sign up</Link>
           </nav>
         )}
         <div className="topbar-end">

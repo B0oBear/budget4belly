@@ -176,6 +176,13 @@
       "when": 1798554098756,
       "tag": "0024_flowery_silver_sable",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798560853571,
+      "tag": "0025_icy_greymalkin",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 // What the app keeps about people, for anyone to read. It has to match what the code does, so change it along with anything new that's stored, sent anywhere or shown to someone else.
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { INVITE_DAYS } from "../lib/invites";
 import { CHANGE_DAYS, LIST_DAYS } from "../lib/offline";
 
 export const Route = createFileRoute("/privacy")({
@@ -25,7 +26,8 @@ function Privacy() {
           <li><strong>Your money</strong>: income, budgets, regular costs, spending and savings, to show what's left. We never ask for bank or card details.</li>
           <li><strong>Your food</strong>: meal plans, recipes, ratings, tags, ingredients you swap or add, shopping lists, leftovers and prices you type in.</li>
           <li><strong>Your password, recovery code and sign-ins</strong>: only a scrambled form of each, which we can't turn back into the original, and when you signed in and made the code.</li>
-          <li><strong>Your internet address</strong>, for a short time, when you sign up, sign in, use a recovery code, type your password on your Profile page or import a recipe. We count attempts from each address so nobody can keep guessing.</li>
+          <li><strong>Your internet address</strong>, for a short time, when you open an invite, sign up, sign in, use a recovery code, type your password on your Profile page or import a recipe. We count attempts from each address so nobody can keep guessing.</li>
+          <li><strong>The email of someone who's been invited</strong> and hasn't signed up yet, so the invite makes an account for the right person.</li>
         </ul>
       </section>
       <section className="card">
@@ -41,6 +43,7 @@ function Privacy() {
         <h2>How long for</h2>
         <ul>
           <li><strong>Your account and everything in it</strong>: until you delete it. We don't delete accounts that aren't used.</li>
+          <li><strong>An invite</strong>: until it's used or cancelled. It stops working after {INVITE_DAYS} days, and is removed the next time whoever runs the app opens their Profile page.</li>
           <li><strong>Something you delete in the app</strong>: where there's an Undo button, for about 10 minutes, so it can bring it back.</li>
           <li><strong>Staying signed in</strong>: 30 days from when you last opened the app.</li>
           <li><strong>Counts of attempts, with internet addresses</strong>: about an hour.</li>
@@ -52,9 +55,9 @@ function Privacy() {
       <section className="card">
         <h2>Who can see it</h2>
         <ul>
-          <li><strong>Other people who use the app</strong> can't see any of it. The one exception is whoever runs the app: their own recipes, and prices for what's in them, are shared with everyone. Someone who tries to sign up with an email that already has an account is told so.</li>
+          <li><strong>Other people who use the app</strong> can't see any of it. The one exception is whoever runs the app: their own recipes, and prices for what's in them, are shared with everyone.</li>
           <li>
-            <strong>Whoever runs this app</strong> can't see your account in the app, but they look after its database, where they could read everything except your password and codes.
+            <strong>Whoever runs this app</strong> can't see what's in your account in the app, only whether an email they invite already has one, but they look after its database, where they could read everything except your password and codes.
             They can also make a one-time code that opens your account, for when you're locked out. It works once, within 24 hours. It sets a new password, so if someone else used one, your old password would stop working and you'd be signed out.
           </li>
           <li>

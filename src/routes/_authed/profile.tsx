@@ -1,13 +1,15 @@
-// The account menu's Profile page: who's signed in, their password and their recovery code, and their data: a copy of it, and deleting the account. The owner can also let someone back in.
+// The account menu's Profile page: who's signed in, their password and their recovery code, and their data: a copy of it, and deleting the account. The owner can also invite people and let someone back in.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { Invites } from "../../components/Invites";
 import { CodeToCopy, showRecoveryCode, useWarnOnClose } from "../../components/RecoveryCode";
 import { ErrorLine } from "../../components/ui";
 import { openFresh, sayDeleted } from "../../lib/fresh";
 import { forget } from "../../lib/offlineStore";
-import { changePassword, deleteAccount, makeHelpCode, makeRecoveryCode, type Result } from "../../server/auth";
+import { changePassword, deleteAccount, getInvites, makeHelpCode, makeRecoveryCode, type Result } from "../../server/auth";
 
 export const Route = createFileRoute("/_authed/profile")({
+  loader: ({ context }) => (context.user.owner ? getInvites() : []),
   head: () => ({ meta: [{ title: "Profile | Budget for Your Belly" }] }),
   component: Profile,
 });
@@ -156,7 +158,7 @@ function DeleteAccount({ id, owner }: { id: number; owner: boolean }) {
       <summary>Delete your account</summary>
       {owner ? (
         <p className="muted">
-          This account runs the app, so it can't be deleted here. Your recipes are in everyone's plans, and anyone who signed up with your email afterwards would become the owner.
+          This account runs the app, so it can't be deleted here. Your recipes are in everyone's plans, and nobody else can invite people.
         </p>
       ) : (
         <form className="form" onSubmit={onSubmit}>
@@ -176,6 +178,7 @@ function DeleteAccount({ id, owner }: { id: number; owner: boolean }) {
 
 function Profile() {
   const { user } = Route.useRouteContext();
+  const invites = Route.useLoaderData();
   return (
     <main className="page narrow">
       <h1>Profile</h1>
@@ -186,6 +189,7 @@ function Profile() {
         </dl>
       </section>
       <Security has={user.hasRecoveryCode} at={user.recoveryAt} />
+      {user.owner && <Invites invites={invites} />}
       {user.owner && <HelpSomeone />}
       <YourData id={user.id} />
       <DeleteAccount id={user.id} owner={user.owner} />

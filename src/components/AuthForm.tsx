@@ -3,7 +3,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import type { Result } from "../server/auth";
 import { showRecoveryCode } from "./RecoveryCode";
 
-type Field = { name: string; label: string; type: string; autoComplete: string; minLength?: number; hint?: string };
+/** `value` is for one they can see but not change. */
+type Field = { name: string; label: string; type: string; autoComplete: string; minLength?: number; hint?: string; value?: string };
 
 /** Sign-in, sign-up or recovery form: calls `submit` (a server function), shows the recovery code if there's a new one, then goes to `redirect`. */
 export function AuthForm(props: {
@@ -14,7 +15,7 @@ export function AuthForm(props: {
   redirect: string;
   intro?: ReactNode;
   extra?: ReactNode;
-  alt: { text: string; to: "/login" | "/signup"; label: string };
+  alt?: { text: string; to: "/login"; label: string };
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -48,16 +49,18 @@ export function AuthForm(props: {
         {props.fields.map((f) => (
           <label key={f.name}>
             {f.label}
-            <input name={f.name} type={f.type} autoComplete={f.autoComplete} minLength={f.minLength} required />
+            <input name={f.name} type={f.type} autoComplete={f.autoComplete} minLength={f.minLength} value={f.value} readOnly={f.value !== undefined} required />
             {f.hint && <small>{f.hint}</small>}
           </label>
         ))}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="submit" disabled={busy}>{busy ? "…" : props.action}</button>
         {props.extra}
-        <p className="muted">
-          {props.alt.text} <Link to={props.alt.to}>{props.alt.label}</Link>
-        </p>
+        {props.alt && (
+          <p className="muted">
+            {props.alt.text} <Link to={props.alt.to}>{props.alt.label}</Link>
+          </p>
+        )}
       </form>
     </main>
   );

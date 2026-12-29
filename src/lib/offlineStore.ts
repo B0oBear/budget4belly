@@ -1,13 +1,13 @@
 // Keeps the shopping list (lib/offline.ts) in this browser, and sends changes to it when there's internet.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { markItem } from "../server/planner";
 import { addTodo, toggleTodo } from "../server/todos";
 import { type Planner, plannedWeek } from "./load";
 import { menuFor, mustCheckLabels } from "./needs";
-import { addChange, applyChanges, type Change, isOffline, keepList, type SavedList, savedItems } from "./offline";
+import { addChange, applyChanges, type Change, type Edit, isOffline, keepList, type SavedList, savedItems } from "./offline";
 import { shoppingList, unpriced } from "./food";
 
-type Saved = { /** whose it is */ userId: number | null; lists: SavedList[]; changes: Change[] };
+type Saved = { /** whose lists they are */ userId: number | null; lists: SavedList[]; /** anyone's who has used this device: each says whose it is */ changes: Change[] };
 /** Why changes are still waiting: no internet, signed out, or what the server said. */
 export type Problem = { kind: "offline" | "signin" } | { kind: "error"; message: string } | null;
 type State = Saved & { problem: Problem };
@@ -23,7 +23,12 @@ const listeners = new Set<() => void>();
 function read(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Saved> | null;
-    if (s && Array.isArray(s.lists) && Array.isArray(s.changes)) return { userId: s.userId ?? null, lists: s.lists, changes: s.changes };
+    if (s && Array.isArray(s.lists) && Array.isArray(s.changes)) {
+      const userId = s.userId ?? null;
+      // ones saved before each said whose it was belong to whoever the lists do
+      const changes = s.changes.map((c) => ({ ...c, userId: c.userId ?? userId })).filter((c) => c.userId !== null);
+      return { userId, lists: s.lists, changes };
+    }
   } catch {
     // blocked or damaged: start again
   }
@@ -54,17 +59,23 @@ function subscribe(l: () => void) {
     if (!listeners.size) removeEventListener("storage", onStorage);
   };
 }
-/** What's saved on this device. Empty for the first paint, because the server can't know. */
-export const useSaved = () => useSyncExternalStore(subscribe, get, () => EMPTY);
-
-/** Someone else's list never shows, nor do their changes get sent as this person's. */
-function own(userId: number) {
-  if (get().userId !== userId) set({ ...EMPTY, userId });
+const theirs = (changes: Change[], userId: number | null) => changes.filter((c) => c.userId === userId);
+/** What's saved on this device, with only this person's changes, or those of whoever the lists belong to. Empty for the first paint, because the server can't know. */
+export function useSaved(userId?: number) {
+  const saved = useSyncExternalStore(subscribe, get, () => EMPTY);
+  const whose = userId ?? saved.userId;
+  const changes = useMemo(() => theirs(saved.changes, whose), [saved.changes, whose]);
+  return { ...saved, changes };
 }
 
-export const change = (edit: Parameters<typeof addChange>[1]) => set({ changes: addChange(get().changes, edit, crypto.randomUUID()) });
+/** Someone else's list never shows. Their unsent changes stay, for when they sign in again. */
+export function own(userId: number) {
+  if (get().userId !== userId) set({ ...EMPTY, userId, changes: get().changes });
+}
+
+export const change = (userId: number, edit: Edit) => set({ changes: addChange(get().changes, userId, edit, crypto.randomUUID()) });
 /** Drops an extra that was never sent. */
-export const forgetExtra = (at: number) => set({ changes: get().changes.filter((c) => c.kind !== "add" || c.at !== at) });
+export const forgetExtra = (userId: number, at: number) => set({ changes: get().changes.filter((c) => c.userId !== userId || c.kind !== "add" || c.at !== at) });
 
 /** Keeps a copy of a week's list, on every page that has one, so it's right even if they never opened Shopping. */
 export function useSaveList(userId: number, d: Planner) {
@@ -82,17 +93,20 @@ export function useSaveList(userId: number, d: Planner) {
   }, [userId, d]);
 }
 
+/** The server checks `userId` against who's signed in, which this page may not know yet, or be wrong about. */
 function send(c: Change) {
   const signal = AbortSignal.timeout(SEND_MS);
-  if (c.kind === "mark") return markItem({ data: { week: c.week, item: c.item, state: c.state }, signal });
-  if (c.kind === "done") return toggleTodo({ data: { id: c.id, done: c.done }, signal });
-  return addTodo({ data: { title: c.title, done: c.done, at: c.at }, signal });
+  const { userId } = c;
+  if (c.kind === "mark") return markItem({ data: { userId, week: c.week, item: c.item, state: c.state }, signal });
+  if (c.kind === "done") return toggleTodo({ data: { userId, id: c.id, done: c.done }, signal });
+  return addTodo({ data: { userId, title: c.title, done: c.done, at: c.at }, signal });
 }
 
 let sending = false;
-/** Sends what's waiting. `reload` gets the page's data again before the changes are dropped, so nothing flickers back. */
-async function sync(reload?: () => Promise<unknown>) {
-  if (sending || !get().changes.length) return;
+/** Sends what this person has waiting. `reload` gets the page's data again before the changes are dropped, so nothing flickers back. */
+export async function sync(userId: number | null, reload?: () => Promise<unknown>) {
+  const waiting = () => theirs(get().changes, userId);
+  if (sending || !waiting().length) return;
   sending = true;
   let problem: Problem = null;
   try {
@@ -102,7 +116,7 @@ async function sync(reload?: () => Promise<unknown>) {
       const tried = new Set<string>();
       for (;;) {
         const sent: Change[] = [];
-        for (let c; (c = get().changes.find((x) => !tried.has(x.key))); ) {
+        for (let c; (c = waiting().find((x) => !tried.has(x.key))); ) {
           tried.add(c.key);
           try {
             await send(c);
@@ -122,9 +136,9 @@ async function sync(reload?: () => Promise<unknown>) {
           await reload?.().catch(() => {});
           const keys = new Set(sent.map((c) => c.key));
           const now = get();
-          set({ lists: now.lists.map((l) => applyChanges(l, sent)), changes: now.changes.filter((c) => !keys.has(c.key)) });
+          set({ lists: now.userId === userId ? now.lists.map((l) => applyChanges(l, sent)) : now.lists, changes: now.changes.filter((c) => !keys.has(c.key)) });
         }
-        if (problem || !get().changes.some((c) => !tried.has(c.key))) break;
+        if (problem || !waiting().some((c) => !tried.has(c.key))) break;
       }
     };
     // one tab at a time, or an extra could be added twice
@@ -134,7 +148,7 @@ async function sync(reload?: () => Promise<unknown>) {
     set({ problem });
   }
   // made just as it finished
-  if (!problem && get().changes.length) void sync(reload);
+  if (!problem && waiting().length) void sync(userId, reload);
 }
 /** False when storage is blocked, and it's only in memory. */
 function stored() {
@@ -145,23 +159,25 @@ function stored() {
   }
 }
 
-/** Sends changes as they're made, when the internet comes back, and every so often while some are waiting. */
-export function useSync(reload?: () => Promise<unknown>) {
-  const { changes, problem } = useSaved();
+/** Sends this person's changes as they're made, when the internet comes back, and every so often while some are waiting. Null sends nothing. */
+export function useSync(userId: number | null, reload?: () => Promise<unknown>) {
+  const { changes } = useSaved(userId ?? undefined);
+  // by key: syncing reads them from storage again, and a new copy of the same ones isn't a reason to try again
+  const keys = changes.map((c) => c.key).join();
   useEffect(() => {
-    void sync(reload);
-  }, [changes]);
+    void sync(userId, reload);
+  }, [userId, keys]);
   useEffect(() => {
-    const now = () => { if (document.visibilityState === "visible") void sync(reload); };
+    const now = () => { if (document.visibilityState === "visible") void sync(userId, reload); };
     addEventListener("online", now);
     document.addEventListener("visibilitychange", now);
-    const timer = changes.length && problem ? setInterval(now, RETRY_MS) : undefined;
+    const timer = changes.length ? setInterval(now, RETRY_MS) : undefined;
     return () => {
       removeEventListener("online", now);
       document.removeEventListener("visibilitychange", now);
       clearInterval(timer);
     };
-  }, [changes.length > 0, problem]);
+  }, [userId, changes.length > 0]);
 }
 
 /** Signed out: the list goes. Unsent changes stay for when the same person signs in again. */

@@ -11,18 +11,19 @@ export type SavedItem = { id: string; name: string; aisle: string; qty: string; 
 export type SavedList = Listed & { items: SavedItem[]; currency: Currency; checkLabels: boolean; savedAt: number };
 
 /** Each says how things should end up, never "switch it", so sending one twice does no harm. */
-type Edit =
+export type Edit =
   | { kind: "mark"; week: string; item: string; state: Mark | null }
   | { kind: "done"; id: number; done: boolean }
   | { kind: "add"; title: string; done: boolean; at: number };
-export type Change = Edit & { /** new each time, so a change made while an older one is being sent isn't lost */ key: string };
+/** `userId` is whose it is: it's only ever sent as theirs. */
+export type Change = Edit & { userId: number; /** new each time, so a change made while an older one is being sent isn't lost */ key: string };
 
 const target = (c: Edit) => (c.kind === "mark" ? `mark ${c.week} ${c.item}` : c.kind === "done" ? `done ${c.id}` : `add ${c.at}`);
 
-/** Adds a change, which replaces an earlier one to the same thing. */
-export function addChange(changes: Change[], edit: Edit, key: string): Change[] {
-  const i = changes.findIndex((c) => target(c) === target(edit));
-  const change = { ...edit, key };
+/** Adds a change, which replaces an earlier one of theirs to the same thing. */
+export function addChange(changes: Change[], userId: number, edit: Edit, key: string): Change[] {
+  const i = changes.findIndex((c) => c.userId === userId && target(c) === target(edit));
+  const change = { ...edit, userId, key };
   return i < 0 ? [...changes, change] : changes.map((c, n) => (n === i ? change : c));
 }
 

@@ -135,7 +135,7 @@ function Meals() {
       {!shopped && toCome && (
         <>
           {(left < 0 || !budget.max) && <SwapsCard w={w} max={budget.max} />}
-          <CupboardCard w={w} />
+          <CupboardCard w={w} userId={user.id} />
         </>
       )}
 

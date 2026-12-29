@@ -14,7 +14,7 @@ import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today,
 import { checkRecipe, LIMITS, ownId, sharedPrices, toRecipe, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { allTags, checkTags, type Tags } from "../lib/tags";
 import { titleCase } from "../lib/titleCase";
-import { authed } from "./auth";
+import { authed, authedAs } from "./auth";
 import { ownerId } from "./auth.server";
 import { getBasePrices } from "./basePrices";
 import { pickedItems } from "./catalogue.server";
@@ -728,7 +728,7 @@ const item = (v: unknown) => {
   return v;
 };
 export const markItem = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([authedAs])
   .validator((d: unknown) => {
     const x = rec(d);
     return { day: date(x.week), item: item(x.item), state: x.state === null ? null : oneOf(x.state, ["bought", "have"] as const, "item") };

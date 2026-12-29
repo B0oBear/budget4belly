@@ -56,7 +56,7 @@ export function SwapsCard({ w, max }: Props & { max: number }) {
   );
 }
 
-export function CupboardCard({ w }: Props) {
+export function CupboardCard({ w, userId }: Props & { userId: number }) {
   const { run, busy, error } = useRun();
   const items = useMemo(() => cupboardChecks(w), [w]);
   const fmt = fmtFor(w);
@@ -72,7 +72,7 @@ export function CupboardCard({ w }: Props) {
           <label key={i.ing.id} className="choice">
             <input type="checkbox" disabled={busy} checked={w.have.has(i.ing.id)} onChange={(e) => {
               const state = e.target.checked ? "have" : null;
-              void run(() => markItem({ data: { week: w.week, item: i.ing.id, state } }));
+              void run(() => markItem({ data: { userId, week: w.week, item: i.ing.id, state } }));
             }} />
             <span>{i.ing.name}<small>{fmt(i.cost)}, uses {amount(i.need, i.ing.unit)}</small></span>
           </label>

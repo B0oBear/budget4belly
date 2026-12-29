@@ -102,7 +102,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   built files: don't cache other pages or server functions in it, they hold people's own data. Anything fixed to a screen edge needs `env(safe-area-inset-*)`.
 - The shopping list works offline. `lib/offline.ts` has the sums, `lib/offlineStore.ts` keeps the last three weeks' lists and any unsent changes in `localStorage` and sends them,
   and `components/OfflineList.tsx` shows it at `/offline` and when a page can't load. Ticks and extras on `/shopping` always go through `change()`, online too, and must be safe to send
-  twice: say how things end up (`done: true`), never "switch it". Any page that can change a week's shop calls `useSaveList`. Nothing personal may be rendered on the server at `/offline`.
+  twice: say how things end up (`done: true`), never "switch it". Each change says whose it is (`userId`): the page only sends the signed-in
+  person's, and the server refuses anyone else's (`authedAs` in `auth.ts`), so use that for anything new that's sent this way. Any page that can change a week's shop calls `useSaveList`. Nothing personal may be rendered on the server at `/offline`.
   The service worker isn't used in `npm run dev`, so try changes to it with a real build.
 - `src/server.ts` — the server's entry: puts the security headers (`src/lib/headers.ts`) on everything it answers, all of it `no-store`, so don't set `Cache-Control` in a route.
   Only a deployed app sends `frame-ancestors 'none'`, because Studio's preview shows the app in a frame. Files under `/assets/*` and `public/` get their headers from Cresslet, not from here.

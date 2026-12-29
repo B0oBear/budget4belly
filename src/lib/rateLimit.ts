@@ -55,6 +55,13 @@ export async function take(incr: Incr, limits: Limit[]): Promise<{ over: Limit |
   return { over: null, refund };
 }
 
+/** Like `take` for one limit, but a refused attempt doesn't keep a place: otherwise ones made at once could leave it full after the rest are given back. */
+export async function takeOne(incr: Incr, limit: Limit) {
+  const taken = await take(incr, [limit]);
+  if (taken.over) await taken.refund();
+  return taken;
+}
+
 /** Wrong guesses at one account from everywhere in an hour, after which each network gets `CAREFUL` more. */
 export const ACCOUNT = 50;
 export const CAREFUL = 5;

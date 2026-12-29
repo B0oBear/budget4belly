@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { ACCOUNT, CAREFUL, clientOf, type Incr, perClient, take, takeGuess } from "../src/lib/rateLimit.ts";
+import { ACCOUNT, CAREFUL, clientOf, type Incr, perClient, take, takeGuess, takeOne } from "../src/lib/rateLimit.ts";
 
 // a window ending in the middle of a test would let more through
 mock.timers.enable({ apis: ["Date"], now: 0 });
@@ -46,6 +46,15 @@ test("attempts made at once can't pass the limit, and other clients have their o
   const all = await Promise.all(Array.from({ length: 40 }, () => take(incr, limits)));
   assert.equal(all.filter((t) => !t.over).length, 10);
   assert.equal((await take(incr, [perClient("x", clientOf("192.0.2.2"), 10, 60)])).over, null);
+});
+test("attempts refused while others are being made don't use up the limit once those are given back", async () => {
+  const { incr } = counters();
+  const limit = perClient("signup:taken", clientOf("192.0.2.1"), 3, 3600);
+  const all = await Promise.all(Array.from({ length: 6 }, () => takeOne(incr, limit)));
+  assert.equal(all.filter((t) => !t.over).length, 3);
+  for (const t of all) if (!t.over) await t.refund();
+  for (let i = 0; i < 3; i++) assert.equal((await takeOne(incr, limit)).over, null);
+  for (let i = 0; i < 3; i++) assert.notEqual((await takeOne(incr, limit)).over, null);
 });
 test("right passwords don't use up any limit", async () => {
   const { kv, incr } = counters();

@@ -15,7 +15,9 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     Set `users.recoveryAt` wherever `recoveryHash` is set: `/profile` shows it. Show a new code with `showRecoveryCode` (`components/RecoveryCode.tsx`), which keeps it up in place of every page until they've saved it. Accounts from before
     codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
     `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom` (`moved`), which signs out older sessions.
-    Check that, never `passwordHash`, to tell whether a password has changed: signing in replaces an old hash (`upgradePassword`). Read a password someone is choosing with `readPassword`.
+    Signed out, only `signUp` may say whether an email has an account (there's no email to confirm with), at most 3 times an hour to each client. Everything else that takes an email must answer the same,
+    count the same limits and take as long either way: check a password against `NO_ACCOUNT` when there's no account.
+    Check `users.sessionsFrom`, never `passwordHash`, to tell whether a password has changed: signing in replaces an old hash (`upgradePassword`). Read a password someone is choosing with `readPassword`.
   - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are

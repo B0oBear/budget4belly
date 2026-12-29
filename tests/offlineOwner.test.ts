@@ -164,8 +164,27 @@ test("/offline: the lists go when the server says nobody is signed in or someone
     () => Response.json(null),
   ];
   for (const answer of unclear) assert.deepEqual(await page(answer), { who: null, lists: 1, userId: A });
-  // another tab signed in and saved it while this one waited for its answer
-  assert.equal((await page(() => Response.json({ userId: null }), Date.now() + 1000)).lists, 1);
+  // saved when the device's clock was wrong
+  assert.equal((await page(() => Response.json({ userId: null }), Date.now() + DAY)).lists, 0);
+});
+
+test("/offline: what another tab saves while it waits for an answer isn't lost", async (t) => {
+  for (const now of [B, null]) {
+    keep([list(Date.now() - DAY)], [soap(A, Date.now())]);
+    const p = await open();
+    let asked = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      if (asked++) return Response.json({ userId: now });
+      // B signs in there, saves a list and adds something, and this tab hasn't heard yet
+      store.set("shopping-offline-2", JSON.stringify({ userId: B, lists: [list(Date.now())], changes: [soap(A, Date.now()), soap(B, Date.now())] }));
+      return Response.json({ userId: null });
+    });
+    assert.deepEqual(await p.askWho(), { userId: now });
+    assert.equal(asked, 2);
+    // it's only kept if they're still signed in
+    assert.equal(saved().lists.length, now === B ? 1 : 0);
+    assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), [A, B]);
+  }
 });
 
 test("opening the app deletes what's too old without the server, whoever's it is", async () => {
@@ -183,5 +202,11 @@ test("signing out takes the lists, and only that person's changes if they're dis
     (await open()).leave(A, discard);
     assert.deepEqual(saved().lists, []);
     assert.deepEqual(saved().changes.map((c: { userId: number }) => c.userId), discard ? [B] : [A, B]);
+    // B has signed in in another tab since
+    const page = await open();
+    page.own(A);
+    store.set("shopping-offline-2", JSON.stringify({ userId: B, lists: [list(Date.now())], changes: [soap(B, Date.now())] }));
+    page.leave(A, discard);
+    assert.deepEqual([saved().userId, saved().lists.length, saved().changes.length], [B, 1, 1]);
   }
 });

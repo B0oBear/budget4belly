@@ -138,7 +138,7 @@ export function AccountMenu({ user }: { user: User }) {
                   {changes.length === 1 ? "1 change to your shopping list hasn't" : `${changes.length} changes to your shopping list haven't`} been saved to your account yet.
                   Keep {changes.length === 1 ? "it" : "them"} on this device to send when you next sign in here, for up to {CHANGE_DAYS} days. If you share this device, you may want to discard {changes.length === 1 ? "it" : "them"}.
                 </p>
-              ) : <p>Your shopping list changes have all been saved to your account.</p>}
+              ) : <p>No shopping list changes are waiting on this device.</p>}
               <ErrorLine error={error} />
               <div className="row">
                 <button type="button" disabled={busy} onClick={() => onSignOut()}>{changes.length ? "Keep and sign out" : "Sign out"}</button>

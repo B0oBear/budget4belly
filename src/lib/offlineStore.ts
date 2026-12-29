@@ -69,6 +69,10 @@ function set(next: Partial<State>) {
   write(state);
   for (const l of listeners) l();
 }
+/** Gets what other tabs have saved, which this one may not have heard about yet. Do it before saving after a wait, or theirs is lost. */
+function refresh() {
+  state = { ...(stored() ? read() : dropOld(get(), Date.now())), problem: get().problem };
+}
 /** Another tab changed it. */
 const onStorage = (e: StorageEvent) => {
   if (e.key !== KEY && e.key !== OLD_KEY && e.key !== null) return;
@@ -78,8 +82,8 @@ const onStorage = (e: StorageEvent) => {
 /** An installed app can stay open for weeks, so opening it again may not load the page. */
 const onVisible = () => {
   if (document.visibilityState !== "visible") return;
-  const kept = dropOld(get(), Date.now());
-  if (kept !== get()) set(kept);
+  refresh();
+  for (const l of listeners) l();
 };
 function subscribe(l: () => void) {
   if (!listeners.size) {
@@ -147,7 +151,7 @@ export async function sync(userId: number | null, reload?: () => Promise<unknown
   try {
     const work = async () => {
       // another tab may have sent some while this one waited
-      if (stored()) state = { ...read(), problem: get().problem };
+      refresh();
       const tried = new Set<string>();
       for (;;) {
         const sent: Change[] = [];
@@ -220,13 +224,15 @@ export function useSync(userId: number | null, reload?: () => Promise<unknown>) 
  * signal, an error or anything else back, it returns null and the lists stay.
  */
 export async function askWho(): Promise<{ userId: number | null } | null> {
-  const asked = Date.now();
+  const lastSaved = () => Math.max(0, ...get().lists.map((l) => l.savedAt));
+  const before = lastSaved();
   try {
     const res = await fetch("/api/session", { cache: "no-store", signal: AbortSignal.timeout(8000) });
     const { userId } = (res.ok ? await res.json() : {}) as { userId?: unknown };
     if (userId !== null && typeof userId !== "number") return null;
-    // a list saved since then is from another tab, where they've just signed in
-    if (get().lists.some((l) => l.savedAt > asked)) return { userId: get().userId };
+    refresh();
+    // another tab saved one while this waited, so they may have just signed in there
+    if (userId !== get().userId && lastSaved() !== before) return askWho();
     if (userId !== null) own(userId);
     else if (get().lists.length) set({ lists: [] });
     return { userId };
@@ -235,9 +241,12 @@ export async function askWho(): Promise<{ userId: number | null } | null> {
   }
 }
 
-/** They've signed out here: the lists go, and their unsent changes too if they said so. */
-export const leave = (userId: number, discard: boolean) =>
-  set({ lists: [], changes: discard ? get().changes.filter((c) => c.userId !== userId) : get().changes });
+/** They've signed out here: their lists go, and their unsent changes too if they said so. Someone else may have signed in in another tab by now. */
+export function leave(userId: number, discard: boolean) {
+  refresh();
+  const { userId: whose, lists, changes } = get();
+  set({ lists: whose === userId ? [] : lists, changes: discard ? changes.filter((c) => c.userId !== userId) : changes });
+}
 
 /** Signed out: the list goes. Unsent changes stay for when the same person signs in again. */
 export function useOwner(userId: number | null) {

@@ -15,6 +15,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     account gets the invite's email, never one the browser sends. The code goes after the `#` in the link, which browsers don't send, to stay out of the visit logs. Only the first account in an empty database needs no invite
     (`nobodyYet`): then set `OWNER_EMAIL` to its email (in `.env.cresslet` for development), or nobody can be invited.
     There's no email, so a forgotten password needs a recovery code (`/recover`): shown once, stored as a hash, replaced each time it's used and whenever the password changes.
+    Once a new password or account is saved, start its session inside `signedOutAfter`: if that fails they're told it's saved and to sign in, never that it went wrong.
     Set `users.recoveryAt` wherever `recoveryHash` is set: `/profile` shows it. Show a new code with `showRecoveryCode` (`components/RecoveryCode.tsx`), which keeps it up in place of every page until they've saved it. Accounts from before
     codes have none until they make one on `/profile`, and This week reminds them. For someone locked out, the owner makes a one-time code on `/profile` (`makeHelpCode`, 24 hours,
     `users.helpHash`), which `/recover` takes too. The `owner` middleware is here. Setting a password moves `users.sessionsFrom` (`moved`), which signs out older sessions.
@@ -29,9 +30,12 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are
     upgraded when people sign in. `commonPasswords.server.ts` is the list nobody may choose from: only server code may import it.
-  - `auth.server.ts` — sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day), `rateLimit` (kv counters, per client; returns a function that
+  - `auth.server.ts` — sessions in `kv` (cookie `__Host-sid` on the live app, `sid` in development and Studio: `src/lib/sessionCookie.ts`; 30 days from the last visit: `getUser` renews it, at most once a day; saved and ended only through `sessions.server.ts`), `rateLimit` (kv counters, per client; returns a function that
     takes the attempt back, for limits that only count failures) and `limitGuesses` for passwords. The rules and numbers are in `src/lib/rateLimit.ts`: clients come from `cf-connecting-ip` only
     (never `x-forwarded-for`, which visitors can set), IPv6 by /64. Don't add a limit everyone shares, or one per account that refuses everybody: either lets one person lock others out.
+  - `sessions.server.ts` — an account keeps its 20 most recently renewed sessions (`MAX_SESSIONS`, `src/lib/session.ts`): starting or renewing one ends the oldest over that. Each session has a second `kv` row,
+    `sessions:<userId>:<its key>`, so an account's are found without reading everyone's. Write and delete them together, in one transaction, and never save or renew one that has ended or doesn't count (`sessionCounts`).
+    Sessions from before this have no second row until they're renewed, so `erase` still looks for those by what's in them.
   - `limits.ts`, `limits.server.ts` — how much each account can keep and how fast it can change things; the numbers and messages are in `src/lib/limits.ts`. Every server function that changes
     what someone has uses the `changing` middleware instead of `authed` (`[authedAs, changing]` for ones sent from the offline list), and anything that can add rows to a table with a `userId` saves
     them with `saveWithin`, never a bare insert. A new table like that needs a row in `STORED`. A price or tick is only for an ingredient `inReach` (`lib/exchanges.ts`): `markItem` quietly drops

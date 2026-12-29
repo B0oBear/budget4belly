@@ -13,6 +13,8 @@ export function AuthForm(props: {
   submit: (opts: { data: Record<string, string> }) => Promise<Result>;
   action: string;
   redirect: string;
+  /** what to say worked, if they couldn't be signed in afterwards */
+  saved?: string;
   intro?: ReactNode;
   extra?: ReactNode;
   alt?: { text: string; to: "/login"; label: string };
@@ -31,7 +33,7 @@ export function AuthForm(props: {
       const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
       const r = await props.submit({ data });
       if (!r.ok) return setError(r.error);
-      if (r.code) return showRecoveryCode({ code: r.code, at: r.at, next });
+      if (r.code) return showRecoveryCode({ code: r.code, at: r.at, next, signedOut: r.signedOut, about: r.signedOut ? props.saved : undefined });
       // the root route sees that someone else is signed in, and loads this page afresh
       await router.navigate({ to: next });
     } catch (err) {

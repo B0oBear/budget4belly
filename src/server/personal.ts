@@ -26,12 +26,12 @@ export function erase(orm: typeof Orm, { id, sessionsFrom, limits }: { id: numbe
   const them = and(eq(users.id, id), eq(users.sessionsFrom, sessionsFrom));
   const still = exists(orm.select({ id: users.id }).from(users).where(them));
   const theirRecipes = sql`(select 'own-' || r.id from ${recipes} r where r.user_id = ${id})`;
-  const starts = [`undo:${id}:`, ...limits];
+  const starts = [`undo:${id}:`, `sessions:${id}:`, ...limits];
   const [first, ...rest]: BatchItem<"sqlite">[] = [
     // SQLite can give a deleted recipe's id to the next one, so nobody else's rows may still name it (as in deleteRecipe)
     ...WITH_RECIPE.map((t) => orm.delete(t).where(and(still, sql`${t.recipeId} in ${theirRecipes}`))),
     ...Object.values(PERSONAL).map((t) => orm.delete(t).where(and(still, eq(t.userId, id)))),
-    // kv is a table in the same database, so this lands with the rest. kv.list stops at 1,000, and sessions don't have whose they are in the key
+    // kv is a table in the same database, so this lands with the rest. kv.list stops at 1,000, and a session's own key doesn't say whose it is (ones from before sessions.server.ts have no other)
     orm.run(sql`delete from _cresslet_kv where ${still} and (${or(
       sql`key like 'session:%' and json_extract(value, '$.userId') = ${id}`,
       ...starts.map((s) => sql`substr(key, 1, ${s.length}) = ${s}`),

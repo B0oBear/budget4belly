@@ -52,6 +52,7 @@ function SignUp() {
       action="Create account"
       submit={({ data }) => signUp({ data: { ...data, code } })}
       redirect="/food"
+      saved="Your account has been created."
       fields={[
         { name: "name", label: "Name", type: "text", autoComplete: "name" },
         { name: "email", label: "Email", type: "email", autoComplete: "email", ...(invite !== "first" && { value: invite.email, hint: "You'll sign in with this. It's the one your invite was made for." }) },

@@ -23,8 +23,8 @@ export function CodeToCopy({ code, label }: { code: string; label: string }) {
   );
 }
 
-/** `at` is when it was made. `about` is anything to say first. `next` is the page to go to once they've saved it. */
-type NewCode = { code: string; at?: number; about?: string; next: string };
+/** `at` is when it was made. `about` is anything to say first. `next` is the page to go to once they've saved it. `signedOut`: they couldn't be signed in, so they do that first. */
+type NewCode = { code: string; at?: number; about?: string; next: string; signedOut?: boolean };
 let unsaved: NewCode | null = null;
 let newest = 0;
 const listeners = new Set<() => void>();
@@ -62,7 +62,7 @@ export function UnsavedCode({ children }: { children: ReactNode }) {
 
 const focusOn = (el: HTMLElement | null) => el?.focus();
 
-function SaveCode({ code, about, next }: NewCode) {
+function SaveCode({ code, about, next, signedOut }: NewCode) {
   const router = useRouter();
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,8 +71,8 @@ function SaveCode({ code, about, next }: NewCode) {
     setBusy(true);
     hold(false);
     try {
-      // the root route re-reads the user, and loads this page afresh if they've just signed in
-      await router.navigate({ to: next });
+      // the root route re-reads the user, and loads this page afresh if they've just signed in or out
+      await router.navigate(signedOut ? { to: "/login", search: { redirect: next } } : { to: next });
     } finally {
       // a newer one can have come meanwhile, which they haven't saved
       if (unsaved?.code === code) keep(null);
@@ -84,6 +84,7 @@ function SaveCode({ code, about, next }: NewCode) {
         {/* the form they were in has gone, so take them to this */}
         <h1 tabIndex={-1} ref={focusOn}>Save your recovery code</h1>
         {about && <p>{about}</p>}
+        {signedOut && <p><strong>We couldn't sign you in.</strong> Save your code, then sign in with the password you just chose.</p>}
         <p>If you forget your password, you'll need this code to set a new one. Write it down or keep it in a password manager. We can't show it again.</p>
         <CodeToCopy code={code} label="Your recovery code" />
         <label className="tick">

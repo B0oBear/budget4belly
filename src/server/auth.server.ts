@@ -6,20 +6,20 @@ import { and, eq } from "drizzle-orm";
 import { deleteCookie, getCookie, getRequestHeader, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 
 import { clientOf, type Incr, perClient, type take, takeGuess, takeOne } from "../lib/rateLimit";
-import { type Session, sessionCounts } from "../lib/session";
+import { describe } from "../lib/hideErrors";
+import { type Session, SESSION_SECONDS, sessionCounts } from "../lib/session";
 import { DEV_COOKIE, sessionCookie } from "../lib/sessionCookie";
 import { UserError } from "../lib/userError";
-import { orm, stillExists } from "./db.server";
+import { orm } from "./db.server";
 import { hashPassword, outdated } from "./passwords.server";
 import { users } from "./schema";
+import { dropSession, keepSession } from "./sessions.server";
 
 /** `owner`: runs the app, and may change the shared prices. */
 export type User = { id: number; email: string; name: string; owner: boolean; /** they've made a code for a forgotten password */ hasRecoveryCode: boolean; /** when (ms), or null if it's from before we kept this */ recoveryAt: number | null };
 
 /** Always get the cookie's name and settings from here: they're different on the live app. */
 const cookie = () => sessionCookie(app, getRequestUrl());
-/** How long people stay signed in without opening the app. */
-const SESSION_DAYS = 30;
 const DAY = 86_400_000;
 
 const enc = new TextEncoder();
@@ -34,26 +34,44 @@ export async function startSession({ id, sessionsFrom }: { id: number; sessionsF
   // "sid" was the live app's cookie too. It never signs anyone in there now, so end what's left of it
   const old = cookie().name === DEV_COOKIE ? undefined : getCookie(DEV_COOKIE);
   if (old) {
-    await kv.delete(await sessionKey(old));
+    await dropSession(await sessionKey(old));
     deleteCookie(DEV_COOKIE, { path: "/" });
   }
-  await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId: id, from: sessionsFrom, at: Date.now() });
+  const started = await saveSession(b64(crypto.getRandomValues(new Uint8Array(32))), { userId: id, from: sessionsFrom, at: Date.now() });
+  // the password was changed, or the account deleted, since they proved who they are
+  if (!started) throw new UserError("Your account has just been changed. Sign in again.");
 }
 
-/** Keeps the session for another 30 days, here and in their browser. */
-async function saveSession(token: string, session: Session) {
-  const key = await sessionKey(token);
-  await kv.set(key, session, { ttl: SESSION_DAYS * 86400 });
-  if (!(await stillExists(session.userId))) return kv.delete(key);
+/** Keeps the session for another 30 days, here and in their browser. False, with neither changed, if `keepSession` says it's over. */
+async function saveSession(token: string, session: Session, opts?: { renew: boolean }) {
+  if (!(await keepSession(await sessionKey(token), session, opts))) return false;
   const { name, options } = cookie();
-  setCookie(name, token, { ...options, maxAge: SESSION_DAYS * 86400 });
+  setCookie(name, token, { ...options, maxAge: SESSION_SECONDS });
+  return true;
 }
 
 export async function endSession() {
   const { name, options } = cookie();
   const token = getCookie(name);
-  if (token) await kv.delete(await sessionKey(token));
+  if (token) await dropSession(await sessionKey(token));
   deleteCookie(name, options);
+}
+
+/**
+ * For once a new password or account has been saved: does `start`, which signs them in, and returns whether they're signed out because it failed.
+ * It doesn't throw, because that would tell them nothing was saved. `where` is for the log.
+ */
+export async function signedOutAfter(where: string, start: () => Promise<void>) {
+  try {
+    await start();
+    return false;
+  } catch (e) {
+    console.error(`${where}: saved, but couldn't start a session: ${describe(e)}`);
+    // an old one could be for an account someone else signed in to in another tab
+    const { name, options } = cookie();
+    deleteCookie(name, options);
+    return true;
+  }
 }
 
 /** The signed-in user, or null. `renew` starts their 30 days again, at most once a day. It sets the cookie, so don't use it where something else signs them in or out. */
@@ -66,7 +84,7 @@ export async function currentUser({ renew = false } = {}): Promise<User | null> 
     .where(eq(users.id, session.userId)).get();
   if (!row || !sessionCounts(session, row.sessionsFrom)) return null;
   // `from` and `at` stay as they were, so a password changed at the same moment still signs this session out
-  if (renew && Date.now() - (session.renewed ?? session.at ?? 0) > DAY) await saveSession(token, { ...session, renewed: Date.now() });
+  if (renew && Date.now() - (session.renewed ?? session.at ?? 0) > DAY) await saveSession(token, { ...session, renewed: Date.now() }, { renew: true });
   const { recoveryHash, sessionsFrom: _, ...user } = row;
   // nobody checks that people own their email: only set OWNER_EMAIL once the owner's account exists
   const owner = secrets.optional("OWNER_EMAIL")?.trim().toLowerCase();

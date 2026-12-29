@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { eaterName, kcalOf, type Household } from "../lib/eaters";
-import { amount, costPerPerson, ingredient, INGREDIENTS, money, noNutrition, nutrition, type Pricing, type Recipe, toMeasure, unpriced } from "../lib/food";
+import { costPerPerson, ingredient, money, amount, noNutrition, nutrition, type Pricing, type Recipe, toMeasure, unpriced } from "../lib/food";
 import type { FoodNeeds } from "../lib/needs";
-import { showQty } from "../lib/recipes";
+import { Ingredients } from "./Ingredients";
 import { LabelNote } from "./LabelNote";
 import { list } from "./ui";
 
@@ -45,14 +45,7 @@ export function RecipeDetails({ recipe, household: h, needs, pricing, days = 1, 
       <LabelNote needs={needs} />
       {children}
       <h3>Ingredients for {h.people} {h.people === 1 ? "person" : "people"}{days > 1 && `, ${days} days`}</h3>
-      <ul className="plain">
-        {recipe.lines ? recipe.lines.map((l, i) => <li key={i}>{showQty(l.qty * portions, l.unit)} {l.name}</li>) : Object.entries(recipe.uses).map(([i, q]) => {
-          const { unit, name } = INGREDIENTS[i];
-          // "2 eggs" already says what it is; "150g" and "2 slices" don't
-          const named = unit.length > 2 && name.toLowerCase().includes(unit);
-          return <li key={i}>{amount(toMeasure(q * portions, unit), unit)}{named ? "" : ` ${name.toLowerCase()}`}</li>;
-        })}
-      </ul>
+      <Ingredients recipe={recipe} portions={portions} needs={needs} pricing={pricing} />
       <Shares eaters={h.eaters} />
       <h3>Method</h3>
       <ol className="plain">{recipe.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>

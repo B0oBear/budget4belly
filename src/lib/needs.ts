@@ -1,7 +1,8 @@
 // What a household can't or won't eat, and the recipes that leaves.
 // Allergies: the 14 regulated allergens listed by Allergy UK. Intolerances: the foods the NHS page names, plus coeliac
 // disease. The tags are about typical UK own-brand products, and lean towards leaving food out. Labels still decide.
-import { ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Ratings, type Recipe } from "./food";
+import { isChoice, sameAmount, type Exchanges } from "./exchanges";
+import { baseId, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Items, type Menu, type Part, type Ratings, type Recipe } from "./food";
 import { toRecipe, type OwnRecipe } from "./recipes";
 
 export type Diet = "any" | "pescatarian" | "vegetarian" | "lacto" | "ovo" | "vegan";
@@ -174,7 +175,7 @@ function swapper(n: FoodNeeds, items: Items): (id: string) => string | undefined
   const avoid = new Set(n.avoid);
   const fits = (id: string) =>
     !avoid.has(id) && !tags(CONTAINS, id).some((t) => diet.has(t) || strict.has(t)) && !tags(MAYBE, id).some((t) => strict.has(t));
-  // nobody has checked a custom ingredient, so it passes here and menuFor marks the recipe
+  // nobody has checked a custom ingredient, so it passes here and fit marks the recipe
   const swap = (id: string): string | undefined => {
     const of = items[id]?.of;
     if (of) {
@@ -187,53 +188,77 @@ function swapper(n: FoodNeeds, items: Items): (id: string) => string | undefined
   return swap;
 }
 
-/** The ingredients that keep a recipe off this household's menu. */
-export const clashes = (n: FoodNeeds, x: Recipe, items: Items) => {
+/** Whether a household can have a food, as it is. */
+export function suits(n: FoodNeeds, items: Items): (id: string) => boolean {
   const swap = swapper(n, items);
-  return Object.keys(x.uses).filter((id) => swap(id) === undefined).map((id) => ingredient(id, items).name);
-};
+  return (id) => isChoice(id, items) && swap(id) === id;
+}
 
-/** The recipes this household can eat, ours and their own, with ingredients swapped where that's what makes one fit.
- *  Without `ratings`, planPool offers meals they've rated thumbs down. */
-export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items, ratings: Ratings = {}): Menu {
+const isPicky = (n: FoodNeeds) => n.diet !== "any" || n.allergies.length + n.intolerances.length + n.avoid.length > 0;
+
+/** A recipe with the user's exchanges (`mine`) and the swaps for their food needs made. `misfits` are the ingredients with nothing that suits. */
+function fit(n: FoodNeeds, swap: ReturnType<typeof swapper>, recipe: Recipe, items: Items, mine: Record<string, string> = {}): { recipe: Recipe; misfits: string[] } {
+  /** What they chose instead, unless it no longer suits them or has gone. */
+  const choice = (id: string) => {
+    const to = mine[baseId(id, items)];
+    if (!to) return to;
+    return isChoice(to, items) && swap(to) === to && sameAmount(id, to, 1, items) !== null ? to : undefined;
+  };
+  const uses: Recipe["uses"] = {};
+  const parts: Part[] = [];
+  const changes: string[] = [];
+  const misfits: string[] = [];
+  for (const [from, had] of Object.entries(recipe.uses)) {
+    const chosen = choice(from);
+    const to = chosen ?? swap(from);
+    if (to === undefined) misfits.push(from);
+    const id = to ?? from;
+    const q = chosen ? sameAmount(from, chosen, had, items)! : had;
+    if (id) uses[id] = (uses[id] ?? 0) + q;
+    parts.push({ id, from, q, ...(chosen !== undefined && { mine: true }) });
+    if (chosen === undefined && id !== from) {
+      const name = ingredient(from, items).name.toLowerCase();
+      changes.push(id ? `Use ${INGREDIENTS[id].name.toLowerCase()} instead of ${name}.` : `Leave out the ${name}.`);
+    }
+  }
+  const fitted: Recipe = { ...recipe, uses, parts };
+  if (changes.length) fitted.changes = changes;
+  fitted.lines = recipe.lines?.flatMap((l) => {
+    const { id, mine: chosen } = parts.find((p) => p.from === l.id)!;
+    if (id === l.id) return l;
+    if (!id && !chosen) return [];
+    const to = { ...l, id, from: l.id, name: id && ingredient(id, items).name.toLowerCase() };
+    return chosen ? { ...to, food: id, mine: true, q: id ? sameAmount(l.id, id, l.q, items)! : 0 } : to;
+  });
+  const picky = isPicky(n);
+  const unsure = parts.map((p) => (p.mine ? p.id : p.from)).filter((id) => {
+    const { of, aisle } = items[id] ?? {};
+    if (isCustom(id)) return picky;
+    // a brand can add things the plain food doesn't have, except to fruit and veg
+    if (of && picky && aisle !== "Fruit and veg") return true;
+    const item = items[of ?? id];
+    return !!item && itemFits(n, item) === undefined;
+  });
+  if (unsure.length) fitted.unchecked = [...new Set(unsure)].map((id) => ingredient(id, items).name.toLowerCase());
+  return { recipe: fitted, misfits };
+}
+
+/** The ingredients that keep a recipe off this household's menu. `recipe` is how it looks with their exchanges, for swapping those too. */
+export function clashes(n: FoodNeeds, x: Recipe, items: Items, exchanges: Exchanges): { recipe: Recipe; names: string[] } {
+  const { recipe, misfits } = fit(n, swapper(n, items), x, items, exchanges[x.id]);
+  return { recipe, names: misfits.map((id) => ingredient(id, items).name) };
+}
+
+/** The recipes this household can eat, ours and their own, with the ingredients they've exchanged, and others swapped where that's what makes
+ *  one fit. Without `ratings`, planPool offers meals they've rated thumbs down. */
+export function menuFor(n: FoodNeeds, own: OwnRecipe[], items: Items, exchanges: Exchanges, ratings: Ratings = {}): Menu {
   const swap = swapper(n, items);
-  const picky = n.diet !== "any" || n.allergies.length + n.intolerances.length + n.avoid.length > 0;
   const menu: Menu = new Map();
-  for (const recipe of [...RECIPES, ...own.map((x) => toRecipe(x, items))]) {
-    const uses: Recipe["uses"] = {};
-    const changes: string[] = [];
-    let ok = true;
-    for (const [id, q] of Object.entries(recipe.uses)) {
-      const use = swap(id);
-      if (use === undefined) {
-        ok = false;
-        break;
-      }
-      if (use) uses[use] = (uses[use] ?? 0) + q;
-      if (use !== id) {
-        const name = ingredient(id, items).name.toLowerCase();
-        changes.push(use ? `Use ${INGREDIENTS[use].name.toLowerCase()} instead of ${name}.` : `Leave out the ${name}.`);
-      }
-    }
-    if (!ok) continue;
-    const fitted: Recipe = changes.length ? { ...recipe, uses, changes } : { ...recipe };
-    if (changes.length) {
-      fitted.lines = recipe.lines?.flatMap((l) => {
-        const to = swap(l.id);
-        return to === l.id ? l : to ? { ...l, id: to, name: ingredient(to, items).name.toLowerCase() } : [];
-      });
-    }
-    const unsure = Object.keys(recipe.uses).filter((id) => {
-      const { of, aisle } = items[id] ?? {};
-      if (isCustom(id)) return picky;
-      // a brand can add things the plain food doesn't have, except to fruit and veg
-      if (of && picky && aisle !== "Fruit and veg") return true;
-      const item = items[of ?? id];
-      return !!item && itemFits(n, item) === undefined;
-    });
-    if (unsure.length) fitted.unchecked = unsure.map((id) => ingredient(id, items).name.toLowerCase());
-    if (ratings[recipe.id]) fitted.rating = ratings[recipe.id];
-    menu.set(recipe.id, fitted);
+  for (const x of [...RECIPES, ...own.map((o) => toRecipe(o, items))]) {
+    const { recipe, misfits } = fit(n, swap, x, items, exchanges[x.id]);
+    if (misfits.length) continue;
+    if (ratings[x.id]) recipe.rating = ratings[x.id];
+    menu.set(x.id, recipe);
   }
   return menu;
 }

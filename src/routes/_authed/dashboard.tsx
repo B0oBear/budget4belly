@@ -27,7 +27,7 @@ function Dashboard() {
   const next = nextDue(d.bills, d.today);
   const nextOn = next[0]?.date;
   const nextDay = nextOn && (nextOn === d.today ? "today" : nextOn === addDays(d.today, 1) ? "tomorrow" : `on ${nextOn < addDays(d.today, 7) ? dayName(nextOn) : dayDate(nextOn)}`);
-  const menu = useMemo(() => menuFor(d.needs, d.own, d.items, d.ratings), [d]);
+  const menu = useMemo(() => menuFor(d.needs, d.own, d.items, d.exchanges, d.ratings), [d]);
   const w = useMemo(() => plannedWeek(d, menu), [d, menu]);
   const budget = budgetFor(d, d.week);
   const items = shoppingList(menu, d.meals.map((m) => m.recipeId), w.people * w.size, w.pricing, d.stock);

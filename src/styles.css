@@ -190,6 +190,11 @@ dialog.lookup[open] { display: flex; flex-direction: column; gap: 14px; }
 .lookup > * { flex: none; }
 .plain { margin: 0 0 12px; padding-left: 20px; }
 .plain li { padding: 2px 0; }
+.ingredients { list-style: none; padding: 0; }
+.ingredients li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ingredients li + li { border-top: 1px solid var(--border); }
+.ingredients small { display: block; color: var(--muted); }
+.ingredients button { flex: none; }
 .picks { display: flex; flex-direction: column; gap: 6px; }
 .pick { width: 100%; justify-content: space-between; gap: 12px; }
 

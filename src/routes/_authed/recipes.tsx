@@ -44,16 +44,16 @@ function Recipes() {
   }
 
   const household = householdOf(d.settings);
-  const menu = menuFor(d.needs, d.own, d.items);
+  const menu = menuFor(d.needs, d.own, d.items, d.exchanges);
   const all = d.own.map((row) => ({ row, x: toRecipe(row, d.items) }));
   const mine = all.filter(({ row }) => !row.shared);
   const custom = [...new Set(mine.flatMap(({ x }) => customIn(x)))].sort();
   /** Why plans skip a recipe, if they do. */
   const status = (x: (typeof mine)[number]["x"]) => {
     const fitted = menu.get(x.id);
-    if (!fitted) return `Off the menu: ${list(clashes(d.needs, x, d.items)).toLowerCase()} doesn't fit your food needs.`;
+    if (!fitted) return `Off the menu: ${list(clashes(d.needs, x, d.items, d.exchanges).names).toLowerCase()} doesn't fit your food needs.`;
     if (fitted.unchecked) return `We can't check ${list(fitted.unchecked)} against your food needs, so only you can add this to a week.`;
-    if (unpriced(Object.keys(x.uses), pricing).length) return x.slot === "snack" ? "Needs prices before we can count what it costs." : "Needs prices before we can plan it for you. You can still add it to a week yourself.";
+    if (unpriced(Object.keys(fitted.uses), pricing).length) return x.slot === "snack" ? "Needs prices before we can count what it costs." : "Needs prices before we can plan it for you. You can still add it to a week yourself.";
     return null;
   };
 
@@ -67,7 +67,7 @@ function Recipes() {
         </div>
       </div>
       <ErrorLine error={error} />
-      <MealsList tags={d.tags} own={all.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} />
+      <MealsList tags={d.tags} exchanges={d.exchanges} own={all.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} />
       <section className="card">
         <h2>Your recipes</h2>
         <p className="muted">{user.owner ? "Everyone who uses the app can see and plan these. Only you can change them." : "Only you can see these."}</p>
@@ -76,13 +76,14 @@ function Recipes() {
         ) : (
           <ul className="lines">
             {mine.map(({ row, x }) => {
-              const missing = unpriced(Object.keys(x.uses), pricing).length > 0;
+              const fitted = menu.get(x.id) ?? x;
+              const missing = unpriced(Object.keys(fitted.uses), pricing).length > 0;
               const note = status(x);
               return (
                 <li key={row.id}>
                   <span>
                     {row.name}
-                    <small>{row.slot}, {categoryOf(x)}, serves {row.servings}{row.mins && `, ${row.mins} min`}{!missing && `, about ${money(costPerPerson(x, pricing, household.size), pricing.currency)} each`}</small>
+                    <small>{row.slot}, {categoryOf(x)}, serves {row.servings}{row.mins && `, ${row.mins} min`}{!missing && `, about ${money(costPerPerson(fitted, pricing, household.size), pricing.currency)} each`}</small>
                     {note && <small>{note}</small>}
                   </span>
                   <button className="link" onClick={() => show(row)} aria-label={`Change ${row.name}`}>Change</button>

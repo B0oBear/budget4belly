@@ -368,10 +368,14 @@ export function ingredient(id: string, items: Items): Ingredient {
 }
 export const customIn = (x: Recipe) => Object.keys(x.uses).filter(isCustom);
 
+/** `id` is what's used, or "" when it's left out, and `from` is what the recipe says. `mine` is when the user chose that (lib/exchanges.ts). */
+export type Part = { id: string; from: string; q: number; mine?: boolean };
 export type Recipe = {
   id: string; name: string; slot: Slot; mins?: number; uses: Record<string, number>; steps: string[]; changes?: string[];
   /** The rest is for people's own recipes (lib/recipes.ts). `portion` is in grams; `lines` are the ingredients as typed. */
-  own?: boolean; /** The owner's, which everyone gets. */ shared?: boolean; portion?: number; lines?: { id: string; /** the generic item, when `id` is an exact product */ food?: string; name: string; unit: Unit; qty: number }[];
+  own?: boolean; /** The owner's, which everyone gets. */ shared?: boolean; portion?: number; lines?: { id: string; /** the generic item, when `id` is an exact product */ food?: string; name: string; unit: Unit; qty: number; /** how much of `id`, in its own unit */ q: number; from?: string; mine?: boolean }[];
+  /** Only on a menu: each ingredient the recipe came with, and what's used for it. */
+  parts?: Part[];
   /** Ingredients we can't check against the household's food needs. */
   unchecked?: string[];
   rating?: Rating;

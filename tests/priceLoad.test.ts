@@ -6,6 +6,7 @@ import { appAddress, readUpTo, sendPrices } from "../src/lib/priceLoad.ts";
 
 test("only sends prices to https or this computer", () => {
   assert.equal(appAddress("https://app.example/"), "https://app.example");
+  assert.equal(appAddress("https://app.example/under/"), "https://app.example/under");
   for (const ok of ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"]) assert.equal(appAddress(`${ok}/`), ok);
   for (const bad of ["http://app.example", "HTTP://app.example", "http://localhost.app.example", "http://localhost@app.example", "http://192.168.0.2:3000", "ftp://localhost", "localhost:3000", "app.example", ""]) {
     assert.throws(() => appAddress(bad), /https:\/\/ address/, bad);

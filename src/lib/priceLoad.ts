@@ -11,7 +11,7 @@ export function appAddress(typed: string): string {
   if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && LOCAL.includes(url.hostname)))) {
     throw new Error(`Prices can only go to an https:// address, or http://localhost. This isn't one: ${typed}`);
   }
-  return url.origin;
+  return url.origin + url.pathname.replace(/\/$/, "");
 }
 
 /** Sends the products to the app. Never follows a redirect, which could take the key somewhere else. */

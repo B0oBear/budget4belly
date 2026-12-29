@@ -7,7 +7,7 @@ import { byWeek, CATEGORIES_OF, REPEATS, type Bill, type BillChange, type BillKi
 import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
 import { budgetFor, shopInMonth } from "../lib/budget";
 import { checkEaters, householdOf, type Eater } from "../lib/eaters";
-import { isChoice, type Exchanges } from "../lib/exchanges";
+import { isChoice, MAX_ADDED, MAX_AMOUNT, type Exchanges } from "../lib/exchanges";
 import { baseId, CURRENCIES, isCustom, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Ratings, type Slot } from "../lib/food";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, suits, type FoodNeeds } from "../lib/needs";
 import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
@@ -21,7 +21,7 @@ import { pickedItems } from "./catalogue.server";
 import { orm } from "./db.server";
 import { keepForUndo } from "./undo.server";
 import { getItems } from "./items";
-import { billChanges, bills, expenses, foodNeeds, marks, meals, prices, ratings, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, weekBudgets } from "./schema";
+import { billChanges, bills, expenses, foodNeeds, marks, meals, prices, ratings, recipeAdditions, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
 /** `people` is how many `eaters` there are; they're null until someone has said who they're feeding (lib/eaters.ts). */
@@ -139,9 +139,12 @@ const readRatings = async (userId: number): Promise<Ratings> =>
 
 const readExchanges = async (userId: number): Promise<Exchanges> => {
   const out: Exchanges = {};
-  for (const x of await orm.select().from(recipeExchanges).where(eq(recipeExchanges.userId, userId))) {
-    (out[x.recipeId] ??= {})[MERGED[x.item] ?? x.item] = MERGED[x.instead] ?? x.instead;
-  }
+  const [swapped, added] = await Promise.all([
+    orm.select().from(recipeExchanges).where(eq(recipeExchanges.userId, userId)),
+    orm.select().from(recipeAdditions).where(eq(recipeAdditions.userId, userId)),
+  ]);
+  for (const x of swapped) ((out[x.recipeId] ??= {}).swaps ??= {})[MERGED[x.item] ?? x.item] = MERGED[x.instead] ?? x.instead;
+  for (const x of added) ((out[x.recipeId] ??= {}).added ??= {})[MERGED[x.item] ?? x.item] = x.qty;
   return out;
 };
 
@@ -334,7 +337,7 @@ export const setExchange = createServerFn({ method: "POST" })
       if (!needs || !has?.includes(item)) throw new Error("That ingredient isn't in this recipe any more");
       if (instead && !isChoice(instead, items)) throw new Error("Unknown item");
       if (instead && !suits(needs, items)(instead)) throw new Error("That doesn't fit your food needs");
-      const next = { ...exchanges[recipeId], [item]: instead };
+      const next = { ...exchanges[recipeId]?.swaps, [item]: instead };
       if (has.every((id) => next[id] === "")) throw new Error("Keep at least one ingredient");
       await orm.insert(recipeExchanges).values({ userId: me, recipeId, item, instead })
         .onConflictDoUpdate({ target: [recipeExchanges.userId, recipeExchanges.recipeId, recipeExchanges.item], set: { instead } });
@@ -343,7 +346,32 @@ export const setExchange = createServerFn({ method: "POST" })
     await pruneMeals(me);
   });
 
-/** Deletes a recipe with its ratings, tags and swapped ingredients, and takes it off every plan. The owner's can be on anyone's. */
+/** Adds a food to a recipe every time this user has it, or changes how much. `qty` is for one portion, or null to take it out again. */
+export const setAddition = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    if (x.qty !== null && !(typeof x.qty === "number" && x.qty > 0 && x.qty <= MAX_AMOUNT)) throw new Error("Check the amount");
+    return { recipeId: text(x.recipeId, "meal", 60), item: item(x.item), qty: x.qty as number | null };
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const { recipeId, item, qty } = data;
+    if (qty === null) {
+      await orm.delete(recipeAdditions).where(and(eq(recipeAdditions.userId, me), eq(recipeAdditions.recipeId, recipeId), eq(recipeAdditions.item, item)));
+      return;
+    }
+    await checkKnown(me, recipeId);
+    const [needs, items, exchanges] = await Promise.all([readNeeds(me), getItems(), readExchanges(me)]);
+    if (!isChoice(item, items)) throw new Error("Unknown item");
+    if (!needs || !suits(needs, items)(item)) throw new Error("That doesn't fit your food needs");
+    const added = Object.keys(exchanges[recipeId]?.added ?? {});
+    if (!added.includes(item) && added.length >= MAX_ADDED) throw new Error(`You can add up to ${MAX_ADDED} ingredients to a recipe`);
+    await orm.insert(recipeAdditions).values({ userId: me, recipeId, item, qty })
+      .onConflictDoUpdate({ target: [recipeAdditions.userId, recipeAdditions.recipeId, recipeAdditions.item], set: { qty } });
+  });
+
+/** Deletes a recipe with its ratings, tags and changed ingredients, and takes it off every plan. The owner's can be on anyone's. */
 export const deleteRecipe = createServerFn({ method: "POST" })
   .middleware([authed]).validator(rowId)
   .handler(async ({ data, context }) => {
@@ -357,6 +385,7 @@ export const deleteRecipe = createServerFn({ method: "POST" })
       orm.delete(ratings).where(eq(ratings.recipeId, recipeId)),
       orm.delete(recipeTags).where(eq(recipeTags.recipeId, recipeId)),
       orm.delete(recipeExchanges).where(eq(recipeExchanges.recipeId, recipeId)),
+      orm.delete(recipeAdditions).where(eq(recipeAdditions.recipeId, recipeId)),
     ]);
   });
 

@@ -1,10 +1,16 @@
 // Ingredients people swap in a recipe because they'd rather have something else, like cheddar for a hard cheese. Swaps for food needs are
-// separate (SWAPS in lib/needs.ts), and those still decide: menuFor ignores an exchange that doesn't suit the household.
-import { baseId, ingredient, INGREDIENTS, isCustom, type Item, type Ingredient, type Items } from "./food";
+// separate (SWAPS in lib/needs.ts), and those still decide: menuFor ignores an exchange that doesn't suit the household. Foods they add
+// to a recipe, like beef mince in a lentil bolognese, work the same way.
+import { baseId, ingredient, INGREDIENTS, isCustom, RECIPES, type Item, type Ingredient, type Items } from "./food";
 import { foodNames, gramsEach } from "./recipes";
 
-/** By recipe id, then by the recipe's own ingredient (its `baseId`): what to use instead, or "" to leave it out. */
-export type Exchanges = Record<string, Record<string, string>>;
+/**
+ * What someone changed, by recipe id. `swaps` are by the recipe's own ingredient (its `baseId`): what to use instead, or "" to leave it out.
+ * `added` is how much of each extra food goes in, for one portion in the food's own unit.
+ */
+export type Exchanges = Record<string, { swaps?: Record<string, string>; added?: Record<string, number> }>;
+/** How many foods someone can add to one recipe, and how much of one, for one portion. */
+export const MAX_ADDED = 20, MAX_AMOUNT = 5000;
 
 /** How much does the job of 1g of the ordinary food, for ones that are stronger or that swell up when cooked. */
 const STRENGTH: Record<string, number> = {
@@ -108,6 +114,12 @@ export function options(from: string, typed: string, items: Items, suits: (id: s
     const rows = ALIKE.filter((r) => r.includes(base)).sort((a, b) => Number(b[0] === base) - Number(a[0] === base));
     return [...new Set(rows.flat())].filter(can).map((id) => ingredient(id, items));
   }
+  return search(typed, items, can);
+}
+/** Every food with the typed words in one of its names. `can` leaves out ones that won't do. */
+export function search(typed: string, items: Items, can: (id: string) => boolean): (Ingredient | Item)[] {
+  const want = words(typed);
+  if (!want.length) return [];
   const all = [...Object.values(INGREDIENTS), ...Object.values(items).filter((i) => !i.of)];
   const found = all.filter((i) => can(i.id) && foodNames(i.id, items).some((name) => {
     const has = words(name);
@@ -115,6 +127,11 @@ export function options(from: string, typed: string, items: Items, suits: (id: s
   }));
   const starts = (i: Ingredient) => Number(i.name.toLowerCase().startsWith(want[0]));
   return found.sort((a, b) => starts(b) - starts(a) || a.name.localeCompare(b.name));
+}
+/** How much of a food our recipes usually have for one portion, to start from when adding it. Null when none use it. */
+export function usualAmount(id: string): number | null {
+  const all = RECIPES.flatMap((x) => x.uses[id] ?? []).sort((a, b) => a - b);
+  return all.length ? all[Math.floor(all.length / 2)] : null;
 }
 /** Every id in the rows above, for the tests. */
 export const ALIKE_IDS = [...new Set(ALIKE.flat())];

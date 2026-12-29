@@ -23,6 +23,7 @@ export function RecipeDetails({ recipe, household: h, needs, pricing, days = 1, 
   const uncounted = noNutrition(recipe, pricing.items);
   const noPrice = unpriced(uncounted, pricing);
   const portions = h.people * h.size * days;
+  const serves = `${h.people} ${h.people === 1 ? "person" : "people"}${days > 1 ? `, ${days} days` : ""}`;
   return (
     <>
       <p className="muted">
@@ -44,10 +45,11 @@ export function RecipeDetails({ recipe, household: h, needs, pricing, days = 1, 
       )}
       <LabelNote needs={needs} />
       {children}
-      <h3>Ingredients for {h.people} {h.people === 1 ? "person" : "people"}{days > 1 && `, ${days} days`}</h3>
-      <Ingredients recipe={recipe} portions={portions} needs={needs} pricing={pricing} />
+      <h3>Ingredients for {serves}</h3>
+      <Ingredients recipe={recipe} portions={portions} serves={serves} needs={needs} pricing={pricing} />
       <Shares eaters={h.eaters} />
       <h3>Method</h3>
+      {recipe.added && <p className="note">These steps don't mention the {names(recipe.added.map((a) => a.id))} you added. Cook any raw meat or fish all the way through.</p>}
       <ol className="plain">{recipe.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
     </>
   );

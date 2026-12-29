@@ -10,14 +10,15 @@ import { ErrorLine, list, useRun } from "./ui";
 
 type Row = { key: number; qty: string; unit: Unit; name: string; /** the exact product they chose, and its name */ product?: number; label?: string; /** the line on the website it was read from */ said?: string };
 
-/** Adds a recipe, or changes `recipe`. A new one can start from a `draft` read from a website. */
-export function RecipeForm({ recipe, draft, categories, items, base, onDone }: { recipe?: OwnRecipe; draft?: WebRecipe; /** ones they've made up */ categories: string[]; items: Items; base: Record<string, BasePrice>; onDone: () => void }) {
+/** Adds a recipe, or changes `recipe`. A new one can start from a `draft` read from a website, or a `copy` of another recipe. */
+export function RecipeForm({ recipe, draft, copy, categories, items, base, onDone, onCancel = onDone }: { recipe?: OwnRecipe; draft?: WebRecipe; copy?: RecipeInput; /** ones they've made up */ categories: string[]; items: Items; base: Record<string, BasePrice>; onDone: () => void; onCancel?: () => void }) {
   const { run, busy, error } = useRun();
   const [wrong, setWrong] = useState<string | null>(null);
   const next = useRef(1000);
-  const start = recipe ?? draft;
+  const saved = recipe ?? copy;
+  const start = saved ?? draft;
   const [rows, setRows] = useState<Row[]>(() =>
-    recipe ? recipe.ingredients.map((l, key) => ({ ...l, key, qty: String(+l.qty.toFixed(3)), label: l.product ? items[productId(l.product)]?.name : undefined }))
+    saved ? saved.ingredients.map((l, key) => ({ ...l, key, qty: String(+l.qty.toFixed(3)), label: l.product ? items[productId(l.product)]?.name : undefined }))
       : draft?.ingredients.length ? draft.ingredients.map((l, key) => ({ ...l, key, qty: l.qty === null ? "" : String(+l.qty.toFixed(3)) }))
       : [0, 1, 2].map((key) => ({ key, qty: "", unit: "g", name: "" })));
   const [steps, setSteps] = useState(() => (start?.steps.length ? start.steps : ["", ""]).map((text, key) => ({ key, text })));
@@ -66,7 +67,7 @@ export function RecipeForm({ recipe, draft, categories, items, base, onDone }: {
             </select>
           </label>
           <label>Category (optional)
-            <input name="category" list="categories" maxLength={LIMITS.category} defaultValue={recipe?.category ?? ""} placeholder="Pick or type one" />
+            <input name="category" list="categories" maxLength={LIMITS.category} defaultValue={saved?.category ?? ""} placeholder="Pick or type one" />
             <datalist id="categories">{[...new Set([...CATEGORIES, ...categories])].map((c) => <option key={c} value={c} />)}</datalist>
           </label>
           <label>Servings<input name="servings" required inputMode="numeric" defaultValue={start?.servings ?? ""} placeholder="4" /></label>
@@ -125,7 +126,7 @@ export function RecipeForm({ recipe, draft, categories, items, base, onDone }: {
       <ErrorLine error={wrong ?? error} />
       <div className="row">
         <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save recipe"}</button>
-        <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
       </div>
     </form>
     {picker && pickerId && (

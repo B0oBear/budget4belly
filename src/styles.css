@@ -479,3 +479,9 @@ button.more:hover, button.more[aria-expanded="true"] { background: var(--track);
 .tag-editor input { flex: 1 1 160px; }
 .tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .tags li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 2px 14px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--bg); overflow-wrap: anywhere; }
+
+/* The page reaches the screen's edges on phones (viewport-fit=cover), so keep it clear of the notch, on its side too. */
+body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+.topbar { padding-top: calc(10px + env(safe-area-inset-top)); }
+.topbar nav.tabs { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+.trolley { top: env(safe-area-inset-top); }

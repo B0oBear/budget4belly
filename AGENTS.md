@@ -84,11 +84,14 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   else is a custom ingredient (`my:<g|ml|item>:<name>`, `lib/food.ts`) with no known price or allergens: plans never pick it
   by themselves until it's priced, nor when the household has food needs.
 - `src/lib/importMeals.ts` — reads the filled-in `public/meal-template.xlsx`/`.txt` in the browser. Change their headings together.
-- `src/lib/exportList.ts` — what "Export to…" on `/shopping` takes away (`components/ExportList.tsx`), as text. `lib/docx.ts` writes the same as a
-  Word document. Both run in the browser.
 - `src/lib/webRecipe.ts` — reads a recipe from a website's schema.org data into a draft, which opens in `RecipeForm` to be checked and saved. `server/webRecipe.ts` fetches the page:
   every link and redirect goes through `checkLink`, so it only opens public websites. An ingredient with no amount stays in the form with a blank one, never dropped, because it could be an allergen.
   The owner can't use it (page and server): their recipes go to everyone, which would publish another website's text. Anyone else's stay private to them. Keep it that way if sharing changes.
+- `src/lib/exportList.ts` — what "Export to…" on `/shopping` takes away (`components/ExportList.tsx`), as text. `lib/docx.ts` writes the same as a
+  Word document. Both run in the browser.
+- The app can be installed on a phone's home screen: `public/manifest.webmanifest`, the icons beside it (drawn from `favicon.svg` on a plain cream square), and
+  `components/InstallApp.tsx` ("Install" in the account menu, steps for iPhones, the status bar's colour). `public/sw.js` only shows a "You're offline" page: don't
+  cache pages or server functions in it, they hold people's own data. Anything fixed to a screen edge needs `env(safe-area-inset-*)`.
 - `src/start.ts` — request middleware: CSRF check for non-GET requests, then the schema migrations.
 - `drizzle/` — migrations drizzle-kit generated from `schema.ts` (`NNNN_*.sql`, `meta/`, `migrations.js`), plus
   `migrations.d.ts` (their type; yours). Commit all of it; never edit or delete a migration that has been deployed.

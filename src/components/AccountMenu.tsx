@@ -1,6 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut, type User } from "../server/auth";
+import { InstallSteps, isInstalled, promptInstall } from "./InstallApp";
 import { ThemePicker } from "./ThemePicker";
 import { ThemeToggle } from "./ui";
 
@@ -30,6 +31,7 @@ const PRICES = { to: "/prices", label: "Prices", icon: <Icon><path d="M3 12V3h9l
 export function AccountMenu({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
   const [theming, setTheming] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -88,6 +90,12 @@ export function AccountMenu({ user }: { user: User }) {
             <span>Colour themes</span>
             <button type="button" className="small secondary" onClick={() => { setOpen(false); setTheming(true); }}>Choose</button>
           </div>
+          {!isInstalled() && (
+            <div className="account-foot">
+              <span>Use it like an app</span>
+              <button type="button" className="small secondary" onClick={async () => { setOpen(false); if (!(await promptInstall())) setInstalling(true); }}>Install</button>
+            </div>
+          )}
           <div className="account-foot">
             <span>
               Signed in as
@@ -107,6 +115,7 @@ export function AccountMenu({ user }: { user: User }) {
           </div>
         </div>
       )}
+      {installing && <InstallSteps onClose={() => { setInstalling(false); trigger.current?.focus(); }} />}
       {theming && <ThemePicker onClose={() => { setTheming(false); trigger.current?.focus(); }} />}
     </div>
   );

@@ -36,6 +36,9 @@ export type Ingredient = {
   protein: number;
   /** v: fruit or veg. p: beans and pulses, which count as one portion a day at most. */
   veg: "v" | "p" | "";
+  /** In grams, like protein. Carbs don't include fibre. Not set when we don't know: items the owner added and people's own ingredients. */
+  carbs?: number;
+  fat?: number;
 };
 
 export type Level = "no" | "maybe" | "yes";
@@ -56,290 +59,290 @@ export type Item = Ingredient & {
 /** By id. Pages and server functions load these from the database and pass them down. */
 export type Items = Record<string, Item>;
 
-// id|name|pack|unit|price|aisle|kcal|protein|veg. What each one contains is in lib/needs.ts: add new rows there too.
+// id|name|pack|unit|price|aisle|kcal|protein|veg|carbs|fat. What each one contains is in lib/needs.ts: add new rows there too.
 const ROWS = `
-onion|Onions|1000|g|100|Fruit and veg|40|1.1|v
-garlic|Garlic|10|cloves|25|Fruit and veg|4|0.2|
-carrot|Carrots|1000|g|70|Fruit and veg|41|0.9|v
-potato|Potatoes|2000|g|160|Fruit and veg|77|2|
-sweetpotato|Sweet potatoes|1000|g|120|Fruit and veg|86|1.6|v
-cabbage|Cabbage|800|g|80|Fruit and veg|25|1.3|v
-banana|Bananas|5|bananas|90|Fruit and veg|95|1.1|v
-apple|Apples|6|apples|130|Fruit and veg|70|0.4|v
-bread|Bread|20|slices|90|Bakery|90|4|
-wraps|Wraps|8|wraps|130|Bakery|180|5|
-milk|Milk|2272|ml|165|Fridge|47|3.5|
-yogurt|Natural yogurt|500|g|90|Fridge|65|5|
-cheese|Cheddar|350|g|260|Fridge|410|25|
-eggs|Eggs|12|eggs|260|Fridge|75|7|
-tofu|Firm tofu|300|g|160|Fridge|125|13|
-chicken|Boneless chicken thighs|600|g|420|Fridge|150|19|
-mince|Turkey mince|500|g|330|Fridge|125|22|
-peas|Frozen peas|900|g|160|Freezer|80|6|v
-spinach|Frozen spinach|900|g|180|Freezer|25|3|v
-corn|Frozen sweetcorn|900|g|170|Freezer|85|3|v
-broccoli|Frozen broccoli|900|g|150|Freezer|33|3|v
-peppers|Frozen sliced peppers|500|g|130|Freezer|27|1|v
-berries|Frozen mixed berries|500|g|230|Freezer|45|1|v
-fish|Frozen white fish fillets|520|g|330|Freezer|78|17|
-oats|Porridge oats|1000|g|125|Cupboard|370|11|
-oatdrink|Oat drink|1000|ml|99|Cupboard|45|1|
-rice|Rice|1000|g|130|Cupboard|355|7|
-pasta|Pasta|500|g|85|Cupboard|340|12|
-noodles|Noodles (no egg)|250|g|100|Cupboard|340|12|
-lentils|Dried red lentils|500|g|130|Cupboard|350|24|p
-chickpeas|Tinned chickpeas (drained)|240|g|55|Cupboard|120|7|p
-kidney|Tinned kidney beans (drained)|240|g|55|Cupboard|105|8|p
-beans|Baked beans|400|g|50|Cupboard|80|4.7|p
-tomatoes|Tinned chopped tomatoes|400|g|50|Cupboard|22|1.2|v
-coconut|Light coconut milk|400|ml|90|Cupboard|75|0.8|
-tuna|Tinned tuna (drained)|110|g|85|Cupboard|110|25|
-sardines|Sardines in tomato sauce|120|g|65|Cupboard|160|17|
-pb|Peanut butter|340|g|150|Cupboard|600|25|
-stock|Vegetable stock cubes|10|stock cubes|70|Cupboard|25|1|
-soy|Soy sauce|150|ml|70|Cupboard|60|8|
-oil|Vegetable oil|1000|ml|199|Cupboard|828|0|
-curry|Curry powder|80|g|100|Cupboard|325|13|
-paprika|Smoked paprika|50|g|100|Cupboard|290|14|
-herbs|Dried mixed herbs|18|g|80|Cupboard|270|9|
-cumin|Ground cumin|40|g|90|Cupboard|375|18|
-gfbread|Gluten-free bread|12|slices|220|Bakery|100|2|
-gfveganbread|Gluten-free vegan bread|12|slices|270|Bakery|95|2|
-corntortillas|Corn tortillas|8|tortillas|180|Bakery|130|3|
-gfpasta|Gluten-free pasta|500|g|130|Cupboard|350|7|
-ricenoodles|Rice noodles|250|g|130|Cupboard|350|7|
-gfoats|Gluten-free oats|450|g|170|Cupboard|370|11|
-tamari|Gluten-free tamari soy sauce|150|ml|220|Cupboard|60|10|
-lfmilk|Lactose-free milk|1000|ml|130|Fridge|45|3.5|
-lfcheese|Lactose-free cheddar|200|g|230|Fridge|410|25|
-lfyogurt|Lactose-free yogurt|450|g|150|Fridge|60|5|
-dfcheese|Dairy-free cheese|200|g|230|Fridge|290|0.5|
-soyayogurt|Plain soya yogurt|500|g|140|Fridge|50|4|
-coconutyogurt|Coconut yogurt|350|g|220|Fridge|110|1|
-soyadrink|Soya drink|1000|ml|110|Cupboard|33|3.3|
-ricedrink|Rice drink|1000|ml|150|Cupboard|47|0.3|
-springonion|Spring onions|100|g|60|Fruit and veg|28|2|v
-freshpeppers|Fresh peppers|450|g|180|Fruit and veg|28|1|v
-cherrytomatoes|Cherry tomatoes|330|g|110|Fruit and veg|20|0.9|v
-cucumber|Cucumber|330|g|90|Fruit and veg|15|0.7|v
-salad|Salad leaves|120|g|100|Fruit and veg|18|1.5|v
-rocket|Rocket|70|g|90|Fruit and veg|25|2.6|v
-freshspinach|Fresh spinach|240|g|130|Fruit and veg|23|2.8|v
-kale|Kale|200|g|100|Fruit and veg|35|3.4|v
-celery|Celery|360|g|75|Fruit and veg|14|0.7|v
-courgette|Courgettes|600|g|150|Fruit and veg|18|1.6|v
-aubergine|Aubergine|280|g|90|Fruit and veg|22|1|v
-mushrooms|Mushrooms|300|g|110|Fruit and veg|20|2.5|v
-tenderstem|Tenderstem broccoli|200|g|170|Fruit and veg|35|3.5|v
-cauliflower|Cauliflower|700|g|120|Fruit and veg|28|2.3|v
-greenbeans|Green beans|220|g|110|Fruit and veg|28|1.9|v
-asparagus|Asparagus|230|g|220|Fruit and veg|24|2.6|v
-squash|Butternut squash|1000|g|150|Fruit and veg|42|1|v
-beetroot|Cooked beetroot|250|g|80|Fruit and veg|45|1.7|v
-leek|Leeks|500|g|140|Fruit and veg|27|1.6|v
-pakchoi|Pak choi|250|g|120|Fruit and veg|15|1.5|v
-beansprouts|Beansprouts|300|g|75|Fruit and veg|31|3|v
-sugarsnaps|Sugar snap peas|160|g|130|Fruit and veg|38|3|v
-fennel|Fennel|250|g|110|Fruit and veg|25|1.1|v
-parsnip|Parsnips|500|g|80|Fruit and veg|70|1.7|v
-radish|Radishes|200|g|70|Fruit and veg|16|0.7|v
-avocado|Avocados|280|g|170|Fruit and veg|170|2|v
-ginger|Fresh ginger|100|g|40|Fruit and veg|60|1.7|
-freshherbs|Fresh herbs|30|g|70|Fruit and veg|35|3|
-lemon|Lemons|4|lemons|90|Fruit and veg|8|0.1|
-lime|Limes|4|limes|100|Fruit and veg|8|0.1|
-pear|Pears|4|pears|160|Fruit and veg|82|0.6|v
-orange|Oranges|5|oranges|170|Fruit and veg|68|1.4|v
-satsuma|Satsumas|7|satsumas|150|Fruit and veg|36|0.7|v
-strawberries|Strawberries|400|g|250|Fruit and veg|33|0.7|v
-blueberries|Blueberries|150|g|180|Fruit and veg|55|0.7|v
-raspberries|Raspberries|150|g|200|Fruit and veg|45|1.2|v
-grapes|Grapes|500|g|200|Fruit and veg|68|0.6|v
-mango|Mango|250|g|100|Fruit and veg|62|0.7|v
-kiwi|Kiwis|6|kiwis|120|Fruit and veg|42|0.8|v
-plum|Plums|6|plums|140|Fruit and veg|28|0.4|v
-melon|Melon|700|g|220|Fruit and veg|32|0.7|v
-peach|Peaches or nectarines|500|g|170|Fruit and veg|42|1|v
-rye|Rye bread|10|slices|150|Bakery|108|3.5|
-pitta|Pittas|6|pittas|70|Bakery|150|6|
-gfpitta|Gluten-free pittas|4|pittas|260|Bakery|150|3|
-bagelthins|Wholemeal bagel thins|6|bagel thins|170|Bakery|113|4.5|
-greekyogurt|0% Greek yogurt|500|g|150|Fridge|57|10|
-skyr|Plain skyr|450|g|170|Fridge|62|11|
-feta|Feta|200|g|180|Fridge|250|16|
-mozzarella|Mozzarella|125|g|80|Fridge|170|20|
-cottagecheese|Low-fat cottage cheese|300|g|130|Fridge|75|11|
-ricotta|Ricotta|250|g|160|Fridge|140|8|
-halloumi|Light halloumi|225|g|240|Fridge|250|24|
-hardcheese|Vegetarian Italian-style hard cheese|200|g|280|Fridge|390|32|
-softcheese|Light soft cheese|200|g|120|Fridge|150|8|
-dfsoftcheese|Dairy-free soft cheese|170|g|220|Fridge|220|3|
-hummus|Reduced-fat hummus|200|g|120|Fridge|190|7|
-tempeh|Tempeh|200|g|250|Fridge|180|19|
-chickenbreast|Chicken breasts|600|g|480|Fridge|108|24|
-turkeysteak|Turkey breast steaks|400|g|400|Fridge|107|24|
-beefmince|Lean beef mince (5% fat)|500|g|500|Fridge|125|21|
-beefsteak|Lean beef steak|300|g|550|Fridge|130|22|
-pork|Pork tenderloin|450|g|450|Fridge|120|22|
-salmon|Salmon fillets|240|g|450|Fridge|208|20|
-smokedsalmon|Smoked salmon|100|g|330|Fridge|180|23|
-mackerel|Smoked mackerel|200|g|300|Fridge|310|20|
-trout|Trout fillets|240|g|450|Fridge|140|20|
-cod|Cod fillets|280|g|500|Fridge|80|18|
-haddock|Smoked haddock fillets|280|g|480|Fridge|85|19|
-prawns|Cooked prawns|180|g|350|Fridge|75|17|
-edamame|Frozen edamame beans|500|g|230|Freezer|125|11|p
-quinoa|Quinoa|300|g|180|Cupboard|365|14|
-bulgur|Bulgur wheat|500|g|150|Cupboard|345|12|
-couscous|Couscous|500|g|130|Cupboard|350|13|
-barley|Pearl barley|500|g|100|Cupboard|350|9|
-granola|No-added-sugar granola|500|g|280|Cupboard|430|11|
-wheatbiscuits|Wholewheat breakfast biscuits|24|biscuits|180|Cupboard|69|2.3|
-oatcakes|Oatcakes|24|oatcakes|130|Cupboard|44|1.1|
-ricecakes|Plain rice cakes|16|rice cakes|80|Cupboard|29|0.6|
-popcorn|Popping corn|500|g|130|Cupboard|375|11|
-blackbeans|Tinned black beans (drained)|240|g|65|Cupboard|105|7|p
-whitebeans|Tinned cannellini or butter beans (drained)|240|g|65|Cupboard|95|7|p
-greenlentils|Tinned green lentils (drained)|240|g|75|Cupboard|95|8|p
-puylentils|Ready-cooked puy lentils|250|g|170|Cupboard|150|11|p
-passata|Passata|500|g|70|Cupboard|30|1.4|v
-tomatopuree|Tomato purée|200|g|75|Cupboard|85|4.5|
-olives|Pitted olives|160|g|110|Cupboard|150|1|
-capers|Capers|100|g|130|Cupboard|25|2|
-apricots|Dried apricots|250|g|200|Cupboard|240|3.5|
-raisins|Raisins|500|g|150|Cupboard|300|3|
-dates|Dried dates|250|g|160|Cupboard|285|2.4|
-almonds|Almonds|200|g|220|Cupboard|600|21|
-walnuts|Walnuts|200|g|230|Cupboard|670|15|
-cashews|Cashews|200|g|240|Cupboard|580|18|
-peanuts|Unsalted peanuts|200|g|110|Cupboard|590|26|
-pumpkinseeds|Pumpkin seeds|150|g|170|Cupboard|575|30|
-chia|Chia seeds|150|g|190|Cupboard|440|17|
-sesameseeds|Sesame seeds|100|g|110|Cupboard|600|18|
-almondbutter|Almond butter|170|g|300|Cupboard|620|21|
-tahini|Tahini|300|g|270|Cupboard|620|20|
-sesameoil|Toasted sesame oil|250|ml|230|Cupboard|828|0|
-miso|White miso paste|150|g|250|Cupboard|190|11|
-honey|Honey|340|g|130|Cupboard|320|0|
-maple|Maple syrup|330|g|350|Cupboard|260|0|
-dijon|Dijon mustard|200|g|80|Cupboard|150|7|
-vinegar|Balsamic or wine vinegar|250|ml|130|Cupboard|50|0|
-harissa|Harissa paste|90|g|160|Cupboard|110|2.5|
-gochujang|Gochujang|200|g|280|Cupboard|200|5|
-sriracha|Sriracha|250|g|200|Cupboard|110|1.5|
-thaipaste|Vegan Thai green curry paste|190|g|180|Cupboard|110|2|
-pesto|Vegetarian basil pesto|190|g|130|Cupboard|400|5|
-dfpesto|Dairy-free basil pesto|190|g|250|Cupboard|400|4|
-cocoa|Cocoa powder|250|g|220|Cupboard|320|20|
-darkchocolate|Dark chocolate (70%)|100|g|130|Cupboard|580|8|
-chilli|Chilli powder or flakes|40|g|90|Cupboard|290|13|
-cinnamon|Ground cinnamon|40|g|90|Cupboard|250|4|
-coriander|Ground coriander|35|g|90|Cupboard|300|12|
-turmeric|Ground turmeric|45|g|90|Cupboard|310|10|
-butter|Butter|250|g|199|Fridge|745|0.6|
-spreadable|Spreadable butter|500|g|350|Fridge|680|0.5|
-dfspread|Dairy-free spread|500|g|200|Fridge|530|0.2|
-doublecream|Double cream|300|ml|150|Fridge|465|1.6|
-cremefraiche|Crème fraîche|300|ml|140|Fridge|300|2.2|
-eggnoodles|Egg noodles|250|g|100|Cupboard|350|12|
-wholegreek|Greek yogurt|500|g|150|Fridge|120|5|
-redleicester|Red Leicester|400|g|300|Fridge|400|24|
-parmesan|Parmesan and Grana Padano|200|g|350|Fridge|400|33|
-brie|Brie|200|g|170|Fridge|340|19|
-paneer|Paneer|225|g|220|Fridge|320|20|
-bacon|Bacon|300|g|250|Fridge|215|17|
-sausages|Pork sausages|400|g|250|Fridge|270|14|
-gammon|Gammon|750|g|450|Fridge|160|20|
-porkchops|Pork chops and loin steaks|700|g|450|Fridge|200|21|
-dicedpork|Diced pork|600|g|400|Fridge|120|22|
-wholechicken|Whole chicken|1500|g|500|Fridge|170|19|
-chickendrumsticks|Chicken drumsticks and legs|1000|g|270|Fridge|160|18|
-dicedbeef|Diced beef|400|g|500|Fridge|135|22|
-mince15|Beef mince|500|g|400|Fridge|200|19|
-tomato|Tomatoes|400|g|100|Fruit and veg|20|0.7|v
-lettuce|Lettuce|400|g|80|Fruit and veg|14|1|v
-sprouts|Brussels sprouts|500|g|100|Fruit and veg|43|3.4|v
-swede|Swede|600|g|70|Fruit and veg|24|0.8|v
-rawbeetroot|Fresh beetroot|500|g|100|Fruit and veg|38|1.7|v
-shallots|Shallots|300|g|110|Fruit and veg|35|1.5|v
-freshbroccoli|Fresh broccoli|350|g|80|Fruit and veg|33|3.5|v
-freshchilli|Fresh chillies|60|g|60|Fruit and veg|30|1.8|
-mangetout|Mangetout|160|g|130|Fruit and veg|35|3.2|v
-frozenonion|Frozen chopped onions|650|g|150|Freezer|38|1.1|v
-frozengreenbeans|Frozen green beans|750|g|150|Freezer|28|1.9|v
-chips|Frozen oven chips|1500|g|250|Freezer|150|2.3|
-frozenstrawberries|Frozen strawberries|350|g|200|Freezer|30|0.7|v
-frozenblueberries|Frozen blueberries|350|g|230|Freezer|50|0.8|v
-naan|Naan breads|2|naans|100|Bakery|350|11|
-bagels|Bagels|5|bagels|120|Bakery|230|9|
-garlicbread|Garlic bread|340|g|120|Freezer|340|8|
-flour|Plain flour|1500|g|85|Cupboard|350|10|
-selfraising|Self-raising flour|1500|g|85|Cupboard|345|10|
-breadflour|Bread flour|1500|g|140|Cupboard|355|12|
-cornflour|Cornflour|250|g|110|Cupboard|355|0.5|
-sugar|Sugar|1000|g|110|Cupboard|400|0|
-icingsugar|Icing sugar|500|g|140|Cupboard|398|0|
-bakingpowder|Baking powder|170|g|120|Cupboard|100|5|
-bicarb|Bicarbonate of soda|200|g|110|Cupboard|0|0|
-salt|Salt|750|g|65|Cupboard|0|0|
-blackpepper|Ground black pepper|50|g|130|Cupboard|260|11|
-garlicgranules|Garlic granules|50|g|90|Cupboard|340|16|
-oliveoil|Olive oil|500|ml|450|Cupboard|828|0|
-spaghetti|Spaghetti|500|g|75|Cupboard|350|12|
-lasagne|Lasagne sheets|375|g|90|Cupboard|350|12|
-gnocchi|Gnocchi|500|g|120|Cupboard|165|4|
-paella|Risotto and paella rice|500|g|150|Cupboard|350|7|
-drychickpeas|Dried chickpeas|1000|g|250|Cupboard|350|20|p
-greendrylentils|Dried green lentils|500|g|150|Cupboard|340|24|p
-splitpeas|Dried split peas|500|g|110|Cupboard|340|23|p
-blackeyebeans|Tinned black-eye beans (drained)|240|g|65|Cupboard|100|7|p
-tinnedcorn|Tinned sweetcorn (drained)|165|g|60|Cupboard|80|2.7|v
-tinnedpeas|Tinned peas (drained)|180|g|50|Cupboard|70|5|v
-pastasauce|Tomato pasta sauce|500|g|90|Cupboard|45|1.3|
-currypaste|Red Thai curry paste|200|g|180|Cupboard|120|2|
-ketchup|Tomato ketchup|460|g|120|Cupboard|100|1.2|
-mayo|Mayonnaise|500|g|160|Cupboard|700|1|
-gravy|Gravy granules|300|g|130|Cupboard|400|5|
-stuffing|Stuffing mix|170|g|80|Cupboard|350|10|
-jam|Jam|454|g|110|Cupboard|250|0.4|
-muesli|Muesli|1000|g|220|Cupboard|365|10|
-cornflakes|Corn flakes|500|g|120|Cupboard|378|7|
-crackers|Cream crackers|300|g|80|Cupboard|440|9|
-almonddrink|Almond drink|1000|ml|130|Cupboard|15|0.5|
-groundalmonds|Ground almonds|150|g|200|Cupboard|610|24|
-coconutmilkfull|Coconut milk|400|ml|90|Cupboard|180|1.5|
-turmericroot|Fresh turmeric|100|g|120|Fruit and veg|60|1|
-coffee|Instant coffee|100|g|250|Cupboard|100|14|
-lamblegjoint|Lamb leg joint|2000|g|1300|Fridge|200|19|
-lambsteak|Lamb steaks and chops|200|g|450|Fridge|190|20|
-chickenwings|Chicken wings|1000|g|280|Fridge|190|18|
-cookedchicken|Cooked chicken|200|g|250|Fridge|120|24|
-porkjoint|Pork roasting joint|1500|g|700|Fridge|180|20|
-lambmince|Lamb mince|500|g|500|Fridge|200|18|
-dicedlamb|Diced lamb|400|g|650|Fridge|190|20|
-mascarpone|Mascarpone|250|g|180|Fridge|400|4|
-grapefruit|Grapefruit|3|grapefruit|150|Fruit and veg|45|0.8|v
-frozenraspberries|Frozen raspberries|300|g|230|Freezer|40|1.2|v
-frozenblackberries|Frozen blackberries|350|g|230|Freezer|35|1|v
-sardinesoil|Sardines in oil|120|g|70|Cupboard|210|23|
-tinnedmackerel|Tinned mackerel|125|g|110|Cupboard|210|16|
-tinnedpotato|Tinned new potatoes (drained)|345|g|60|Cupboard|60|1.3|
-tinnedcarrot|Tinned carrots (drained)|180|g|40|Cupboard|22|0.5|v
-chickenstock|Chicken stock cubes|10|stock cubes|100|Cupboard|25|1|
-beefstock|Beef stock cubes|10|stock cubes|100|Cupboard|25|1|
-oniongranules|Onion granules|50|g|90|Cupboard|340|9|
-garlicpuree|Garlic purée|90|g|110|Cupboard|200|4|
-peppercorns|Black peppercorns|100|g|200|Cupboard|260|11|
-cranberrysauce|Cranberry sauce|200|g|100|Cupboard|180|0.2|
-mintsauce|Mint sauce|180|g|120|Cupboard|100|1|
-applesauce|Apple sauce|280|g|100|Cupboard|110|0.2|
-mixednuts|Mixed nuts|200|g|200|Cupboard|610|18|`;
+onion|Onions|1000|g|100|Fruit and veg|40|1.1|v|8|0.1
+garlic|Garlic|10|cloves|25|Fruit and veg|4|0.2||0.7|0
+carrot|Carrots|1000|g|70|Fruit and veg|41|0.9|v|7.9|0.3
+potato|Potatoes|2000|g|160|Fruit and veg|77|2||17|0.1
+sweetpotato|Sweet potatoes|1000|g|120|Fruit and veg|86|1.6|v|18|0.2
+cabbage|Cabbage|800|g|80|Fruit and veg|25|1.3|v|4.1|0.3
+banana|Bananas|5|bananas|90|Fruit and veg|95|1.1|v|21|0.3
+apple|Apples|6|apples|130|Fruit and veg|70|0.4|v|16|0.2
+bread|Bread|20|slices|90|Bakery|90|4||16|0.9
+wraps|Wraps|8|wraps|130|Bakery|180|5||30|4.2
+milk|Milk|2272|ml|165|Fridge|47|3.5||4.8|1.7
+yogurt|Natural yogurt|500|g|90|Fridge|65|5||6.5|2.1
+cheese|Cheddar|350|g|260|Fridge|410|25||0.1|34.5
+eggs|Eggs|12|eggs|260|Fridge|75|7||0.1|5.2
+tofu|Firm tofu|300|g|160|Fridge|125|13||1.5|7.4
+chicken|Boneless chicken thighs|600|g|420|Fridge|150|19||0|8.2
+mince|Turkey mince|500|g|330|Fridge|125|22||0|4
+peas|Frozen peas|900|g|160|Freezer|80|6|v|10|1
+spinach|Frozen spinach|900|g|180|Freezer|25|3|v|0.8|0.6
+corn|Frozen sweetcorn|900|g|170|Freezer|85|3|v|15|1.2
+broccoli|Frozen broccoli|900|g|150|Freezer|33|3|v|2.8|0.6
+peppers|Frozen sliced peppers|500|g|130|Freezer|27|1|v|4.6|0.3
+berries|Frozen mixed berries|500|g|230|Freezer|45|1|v|8|0.2
+fish|Frozen white fish fillets|520|g|330|Freezer|78|17||0|0.9
+oats|Porridge oats|1000|g|125|Cupboard|370|11||60|7.5
+oatdrink|Oat drink|1000|ml|99|Cupboard|45|1||6.6|1.5
+rice|Rice|1000|g|130|Cupboard|355|7||78|1.1
+pasta|Pasta|500|g|85|Cupboard|340|12||69|1.5
+noodles|Noodles (no egg)|250|g|100|Cupboard|340|12||69|1.4
+lentils|Dried red lentils|500|g|130|Cupboard|350|24|p|56|1.7
+chickpeas|Tinned chickpeas (drained)|240|g|55|Cupboard|120|7|p|16|2.4
+kidney|Tinned kidney beans (drained)|240|g|55|Cupboard|105|8|p|14|0.6
+beans|Baked beans|400|g|50|Cupboard|80|4.7|p|12.5|0.4
+tomatoes|Tinned chopped tomatoes|400|g|50|Cupboard|22|1.2|v|3.6|0.1
+coconut|Light coconut milk|400|ml|90|Cupboard|75|0.8||1.6|7.2
+tuna|Tinned tuna (drained)|110|g|85|Cupboard|110|25||0|1
+sardines|Sardines in tomato sauce|120|g|65|Cupboard|160|17||1.4|9.6
+pb|Peanut butter|340|g|150|Cupboard|600|25||13|49
+stock|Vegetable stock cubes|10|stock cubes|70|Cupboard|25|1||2.6|1.1
+soy|Soy sauce|150|ml|70|Cupboard|60|8||6.5|0.1
+oil|Vegetable oil|1000|ml|199|Cupboard|828|0||0|92
+curry|Curry powder|80|g|100|Cupboard|325|13||26|14
+paprika|Smoked paprika|50|g|100|Cupboard|290|14||20|13
+herbs|Dried mixed herbs|18|g|80|Cupboard|270|9||25|7
+cumin|Ground cumin|40|g|90|Cupboard|375|18||34|18
+gfbread|Gluten-free bread|12|slices|220|Bakery|100|2||17|2.2
+gfveganbread|Gluten-free vegan bread|12|slices|270|Bakery|95|2||16|2
+corntortillas|Corn tortillas|8|tortillas|180|Bakery|130|3||25|1.6
+gfpasta|Gluten-free pasta|500|g|130|Cupboard|350|7||77|1.4
+ricenoodles|Rice noodles|250|g|130|Cupboard|350|7||79|0.6
+gfoats|Gluten-free oats|450|g|170|Cupboard|370|11||60|7.5
+tamari|Gluten-free tamari soy sauce|150|ml|220|Cupboard|60|10||4.5|0.1
+lfmilk|Lactose-free milk|1000|ml|130|Fridge|45|3.5||3.8|1.7
+lfcheese|Lactose-free cheddar|200|g|230|Fridge|410|25||0.1|34.5
+lfyogurt|Lactose-free yogurt|450|g|150|Fridge|60|5||5|2
+dfcheese|Dairy-free cheese|200|g|230|Fridge|290|0.5||22|22
+soyayogurt|Plain soya yogurt|500|g|140|Fridge|50|4||2.2|2.4
+coconutyogurt|Coconut yogurt|350|g|220|Fridge|110|1||6|9
+soyadrink|Soya drink|1000|ml|110|Cupboard|33|3.3||0.6|1.8
+ricedrink|Rice drink|1000|ml|150|Cupboard|47|0.3||9.7|0.8
+springonion|Spring onions|100|g|60|Fruit and veg|28|2|v|3.8|0.4
+freshpeppers|Fresh peppers|450|g|180|Fruit and veg|28|1|v|4.8|0.3
+cherrytomatoes|Cherry tomatoes|330|g|110|Fruit and veg|20|0.9|v|3.3|0.2
+cucumber|Cucumber|330|g|90|Fruit and veg|15|0.7|v|2.4|0.1
+salad|Salad leaves|120|g|100|Fruit and veg|18|1.5|v|1.7|0.3
+rocket|Rocket|70|g|90|Fruit and veg|25|2.6|v|2|0.6
+freshspinach|Fresh spinach|240|g|130|Fruit and veg|23|2.8|v|1.6|0.4
+kale|Kale|200|g|100|Fruit and veg|35|3.4|v|1.4|1.3
+celery|Celery|360|g|75|Fruit and veg|14|0.7|v|1.8|0.2
+courgette|Courgettes|600|g|150|Fruit and veg|18|1.6|v|2|0.3
+aubergine|Aubergine|280|g|90|Fruit and veg|22|1|v|2.8|0.3
+mushrooms|Mushrooms|300|g|110|Fruit and veg|20|2.5|v|1|0.4
+tenderstem|Tenderstem broccoli|200|g|170|Fruit and veg|35|3.5|v|3|0.5
+cauliflower|Cauliflower|700|g|120|Fruit and veg|28|2.3|v|3.4|0.5
+greenbeans|Green beans|220|g|110|Fruit and veg|28|1.9|v|3.2|0.4
+asparagus|Asparagus|230|g|220|Fruit and veg|24|2.6|v|2|0.5
+squash|Butternut squash|1000|g|150|Fruit and veg|42|1|v|8.2|0.1
+beetroot|Cooked beetroot|250|g|80|Fruit and veg|45|1.7|v|8.2|0.1
+leek|Leeks|500|g|140|Fruit and veg|27|1.6|v|3.9|0.4
+pakchoi|Pak choi|250|g|120|Fruit and veg|15|1.5|v|1.6|0.2
+beansprouts|Beansprouts|300|g|75|Fruit and veg|31|3|v|3.6|0.4
+sugarsnaps|Sugar snap peas|160|g|130|Fruit and veg|38|3|v|4.8|0.2
+fennel|Fennel|250|g|110|Fruit and veg|25|1.1|v|3|0.3
+parsnip|Parsnips|500|g|80|Fruit and veg|70|1.7|v|12.3|1
+radish|Radishes|200|g|70|Fruit and veg|16|0.7|v|2.2|0.2
+avocado|Avocados|280|g|170|Fruit and veg|170|2|v|2|17
+ginger|Fresh ginger|100|g|40|Fruit and veg|60|1.7||10|0.7
+freshherbs|Fresh herbs|30|g|70|Fruit and veg|35|3||2.5|0.7
+lemon|Lemons|4|lemons|90|Fruit and veg|8|0.1||1.4|0.1
+lime|Limes|4|limes|100|Fruit and veg|8|0.1||1.4|0.1
+pear|Pears|4|pears|160|Fruit and veg|82|0.6|v|17|0.2
+orange|Oranges|5|oranges|170|Fruit and veg|68|1.4|v|13.5|0.2
+satsuma|Satsumas|7|satsumas|150|Fruit and veg|36|0.7|v|7.5|0.1
+strawberries|Strawberries|400|g|250|Fruit and veg|33|0.7|v|6|0.3
+blueberries|Blueberries|150|g|180|Fruit and veg|55|0.7|v|11|0.3
+raspberries|Raspberries|150|g|200|Fruit and veg|45|1.2|v|5.5|0.5
+grapes|Grapes|500|g|200|Fruit and veg|68|0.6|v|15.4|0.2
+mango|Mango|250|g|100|Fruit and veg|62|0.7|v|14|0.3
+kiwi|Kiwis|6|kiwis|120|Fruit and veg|42|0.8|v|8|0.4
+plum|Plums|6|plums|140|Fruit and veg|28|0.4|v|6|0.1
+melon|Melon|700|g|220|Fruit and veg|32|0.7|v|7|0.1
+peach|Peaches or nectarines|500|g|170|Fruit and veg|42|1|v|9|0.2
+rye|Rye bread|10|slices|150|Bakery|108|3.5||18|0.9
+pitta|Pittas|6|pittas|70|Bakery|150|6||29|0.7
+gfpitta|Gluten-free pittas|4|pittas|260|Bakery|150|3||27|2.3
+bagelthins|Wholemeal bagel thins|6|bagel thins|170|Bakery|113|4.5||19|1.2
+greekyogurt|0% Greek yogurt|500|g|150|Fridge|57|10||4|0
+skyr|Plain skyr|450|g|170|Fridge|62|11||4.2|0.1
+feta|Feta|200|g|180|Fridge|250|16||1|20
+mozzarella|Mozzarella|125|g|80|Fridge|170|20||1.5|9.5
+cottagecheese|Low-fat cottage cheese|300|g|130|Fridge|75|11||4.5|1.4
+ricotta|Ricotta|250|g|160|Fridge|140|8||4|10
+halloumi|Light halloumi|225|g|240|Fridge|250|24||1.5|16.5
+hardcheese|Vegetarian Italian-style hard cheese|200|g|280|Fridge|390|32||0.5|28.8
+softcheese|Light soft cheese|200|g|120|Fridge|150|8||5|11
+dfsoftcheese|Dairy-free soft cheese|170|g|220|Fridge|220|3||6|20
+hummus|Reduced-fat hummus|200|g|120|Fridge|190|7||12|11
+tempeh|Tempeh|200|g|250|Fridge|180|19||6|8
+chickenbreast|Chicken breasts|600|g|480|Fridge|108|24||0|1.3
+turkeysteak|Turkey breast steaks|400|g|400|Fridge|107|24||0|1.2
+beefmince|Lean beef mince (5% fat)|500|g|500|Fridge|125|21||0|4.6
+beefsteak|Lean beef steak|300|g|550|Fridge|130|22||0|4.6
+pork|Pork tenderloin|450|g|450|Fridge|120|22||0|3.6
+salmon|Salmon fillets|240|g|450|Fridge|208|20||0|14
+smokedsalmon|Smoked salmon|100|g|330|Fridge|180|23||0.5|9.5
+mackerel|Smoked mackerel|200|g|300|Fridge|310|20||0|25.5
+trout|Trout fillets|240|g|450|Fridge|140|20||0|6.7
+cod|Cod fillets|280|g|500|Fridge|80|18||0|0.8
+haddock|Smoked haddock fillets|280|g|480|Fridge|85|19||0|0.9
+prawns|Cooked prawns|180|g|350|Fridge|75|17||0.2|0.7
+edamame|Frozen edamame beans|500|g|230|Freezer|125|11|p|6|5.5
+quinoa|Quinoa|300|g|180|Cupboard|365|14||60|6
+bulgur|Bulgur wheat|500|g|150|Cupboard|345|12||68|1.7
+couscous|Couscous|500|g|130|Cupboard|350|13||70|1.8
+barley|Pearl barley|500|g|100|Cupboard|350|9||72|1.6
+granola|No-added-sugar granola|500|g|280|Cupboard|430|11||56|16
+wheatbiscuits|Wholewheat breakfast biscuits|24|biscuits|180|Cupboard|69|2.3||13|0.4
+oatcakes|Oatcakes|24|oatcakes|130|Cupboard|44|1.1||5.8|1.7
+ricecakes|Plain rice cakes|16|rice cakes|80|Cupboard|29|0.6||6.1|0.2
+popcorn|Popping corn|500|g|130|Cupboard|375|11||62|4.5
+blackbeans|Tinned black beans (drained)|240|g|65|Cupboard|105|7|p|14|0.6
+whitebeans|Tinned cannellini or butter beans (drained)|240|g|65|Cupboard|95|7|p|13|0.5
+greenlentils|Tinned green lentils (drained)|240|g|75|Cupboard|95|8|p|13|0.6
+puylentils|Ready-cooked puy lentils|250|g|170|Cupboard|150|11|p|20|1.9
+passata|Passata|500|g|70|Cupboard|30|1.4|v|5|0.2
+tomatopuree|Tomato purée|200|g|75|Cupboard|85|4.5||14|0.4
+olives|Pitted olives|160|g|110|Cupboard|150|1||1|15.5
+capers|Capers|100|g|130|Cupboard|25|2||2|0.6
+apricots|Dried apricots|250|g|200|Cupboard|240|3.5||53|0.5
+raisins|Raisins|500|g|150|Cupboard|300|3||69|0.5
+dates|Dried dates|250|g|160|Cupboard|285|2.4||66|0.3
+almonds|Almonds|200|g|220|Cupboard|600|21||7|52
+walnuts|Walnuts|200|g|230|Cupboard|670|15||7|64
+cashews|Cashews|200|g|240|Cupboard|580|18||20|47
+peanuts|Unsalted peanuts|200|g|110|Cupboard|590|26||11|47
+pumpkinseeds|Pumpkin seeds|150|g|170|Cupboard|575|30||9|46
+chia|Chia seeds|150|g|190|Cupboard|440|17||4|31
+sesameseeds|Sesame seeds|100|g|110|Cupboard|600|18||8|53
+almondbutter|Almond butter|170|g|300|Cupboard|620|21||7|55
+tahini|Tahini|300|g|270|Cupboard|620|20||6|56
+sesameoil|Toasted sesame oil|250|ml|230|Cupboard|828|0||0|92
+miso|White miso paste|150|g|250|Cupboard|190|11||24|5
+honey|Honey|340|g|130|Cupboard|320|0||80|0
+maple|Maple syrup|330|g|350|Cupboard|260|0||65|0
+dijon|Dijon mustard|200|g|80|Cupboard|150|7||5|10.5
+vinegar|Balsamic or wine vinegar|250|ml|130|Cupboard|50|0||11|0
+harissa|Harissa paste|90|g|160|Cupboard|110|2.5||9|6
+gochujang|Gochujang|200|g|280|Cupboard|200|5||42|1
+sriracha|Sriracha|250|g|200|Cupboard|110|1.5||23|1
+thaipaste|Vegan Thai green curry paste|190|g|180|Cupboard|110|2||9|6.5
+pesto|Vegetarian basil pesto|190|g|130|Cupboard|400|5||6|39
+dfpesto|Dairy-free basil pesto|190|g|250|Cupboard|400|4||6|39.5
+cocoa|Cocoa powder|250|g|220|Cupboard|320|20||12|18.5
+darkchocolate|Dark chocolate (70%)|100|g|130|Cupboard|580|8||34|43
+chilli|Chilli powder or flakes|40|g|90|Cupboard|290|13||21|14
+cinnamon|Ground cinnamon|40|g|90|Cupboard|250|4||29|1.5
+coriander|Ground coriander|35|g|90|Cupboard|300|12||14|17
+turmeric|Ground turmeric|45|g|90|Cupboard|310|10||47|4
+butter|Butter|250|g|199|Fridge|745|0.6||0.6|82
+spreadable|Spreadable butter|500|g|350|Fridge|680|0.5||0.5|75
+dfspread|Dairy-free spread|500|g|200|Fridge|530|0.2||0.5|58.5
+doublecream|Double cream|300|ml|150|Fridge|465|1.6||1.6|50
+cremefraiche|Crème fraîche|300|ml|140|Fridge|300|2.2||2.5|31
+eggnoodles|Egg noodles|250|g|100|Cupboard|350|12||69|2.6
+wholegreek|Greek yogurt|500|g|150|Fridge|120|5||4.5|9
+redleicester|Red Leicester|400|g|300|Fridge|400|24||0.1|33.7
+parmesan|Parmesan and Grana Padano|200|g|350|Fridge|400|33||0.1|29.7
+brie|Brie|200|g|170|Fridge|340|19||0.5|29
+paneer|Paneer|225|g|220|Fridge|320|20||2|26
+bacon|Bacon|300|g|250|Fridge|215|17||0.5|16
+sausages|Pork sausages|400|g|250|Fridge|270|14||8|20
+gammon|Gammon|750|g|450|Fridge|160|20||0.5|8.5
+porkchops|Pork chops and loin steaks|700|g|450|Fridge|200|21||0|13
+dicedpork|Diced pork|600|g|400|Fridge|120|22||0|3.6
+wholechicken|Whole chicken|1500|g|500|Fridge|170|19||0|10.5
+chickendrumsticks|Chicken drumsticks and legs|1000|g|270|Fridge|160|18||0|9.8
+dicedbeef|Diced beef|400|g|500|Fridge|135|22||0|5.2
+mince15|Beef mince|500|g|400|Fridge|200|19||0|13.8
+tomato|Tomatoes|400|g|100|Fruit and veg|20|0.7|v|3.5|0.2
+lettuce|Lettuce|400|g|80|Fruit and veg|14|1|v|1.7|0.3
+sprouts|Brussels sprouts|500|g|100|Fruit and veg|43|3.4|v|4.5|0.8
+swede|Swede|600|g|70|Fruit and veg|24|0.8|v|4.5|0.2
+rawbeetroot|Fresh beetroot|500|g|100|Fruit and veg|38|1.7|v|7|0.1
+shallots|Shallots|300|g|110|Fruit and veg|35|1.5|v|6.8|0.1
+freshbroccoli|Fresh broccoli|350|g|80|Fruit and veg|33|3.5|v|3|0.5
+freshchilli|Fresh chillies|60|g|60|Fruit and veg|30|1.8||4|0.4
+mangetout|Mangetout|160|g|130|Fruit and veg|35|3.2|v|4.3|0.2
+frozenonion|Frozen chopped onions|650|g|150|Freezer|38|1.1|v|7.7|0.1
+frozengreenbeans|Frozen green beans|750|g|150|Freezer|28|1.9|v|3.2|0.4
+chips|Frozen oven chips|1500|g|250|Freezer|150|2.3||24|4.5
+frozenstrawberries|Frozen strawberries|350|g|200|Freezer|30|0.7|v|6|0.2
+frozenblueberries|Frozen blueberries|350|g|230|Freezer|50|0.8|v|10|0.4
+naan|Naan breads|2|naans|100|Bakery|350|11||59|7.5
+bagels|Bagels|5|bagels|120|Bakery|230|9||45|1.4
+garlicbread|Garlic bread|340|g|120|Freezer|340|8||42|15
+flour|Plain flour|1500|g|85|Cupboard|350|10||74|1.3
+selfraising|Self-raising flour|1500|g|85|Cupboard|345|10||72|1.3
+breadflour|Bread flour|1500|g|140|Cupboard|355|12||72|1.6
+cornflour|Cornflour|250|g|110|Cupboard|355|0.5||88|0.1
+sugar|Sugar|1000|g|110|Cupboard|400|0||100|0
+icingsugar|Icing sugar|500|g|140|Cupboard|398|0||99.5|0
+bakingpowder|Baking powder|170|g|120|Cupboard|100|5||20|0
+bicarb|Bicarbonate of soda|200|g|110|Cupboard|0|0||0|0
+salt|Salt|750|g|65|Cupboard|0|0||0|0
+blackpepper|Ground black pepper|50|g|130|Cupboard|260|11||39|3.3
+garlicgranules|Garlic granules|50|g|90|Cupboard|340|16||63|0.8
+oliveoil|Olive oil|500|ml|450|Cupboard|828|0||0|92
+spaghetti|Spaghetti|500|g|75|Cupboard|350|12||71|1.5
+lasagne|Lasagne sheets|375|g|90|Cupboard|350|12||71|1.5
+gnocchi|Gnocchi|500|g|120|Cupboard|165|4||35|0.5
+paella|Risotto and paella rice|500|g|150|Cupboard|350|7||78|1
+drychickpeas|Dried chickpeas|1000|g|250|Cupboard|350|20|p|50|5.4
+greendrylentils|Dried green lentils|500|g|150|Cupboard|340|24|p|50|1.6
+splitpeas|Dried split peas|500|g|110|Cupboard|340|23|p|53|1.8
+blackeyebeans|Tinned black-eye beans (drained)|240|g|65|Cupboard|100|7|p|14|0.6
+tinnedcorn|Tinned sweetcorn (drained)|165|g|60|Cupboard|80|2.7|v|14.5|1
+tinnedpeas|Tinned peas (drained)|180|g|50|Cupboard|70|5|v|9.5|0.7
+pastasauce|Tomato pasta sauce|500|g|90|Cupboard|45|1.3||6.8|1.2
+currypaste|Red Thai curry paste|200|g|180|Cupboard|120|2||10|7.5
+ketchup|Tomato ketchup|460|g|120|Cupboard|100|1.2||23|0.1
+mayo|Mayonnaise|500|g|160|Cupboard|700|1||1.5|76.5
+gravy|Gravy granules|300|g|130|Cupboard|400|5||58|16
+stuffing|Stuffing mix|170|g|80|Cupboard|350|10||65|4
+jam|Jam|454|g|110|Cupboard|250|0.4||61|0
+muesli|Muesli|1000|g|220|Cupboard|365|10||63|6.5
+cornflakes|Corn flakes|500|g|120|Cupboard|378|7||84|0.9
+crackers|Cream crackers|300|g|80|Cupboard|440|9||68|14
+almonddrink|Almond drink|1000|ml|130|Cupboard|15|0.5||0.3|1.2
+groundalmonds|Ground almonds|150|g|200|Cupboard|610|24||7|53
+coconutmilkfull|Coconut milk|400|ml|90|Cupboard|180|1.5||2.5|18
+turmericroot|Fresh turmeric|100|g|120|Fruit and veg|60|1||11|0.8
+coffee|Instant coffee|100|g|250|Cupboard|100|14||10|0.2
+lamblegjoint|Lamb leg joint|2000|g|1300|Fridge|200|19||0|13.8
+lambsteak|Lamb steaks and chops|200|g|450|Fridge|190|20||0|12.2
+chickenwings|Chicken wings|1000|g|280|Fridge|190|18||0|13
+cookedchicken|Cooked chicken|200|g|250|Fridge|120|24||0.5|2.4
+porkjoint|Pork roasting joint|1500|g|700|Fridge|180|20||0|11
+lambmince|Lamb mince|500|g|500|Fridge|200|18||0|14.2
+dicedlamb|Diced lamb|400|g|650|Fridge|190|20||0|12.2
+mascarpone|Mascarpone|250|g|180|Fridge|400|4||4|41
+grapefruit|Grapefruit|3|grapefruit|150|Fruit and veg|45|0.8|v|9.5|0.1
+frozenraspberries|Frozen raspberries|300|g|230|Freezer|40|1.2|v|5|0.4
+frozenblackberries|Frozen blackberries|350|g|230|Freezer|35|1|v|5.2|0.2
+sardinesoil|Sardines in oil|120|g|70|Cupboard|210|23||0|13
+tinnedmackerel|Tinned mackerel|125|g|110|Cupboard|210|16||1|15.8
+tinnedpotato|Tinned new potatoes (drained)|345|g|60|Cupboard|60|1.3||13|0.1
+tinnedcarrot|Tinned carrots (drained)|180|g|40|Cupboard|22|0.5|v|4|0.2
+chickenstock|Chicken stock cubes|10|stock cubes|100|Cupboard|25|1||2.6|1.1
+beefstock|Beef stock cubes|10|stock cubes|100|Cupboard|25|1||2.6|1.1
+oniongranules|Onion granules|50|g|90|Cupboard|340|9||67|1
+garlicpuree|Garlic purée|90|g|110|Cupboard|200|4||14|13.5
+peppercorns|Black peppercorns|100|g|200|Cupboard|260|11||39|3.3
+cranberrysauce|Cranberry sauce|200|g|100|Cupboard|180|0.2||44|0.1
+mintsauce|Mint sauce|180|g|120|Cupboard|100|1||22|0.3
+applesauce|Apple sauce|280|g|100|Cupboard|110|0.2||26.5|0.1
+mixednuts|Mixed nuts|200|g|200|Cupboard|610|18||10|54`;
 
 export const INGREDIENTS: Record<string, Ingredient> = Object.fromEntries(
   ROWS.trim().split("\n").map((row) => {
-    const [id, name, pack, unit, price, aisle, kcal, protein, veg] = row.split("|");
+    const [id, name, pack, unit, price, aisle, kcal, protein, veg, carbs, fat] = row.split("|");
     return [id, {
-      id, name, pack: +pack, unit, price: +price, aisle, kcal: +kcal, protein: +protein, veg: veg as Ingredient["veg"],
+      id, name, pack: +pack, unit, price: +price, aisle, kcal: +kcal, protein: +protein, veg: veg as Ingredient["veg"], carbs: +carbs, fat: +fat,
     }];
   }),
 );
@@ -627,7 +630,7 @@ const DRIED = new Set(["lentils", "drychickpeas", "greendrylentils", "splitpeas"
 export const noNutrition = (x: Recipe, items: Items) => Object.keys(x.uses).filter((id) => isCustom(id) || items[id]?.hasNutrition === false);
 /** For one person eating `size` of a recipe's portions. */
 export function nutrition(recipes: Recipe[], items: Items, size = 1) {
-  let kcal = 0, protein = 0, veg = 0, pulses = 0;
+  let kcal = 0, protein = 0, carbs = 0, fat = 0, veg = 0, pulses = 0;
   for (const x of recipes) {
     for (const [i, one] of Object.entries(x.uses)) {
       const q = one * size;
@@ -636,12 +639,14 @@ export function nutrition(recipes: Recipe[], items: Items, size = 1) {
       const n = weighed ? q / 100 : q;
       kcal += n * ing.kcal;
       protein += n * ing.protein;
+      carbs += n * (ing.carbs ?? 0);
+      fat += n * (ing.fat ?? 0);
       if (ing.veg === "v") veg += weighed ? q / 80 : q;
       // dried pulses roughly double in weight once cooked
       if (ing.veg === "p") pulses += (DRIED.has(baseId(i, items)) ? q * 2 : q) / 80;
     }
   }
-  return { kcal: Math.round(kcal / 10) * 10, protein: Math.round(protein), portions: Math.floor(veg + Math.min(1, pulses) + 0.05) };
+  return { kcal: Math.round(kcal / 10) * 10, protein: Math.round(protein), carbs: Math.round(carbs), fat: Math.round(fat), portions: Math.floor(veg + Math.min(1, pulses) + 0.05) };
 }
 
 /** `stock` is how much of `need` is left from last week, so `packs` can be 0. */

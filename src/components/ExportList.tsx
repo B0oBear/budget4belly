@@ -1,18 +1,7 @@
 import { useEffect, useState } from "react";
+import { download } from "../lib/download";
 import { toText, type TakeAway } from "../lib/exportList";
 import { ErrorLine } from "./ui";
-
-function download(content: BlobPart, type: string, name: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  // phones can ask before saving, so the file has to outlive the tap
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 /** Takes the shopping list out of the app: a Word document, a text file, or straight into a phone's notes app. */
 export function ExportList({ list, week }: { list: TakeAway; week: string }) {

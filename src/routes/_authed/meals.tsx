@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { BudgetDialog } from "../../components/BudgetFields";
 import { CookDoubleCard, CupboardCard, DayGuideCard, LeftoversCard, SaveInsteadCard, SwapsCard } from "../../components/MealAdvice";
+import { DownloadPlan } from "../../components/DownloadPlan";
 import { MealDialog } from "../../components/MealDialog";
 import { RatingIcon } from "../../components/Rating";
 import { ErrorLine, list, Meter, useRun } from "../../components/ui";
@@ -179,6 +180,7 @@ function Meals() {
           );
         })}
       </div>
+      {d.meals.some((m) => menu.has(m.recipeId)) && <DownloadPlan key={week} w={w} />}
       {d.meals.length > 0 && <p className="muted small">Day totals count only the food you'd eat{people > 1 && ", for everyone you're feeding"}. The shop at the top costs more because you buy whole packs, and what's left over can go towards other meals.</p>}
       <p className="muted small">Nutrition is a rough estimate for {people > 1 ? "the average person you're feeding" : "one person"}, sized for about {Math.round(w.kcal).toLocaleString("en-GB")} kcal a day. Fruit and veg is in portions: aim for at least 5. Ingredients in your own recipes that we don't know aren't counted.</p>
       {planned && (

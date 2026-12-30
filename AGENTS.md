@@ -124,6 +124,8 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
   The owner can't use it (page and server): their recipes go to everyone, which would publish another website's text. Anyone else's stay private to them. Keep it that way if sharing changes.
 - `src/lib/exportList.ts` — what "Export to…" on `/shopping` takes away (`components/ExportList.tsx`), as text. `lib/docx.ts` writes the same as a
   Word document. Both run in the browser.
+- `src/lib/mealPlanFile.ts` — "Download as Excel" on `/meals` (`components/DownloadPlan.tsx`): a row for each planned meal, for one person. The owner chose its columns (`PLAN_COLUMNS`), so keep their names and order.
+  Carbs and fat are only known for built-in ingredients: `ROWS` needs both for a new one, and they have to fit its calories (`tests/mealPlanFile.test.ts`).
 - The app can be installed on a phone's home screen: `public/manifest.webmanifest`, the icons beside it (drawn from `favicon.svg` on a plain cream square), and
   `components/InstallApp.tsx` ("Install" in the account menu, steps for iPhones, the status bar's colour). `public/sw.js` saves the `/offline` page (signed out) and the
   built files: don't cache other pages or server functions in it, they hold people's own data. Anything fixed to a screen edge needs `env(safe-area-inset-*)`.

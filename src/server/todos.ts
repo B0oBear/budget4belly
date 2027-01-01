@@ -49,7 +49,8 @@ export const toggleTodo = createServerFn({ method: "POST" })
     return { ...id(d), done: typeof done === "boolean" ? done : null };
   })
   .handler(async ({ data, context }) => {
-    await orm.update(todos).set({ done: data.done ?? not(todos.done) }).where(mine(data.id, context.user.id));
+    // taken off "bought", so if it's bought again it can go in the kitchen again
+    await orm.update(todos).set({ done: data.done ?? not(todos.done), ...(data.done ? {} : { away: false }) }).where(mine(data.id, context.user.id));
   });
 
 export const deleteTodo = createServerFn({ method: "POST" })

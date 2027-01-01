@@ -183,6 +183,20 @@
       "when": 1798560853571,
       "tag": "0025_icy_greymalkin",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798814347470,
+      "tag": "0026_early_leopardon",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1798815788409,
+      "tag": "0027_glossy_xorn",
+      "breakpoints": true
     }
   ]
 }

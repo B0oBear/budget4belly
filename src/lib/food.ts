@@ -649,7 +649,7 @@ export function nutrition(recipes: Recipe[], items: Items, size = 1) {
   return { kcal: Math.round(kcal / 10) * 10, protein: Math.round(protein), carbs: Math.round(carbs), fat: Math.round(fat), portions: Math.floor(veg + Math.min(1, pulses) + 0.05) };
 }
 
-/** `stock` is how much of `need` is left from last week, so `packs` can be 0. */
+/** `stock` is how much of `need` is at home already, so `packs` can be 0. */
 export type ShopItem = { ing: Ingredient; need: number; stock: number; packs: number; each: number; cost: number };
 /** `portions` is how many of a recipe's to make of each. Everything the recipes need, rounded up to whole packs, because that's what the till charges for. `stock` comes off first. */
 export function shoppingList(menu: Menu, recipeIds: string[], portions: number, p: Pricing, stock: Record<string, number>): ShopItem[] {
@@ -682,7 +682,7 @@ export function toMeasure(q: number, unit: string) {
 }
 export function amount(q: number, unit: string) {
   if (unit === "g" || unit === "ml") {
-    return q >= 1000 ? `${+(q / 1000).toFixed(1)}${unit === "g" ? "kg" : " litres"}` : `${Math.round(q)}${unit}`;
+    return q >= 1000 ? `${+(q / 1000).toFixed(1)}${unit === "g" ? "kg" : q < 1050 ? " litre" : " litres"}` : `${Math.round(q)}${unit}`;
   }
   const n = +q.toFixed(1);
   return `${n} ${n <= 1 ? unit.replace(/s$/, "") : unit}`.trim();

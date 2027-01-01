@@ -4,10 +4,10 @@ import { amount, isCustom, type Currency, type ShopItem } from "./food";
 
 export type Mark = "bought" | "have";
 /** `at` is when it was added, which tells the server it already has one that's sent twice. */
-export type Extra = { id: number; title: string; done: boolean; at: number };
+export type Extra = { id: number; title: string; done: boolean; at: number; /** bought, and put in their kitchen */ away?: boolean };
 type Listed = { week: string; marks: Record<string, string>; extras: Extra[] };
 
-export type SavedItem = { id: string; name: string; aisle: string; qty: string; /** null when it has no price */ cost: number | null; /** what's left from last week covers it */ stocked: boolean };
+export type SavedItem = { id: string; name: string; aisle: string; qty: string; /** null when it has no price */ cost: number | null; /** what's at home already covers it */ stocked: boolean };
 export type SavedList = Listed & { items: SavedItem[]; currency: Currency; checkLabels: boolean; savedAt: number };
 
 /** Each says how things should end up, never "switch it", so sending one twice does no harm. */

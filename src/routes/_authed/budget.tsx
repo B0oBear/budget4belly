@@ -10,6 +10,7 @@ import { CostBar, ErrorLine, Fold, list, Meter, SpendBar, toMinor, useRun } from
 import { allPayments, totalOf } from "../../lib/bills";
 import { budgetFor, budgetInMonth, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { money } from "../../lib/food";
+import { householdCost } from "../../lib/kitchen";
 import { loadBudget } from "../../lib/load";
 import { addMonths, dayDate, monthName, monthOf, monthOnly, shortDate, weekMonths, weeksIn } from "../../lib/plan";
 import { addSaving, deleteExpense, deleteSaving } from "../../server/planner";
@@ -174,6 +175,7 @@ function ThisMonth({ d, fmt }: { d: Data; fmt: Fmt }) {
     },
   ];
 
+  const household = householdCost(d.kitchen, d.log);
   const spentText = `${fmt(p.otherSpent)} spent of ${fmt(Math.max(0, p.other))}`;
   const overText = p.food ? `food is ${fmt(p.foodOver)} over` : `food comes to ${fmt(p.foodOver)}`;
   return (
@@ -197,6 +199,9 @@ function ThisMonth({ d, fmt }: { d: Data; fmt: Fmt }) {
           </section>
         }
       />
+      {household.total > 0 && (
+        <p className="muted">Things like toilet roll and cleaning products cost you about {fmt(household.total)} a month, going by <Link to="/kitchen">your kitchen</Link>. It's only an estimate, so it doesn't change what's left to spend.</p>
+      )}
       {budgetWeek && (
         <BudgetDialog key={budgetWeek} week={budgetWeek} value={budgetFor(d, budgetWeek)} own={!!d.budgets[budgetWeek]} period={s.foodPeriod} onClose={() => setBudgetWeek(null)} />
       )}

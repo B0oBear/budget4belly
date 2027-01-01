@@ -50,7 +50,29 @@ export const monthOnly = (month: string) => show(`${month}-01`, { month: "long" 
 export const monthName = (month: string) => show(`${month}-01`, { month: "long", year: "numeric" });
 
 /** `leftover` is a meal cooked with an earlier one (batches in lib/advice.ts). */
-export type Meal = { date: string; slot: Slot; recipeId: string; leftover?: boolean };
+export type Meal = { date: string; slot: Slot; recipeId: string; leftover?: boolean; /** they've said they cooked it, so its food is out of their kitchen */ cooked?: boolean };
+
+/** Food at home that has to be eaten by a date. */
+export type Lot = { item: string; qty: number; by: string };
+/** How much of each lot these meals use in time, for lots in date order. Only meals still to cook count, from `from` on. */
+export function usable(lots: Lot[], meals: Meal[], menu: Menu, portions: number, from: string): number[] {
+  const spent: Record<string, number> = {};
+  return lots.map(({ item, qty, by }) => {
+    const need = meals.reduce((n, m) => (m.cooked || m.date < from || m.date > by ? n : n + (menu.get(m.recipeId)?.uses[item] ?? 0) * portions), 0);
+    const used = Math.min(qty, Math.max(0, need - (spent[item] ?? 0)));
+    spent[item] = (spent[item] ?? 0) + used;
+    return used;
+  });
+}
+/** The stock with what these meals use of the lots added to it. */
+export function withLots(stock: Record<string, number>, lots: Lot[], used: number[]): Record<string, number> {
+  if (!lots.length) return stock;
+  const out = { ...stock };
+  lots.forEach((l, i) => { if (used[i] > 0) out[l.item] = (out[l.item] ?? 0) + used[i]; });
+  return out;
+}
+/** How much worse it is to waste food that goes off than food that keeps. */
+const GOES_OFF = 3;
 /** How many times likelier than an unrated meal a plan is to try one. The limits on repeats still hold, so weeks stay varied. */
 const LIKELIER: Partial<Record<Rating, number>> = { love: 4, like: 2 };
 
@@ -60,18 +82,24 @@ const KCAL_SLACK = 100;
 /**
  * Fills the empty slots of a week. Starts from a varied random week, then swaps meals for ones that bring the whole
  * shop closer to the budget (between min and max; a max of 0 is no budget, so anything fits). Several tries, the later ones allowing more repeats; the first that
- * fits wins, else the closest found. A slot no recipe suits stays empty. With `stock` left from last week, the plan also tries to use it up,
+ * fits wins, else the closest found. A slot no recipe suits stays empty. With `stock` already at home, the plan also tries to use it up,
  * and doesn't mind coming in under the budget. Meals rated thumbs up come up more often, as far as the budget allows.
  * With `only`, just that kind of meal is filled. The bottom of the budget doesn't count while other slots are still empty, so one kind isn't made dear to reach it.
  * Each day should come to about DAY_KCAL in single portions, which `portions` (how many to make of each meal) turns into everyone's calorie goal.
  */
 export function pickMeals(o: {
   week: string; keep: Meal[]; menu: Menu; portions: number; budget: { min: number; max: number }; pricing: Pricing; have: Set<string>; stock: Record<string, number>; only?: Slot;
+  /** Leaves days before this alone. */
+  from?: string;
+  /** Food at home to use by a date, in date order. It isn't in `stock`, because only meals in time can use it. */
+  lots?: Lot[];
 }): Meal[] {
-  const saved = Object.keys(o.stock);
+  const { lots = [], from: start = "" } = o;
+  const lotsUsed = (meals: Meal[]) => usable(lots, meals, o.menu, o.portions, start);
+  const saved = [...Object.keys(o.stock), ...lots.map((l) => l.item)];
   const taken = new Set(o.keep.map((m) => `${m.date} ${m.slot}`));
   const pools = Object.fromEntries(PLANNED_SLOTS.map((s) => [s, planPool(s, o.menu, o.pricing).map((x) => x.id)])) as Record<Slot, string[]>;
-  const fills = (date: string, slot: Slot) => !taken.has(`${date} ${slot}`) && pools[slot].length > 0;
+  const fills = (date: string, slot: Slot) => date >= start && !taken.has(`${date} ${slot}`) && pools[slot].length > 0;
   const more = o.only && weekDays(o.week).some((date) => PLANNED_SLOTS.some((slot) => slot !== o.only && fills(date, slot)));
   const min = more ? 0 : o.budget.min;
   // how often one recipe may appear in the week: dinners vary most
@@ -84,7 +112,7 @@ export function pickMeals(o: {
   const FEWEST = 10;
   let share = 1;
   const tooDear = (meals: Meal[]) =>
-    o.budget.max > 0 && shopTotal(shoppingList(o.menu, meals.map((m) => m.recipeId), o.portions, o.pricing, o.stock), o.have) > o.budget.max;
+    o.budget.max > 0 && shopTotal(shoppingList(o.menu, meals.map((m) => m.recipeId), o.portions, o.pricing, withLots(o.stock, lots, lotsUsed(meals))), o.have) > o.budget.max;
   // null when some of it has no nutrition, because then a day can't be added up
   const kcal = new Map([...o.menu.values()].map((x) => [x.id, noNutrition(x, o.pricing.items).length ? null : nutrition([x], o.pricing.items).kcal]));
   /** Calories too few or too many over the week, counting only full days. */
@@ -96,16 +124,20 @@ export function pickMeals(o: {
   };
   // going over is far worse than not reaching the bottom of the range, or wasting what's left from last week
   const miss = (meals: Meal[]) => {
-    const list = shoppingList(o.menu, meals.map((m) => m.recipeId), o.portions, o.pricing, o.stock);
+    const used = lotsUsed(meals);
+    const list = shoppingList(o.menu, meals.map((m) => m.recipeId), o.portions, o.pricing, withLots(o.stock, lots, used));
     const total = shopTotal(list, o.have);
     const over = o.budget.max ? Math.max(0, total - o.budget.max) * 100 : 0;
     const hungry = offKcal(meals);
     if (!saved.length) return over + hungry + (over || !o.budget.max ? 0 : Math.max(0, min - total));
     const need = new Map(list.map((i) => [i.ing.id, i.need]));
-    return over + hungry + saved.reduce((sum, id) => {
+    for (const [i, l] of lots.entries()) need.set(l.item, (need.get(l.item) ?? 0) - used[i]);
+    const worth = (id: string, qty: number) => {
       const ing = ingredient(id, o.pricing.items);
-      return ing ? sum + (Math.max(0, o.stock[id] - (need.get(id) ?? 0)) / ing.pack) * packPrice(id, o.pricing) : sum;
-    }, 0);
+      return ing ? (qty / ing.pack) * packPrice(id, o.pricing) : 0;
+    };
+    return over + hungry + Object.entries(o.stock).reduce((sum, [id, qty]) => sum + worth(id, Math.max(0, qty - (need.get(id) ?? 0))), 0)
+      + lots.reduce((sum, l, i) => sum + worth(l.item, l.qty - used[i]) * GOES_OFF, 0);
   };
   // tight budgets: cook once, eat it again, so fewer part-used packs
   const repeats = { breakfast: 7, lunch: 4, dinner: 3, snack: 7 };

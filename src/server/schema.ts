@@ -4,6 +4,7 @@ import type { BillCategory, BillChange, BillKind, Repeat } from "../lib/bills";
 import type { FoodPeriod } from "../lib/budget";
 import type { Eater } from "../lib/eaters";
 import type { ItemDiet, Level, Rating, Slot } from "../lib/food";
+import type { EventKind, Place, Taken } from "../lib/kitchen";
 import type { Line } from "../lib/recipes";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -135,6 +136,8 @@ export const meals = sqliteTable(
   { userId: owner(), date: text().notNull(), slot: text().notNull(), recipeId: text("recipe_id").notNull(),
     /** Cooked along with an earlier meal of the same recipe, if that's still on the plan (batches in lib/advice.ts). */
     leftover: integer({ mode: "boolean" }).notNull().default(false),
+    /** What cooking it took out of their kitchen, to put back if they say they didn't. Null until they say they cooked it. */
+    cooked: text({ mode: "json" }).$type<Taken[]>(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.date, t.slot] })],
 );
@@ -190,15 +193,55 @@ export const recipeAdditions = sqliteTable(
 /** Shopping list marks: "bought" is in the trolley, "have" is already at home and costs nothing this week. */
 export const marks = sqliteTable(
   "marks",
-  { userId: owner(), week: text().notNull(), item: text().notNull(), state: text().notNull() },
+  { userId: owner(), week: text().notNull(), item: text().notNull(), state: text().notNull(),
+    /** They bought it and have put it in their kitchen. */
+    away: integer({ mode: "boolean" }).notNull().default(false),
+  },
   (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
 );
 
-/** Food left over from the week before, which this week's shop doesn't need to buy. Amounts are in the ingredient's unit. */
+/** Food a week's shop doesn't need to buy: left over from the week before, or from their kitchen when that week was planned around it. Amounts are in the ingredient's unit. */
 export const stock = sqliteTable(
   "stock",
-  { userId: owner(), week: text().notNull(), item: text().notNull(), qty: real().notNull() },
+  { userId: owner(), week: text().notNull(), item: text().notNull(), qty: real().notNull(), fromKitchen: integer("from_kitchen", { mode: "boolean" }).notNull().default(false) },
   (t) => [primaryKey({ columns: [t.userId, t.week, t.item] })],
+);
+
+/** What people say they have at home, food or not. What each column means is on `Kept` in lib/kitchen.ts. */
+export const kitchen = sqliteTable(
+  "kitchen",
+  {
+    id: integer().primaryKey(),
+    userId: owner(),
+    name: text().notNull(),
+    item: text(),
+    place: text().$type<Place>().notNull(),
+    qty: real().notNull(),
+    low: real(),
+    lasts: integer(),
+    since: text().notNull(),
+    counted: text().notNull().default(""),
+    useBy: text("use_by"),
+    price: integer(),
+    hints: integer({ mode: "boolean" }).notNull().default(true),
+  },
+  (t) => [index("kitchen_user").on(t.userId)],
+);
+
+/** When people topped something up, and what they threw away (`KitchenEvent` in lib/kitchen.ts). Kept for LOG_YEARS. */
+export const kitchenLog = sqliteTable(
+  "kitchen_log",
+  {
+    id: integer().primaryKey(),
+    userId: owner(),
+    date: text().notNull(),
+    kind: text().$type<EventKind>().notNull(),
+    name: text().notNull(),
+    item: text(),
+    qty: real().notNull(),
+    worth: integer(),
+  },
+  (t) => [index("kitchen_log_user").on(t.userId, t.date)],
 );
 
 /** The user's own pack prices, over basePrices, the cheapest product and the estimates in lib/food.ts. */
@@ -274,6 +317,8 @@ export const todos = sqliteTable(
     userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     title: text().notNull(),
     done: integer({ mode: "boolean" }).notNull().default(false),
+    /** Bought, and put in their kitchen. */
+    away: integer({ mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("todos_user").on(t.userId, t.createdAt)],

@@ -7,6 +7,7 @@ import { ErrorLine, fromMinor, list, toMinor, useRun } from "../../components/ui
 import { categoryOf } from "../../lib/categories";
 import { householdOf } from "../../lib/eaters";
 import { costPerPerson, customIn, ingredient, money, RECIPES, unpriced } from "../../lib/food";
+import { foodAtHome } from "../../lib/kitchen";
 import { loadPlanner } from "../../lib/load";
 import { clashes, menuFor } from "../../lib/needs";
 import { useSaveList } from "../../lib/offlineStore";
@@ -72,6 +73,8 @@ function Recipes() {
     );
   }
 
+  const atHome = foodAtHome(d.kitchen, d.items, d.today);
+  const home = Object.values(atHome).some((q) => q > 0) ? atHome : null;
   const mine = all.filter(({ row }) => !row.shared);
   const custom = [...new Set(mine.flatMap(({ x }) => customIn(x)))].sort();
   /** Why plans skip a recipe, if they do. */
@@ -93,7 +96,7 @@ function Recipes() {
         </div>
       </div>
       <ErrorLine error={error} />
-      <MealsList tags={d.tags} exchanges={d.exchanges} own={all.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} />
+      <MealsList tags={d.tags} exchanges={d.exchanges} own={all.map(({ x }) => x)} menu={menu} ratings={d.ratings} pricing={pricing} needs={d.needs} household={household} home={home} />
       <section className="card">
         <h2>Your recipes</h2>
         <p className="muted">{user.owner ? "Everyone who uses the app can see and plan these. Only you can change them." : "Only you can see these."}</p>

@@ -1,13 +1,17 @@
 // What someone just removed, kept in kv for a few minutes so they can have it back.
 import { kv } from "cresslet";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { orm, stillExists } from "./db.server";
 import { saveWithin } from "./limits.server";
-import { billChanges, bills, expenses, meals, savings, todos } from "./schema";
+import { billChanges, bills, expenses, kitchen, kitchenLog, meals, savings, todos } from "./schema";
 
 type Removed =
   | { kind: "bill"; row: typeof bills.$inferSelect; changes: (typeof billChanges.$inferSelect)[] }
   | { kind: "expense"; row: typeof expenses.$inferSelect }
+  | { kind: "kitchen"; row: typeof kitchen.$inferSelect }
+  | { kind: "kitchenLog"; row: typeof kitchenLog.$inferSelect }
+  /** `id` is the kitchen row it came out of, and `log` the record of it. */
+  | { kind: "waste"; id: number; log: number; qty: number }
   | { kind: "meals"; rows: (typeof meals.$inferSelect)[] }
   | { kind: "saving"; row: typeof savings.$inferSelect }
   | { kind: "todo"; row: typeof todos.$inferSelect };
@@ -53,6 +57,17 @@ async function restore(userId: number, removed: Removed) {
   } else if (removed.kind === "expense") {
     const { id: _, ...row } = removed.row;
     await saveWithin(userId, "expenses", [orm.insert(expenses).values(row)]);
+  } else if (removed.kind === "kitchen") {
+    const { id: _, ...row } = removed.row;
+    await saveWithin(userId, "kitchen", [orm.insert(kitchen).values(row)]);
+  } else if (removed.kind === "kitchenLog") {
+    const { id: _, ...row } = removed.row;
+    await saveWithin(userId, "kitchenLog", [orm.insert(kitchenLog).values(row)]);
+  } else if (removed.kind === "waste") {
+    await orm.batch([
+      orm.delete(kitchenLog).where(and(eq(kitchenLog.id, removed.log), eq(kitchenLog.userId, userId))),
+      orm.update(kitchen).set({ qty: sql`${kitchen.qty} + ${removed.qty}` }).where(and(eq(kitchen.id, removed.id), eq(kitchen.userId, userId))),
+    ]);
   } else if (removed.kind === "meals") {
     // a day may have been given another meal since
     await saveWithin(userId, "meals", [orm.insert(meals).values(removed.rows).onConflictDoNothing()]);

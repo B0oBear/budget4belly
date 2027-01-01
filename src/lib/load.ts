@@ -1,4 +1,5 @@
 import { redirect } from "@tanstack/react-router";
+import { getKitchenLog } from "../server/kitchen";
 import { getMonthFood, getPlanner } from "../server/planner";
 import type { PlannedWeek } from "./advice";
 import { householdOf } from "./eaters";
@@ -23,7 +24,13 @@ export async function loadPlanner(page: number, q: { week?: string; month?: stri
 /** The same with what the month's food costs, which `monthPlan` needs. */
 export async function loadBudget(page: number, q: { month?: string } = {}) {
   const d = await loadPlanner(page, q);
-  return { ...d, food: checked(await getMonthFood({ data: { month: d.month } }), page).food };
+  const [food, log] = await Promise.all([getMonthFood({ data: { month: d.month } }), getKitchenLog()]);
+  return { ...d, food: checked(food, page).food, log: checked(log, page).log };
+}
+/** The same as `loadPlanner`, with what they've topped up and thrown away. */
+export async function loadKitchen(page: number, q: { week?: string } = {}) {
+  const [d, log] = await Promise.all([loadPlanner(page, q), getKitchenLog()]);
+  return { ...d, log: checked(log, page).log };
 }
 export type Planner = Awaited<ReturnType<typeof loadPlanner>>;
 

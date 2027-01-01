@@ -10,6 +10,8 @@ export const STORED = {
   marks: { max: 30_000, what: "ticks on your shopping lists", fix: "Untick some in older weeks to make room" },
   todos: { max: 2_000, what: "extra shopping items", fix: "Remove some to make room" },
   stock: { max: 10_000, what: "leftovers", fix: "Take some off older weeks to make room" },
+  kitchen: { max: 1_000, what: "things in your kitchen", fix: "Remove some to make room" },
+  kitchenLog: { max: 20_000, what: "records of what you topped up and threw away", fix: "The oldest go after two years" },
   prices: { max: 5_000, what: "prices of your own", fix: "Clear some to make room" },
   expenses: { max: 20_000, what: "expenses", fix: "Delete some old ones to make room" },
   savings: { max: 5_000, what: "changes to your savings", fix: "Delete some to make room" },

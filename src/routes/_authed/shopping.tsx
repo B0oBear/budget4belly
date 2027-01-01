@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { ExportList } from "../../components/ExportList";
 import { LabelNote } from "../../components/LabelNote";
+import { PutAway } from "../../components/PutAway";
 import { PriceCredit } from "../../components/PriceCredit";
 import { ErrorLine, fromMinor, Meter, toMinor, useRun } from "../../components/ui";
 import { useUndo } from "../../components/Undo";
@@ -11,7 +12,8 @@ import { householdOf } from "../../lib/eaters";
 import { AISLES, amount, isCustom, money, shoppingList, shopTotal, type ShopItem, unpriced } from "../../lib/food";
 import { budgetFor, goalLabel, showRange } from "../../lib/budget";
 import { takeAway } from "../../lib/exportList";
-import { loadPlanner } from "../../lib/load";
+import { toTopUp } from "../../lib/kitchen";
+import { loadKitchen } from "../../lib/load";
 import { menuFor, mustCheckLabels } from "../../lib/needs";
 import { applyChanges, type Mark, tickExtra } from "../../lib/offline";
 import { change, forgetExtra, useSaved, useSaveList } from "../../lib/offlineStore";
@@ -22,7 +24,7 @@ import { deleteTodo } from "../../server/todos";
 export const Route = createFileRoute("/_authed/shopping")({
   validateSearch: weekSearch,
   loaderDeps: ({ search }) => ({ week: search.week }),
-  loader: ({ context, deps }) => loadPlanner(context.user.id, deps),
+  loader: ({ context, deps }) => loadKitchen(context.user.id, deps),
   head: () => ({ meta: [{ title: "Shopping | Budget for Your Belly" }] }),
   component: Shopping,
 });
@@ -56,6 +58,8 @@ function Shopping() {
     checkLabels: mustCheckLabels(d.needs),
     fmt,
   });
+  // food their meals need is on the list above already
+  const low = toTopUp(d.kitchen, d.today, d.extras).filter((k) => !toBuy.some((i) => i.ing.id === k.item));
   const budget = budgetFor(d, week);
   const left = budget.max - d.weekGroceries;
   const months = weekMonths(week);
@@ -94,7 +98,7 @@ function Shopping() {
         </button>
         {shown && (
           <div className="item-more note">
-            {!custom && <p>Your meals use {amount(i.need, unit)}{i.stock ? `, and you have ${amount(i.stock, unit)} left from last week` : ""}. {fmt(i.each)} a pack: {note}.</p>}
+            {!custom && <p>Your meals use {amount(i.need, unit)}{i.stock ? `, and you have ${amount(i.stock, unit)} at home already` : ""}. {fmt(i.each)} a pack: {note}.</p>}
             <form
               className="row price"
               onSubmit={async (e) => {
@@ -174,7 +178,7 @@ function Shopping() {
               <ul className="lines">
                 {home.map((i) => (
                   <li key={i.ing.id}>
-                    <span>{i.ing.name}<small>uses {amount(i.need, i.ing.unit)}{!have.has(i.ing.id) && ` of the ${amount(i.stock, i.ing.unit)} left from last week`}</small></span>
+                    <span>{i.ing.name}<small>uses {amount(i.need, i.ing.unit)}{!have.has(i.ing.id) && ` of the ${amount(i.stock, i.ing.unit)} you had at the start of the week`}</small></span>
                     <button className="link" aria-label={`Need to buy ${i.ing.name}`} onClick={() => (have.has(i.ing.id) ? mark(i.ing.id, null) : run(() => dropStock({ data: { week, item: i.ing.id } })))}>Need to buy</button>
                   </li>
                 ))}
@@ -201,10 +205,22 @@ function Shopping() {
           <input name="title" required maxLength={100} aria-label="Extra item" placeholder="Washing-up liquid" />
           <button className="secondary">Add item</button>
         </form>
+        {low.length > 0 && (
+          <div className="note stack tight">
+            <p><strong>Running low at home.</strong> Tap one to add it to the list, or <Link to="/kitchen">check your kitchen</Link>.</p>
+            <div className="chips">
+              {low.map((k) => <button key={k.id} type="button" aria-label={`Add ${k.name}`} onClick={() => change(user.id, { kind: "add", title: k.name, done: false, at: Date.now() })}>{k.name}</button>)}
+            </div>
+          </div>
+        )}
         {items.length === 0 && toExport.aisles.length > 0 && <ExportList key={week} list={toExport} week={week} />}
       </section>
       <section className="card">
         <h2>After the shop</h2>
+        <PutAway
+          week={week} bought={bought.filter((i) => !d.putAway.includes(i.ing.id))} extras={d.extras.filter((t) => t.done && !t.away && t.id > 0)}
+          kitchen={d.kitchen} log={d.log} items={d.items} waiting={changes.length > 0}
+        />
         {d.weekGroceries > 0 && (
           <p>
             You've spent {fmt(d.weekGroceries)} on groceries this week{budget.max > 0 && `, ${left >= 0 ? `${fmt(left)} under` : `${fmt(-left)} over`} budget`}.

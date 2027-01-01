@@ -1,18 +1,19 @@
 // Planner server functions: food needs, settings, budget, savings, meals and shopping marks. All run as the signed-in user.
 // Ones that change something use `changing`, and anything that can add rows saves them with `saveWithin` (limits.server.ts).
 import { createServerFn } from "@tanstack/react-start";
-import { and, desc, eq, gte, like, lte, ne, sql, sum } from "drizzle-orm";
-import { leftovers, shopByMonth } from "../lib/advice";
+import { and, desc, eq, exists, gte, isNotNull, isNull, like, lte, ne, sql, sum } from "drizzle-orm";
+import { batches, leftovers, mealKey, shopByMonth } from "../lib/advice";
 import type { BasePrice } from "../lib/basePrice";
 import { byWeek, CATEGORIES_OF, REPEATS, type Bill, type BillChange, type BillKind, type Repeat } from "../lib/bills";
 import type { FoodPeriod, MonthFood, WeekBudgets } from "../lib/budget";
 import { budgetFor, shopInMonth } from "../lib/budget";
 import { checkEaters, householdOf, type Eater } from "../lib/eaters";
 import { inReach, isChoice, MAX_ADDED, MAX_AMOUNT, type Exchanges } from "../lib/exchanges";
-import { baseId, CURRENCIES, INGREDIENTS, isIngredient, MERGED, RATINGS, RECIPES, SLOTS, type Currency, type Items, type Ratings, type Slot } from "../lib/food";
+import { baseId, CURRENCIES, INGREDIENTS, isIngredient, MERGED, RATINGS, packPrice, RECIPES, shoppingList, SLOTS, type Currency, type Items, type Ratings, type Slot, unpriced } from "../lib/food";
+import { checkPlace, checkQty, foodOf, kitchenStock, type Kept, type KeptInput, placeFor, round, rowFor, takeFor } from "../lib/kitchen";
 import { ALLERGIES, DIETS, FOODS, INTOLERANCES, menuFor, suits, type FoodNeeds } from "../lib/needs";
 import { STORED } from "../lib/limits";
-import { addDays, isDate, isMonth, MONDAY, monthOf, pickMeals, shortDate, today, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, type Meal } from "../lib/plan";
+import { addDays, isDate, isMonth, type Lot, MONDAY, monthOf, pickMeals, shortDate, today, usable, weekFromKey, weekKey, weekMonths, weekOf, weeksIn, withLots, type Meal } from "../lib/plan";
 import { checkRecipe, LIMITS, ownId, sharedPrices, toRecipe, type OwnRecipe, type RecipeInput } from "../lib/recipes";
 import { allTags, checkTags, type Tags } from "../lib/tags";
 import { titleCase } from "../lib/titleCase";
@@ -23,9 +24,10 @@ import { pickedItems } from "./catalogue.server";
 import { orm } from "./db.server";
 import { keepForUndo } from "./undo.server";
 import { getItems } from "./items";
+import { dropOldLog, topUpRow } from "./kitchenLog.server";
 import { changing } from "./limits";
 import { saveWithin } from "./limits.server";
-import { billChanges, bills, expenses, foodNeeds, marks, meals, prices, ratings, recipeAdditions, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, weekBudgets } from "./schema";
+import { billChanges, bills, expenses, foodNeeds, kitchen, kitchenLog, marks, meals, prices, ratings, recipeAdditions, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, weekBudgets } from "./schema";
 
 export const CATEGORIES = ["Groceries", "Eating out", "Transport", "Home", "Health", "Fun", "Other"];
 /** `people` is how many `eaters` there are; they're null until someone has said who they're feeding (lib/eaters.ts). */
@@ -137,12 +139,17 @@ const pruneOthers = async (me: number) => {
 const readBudgets = async (userId: number, start: number): Promise<WeekBudgets> =>
   Object.fromEntries((await orm.select().from(weekBudgets).where(eq(weekBudgets.userId, userId))).map((b) => [weekFromKey(b.week, start), { min: b.min, max: b.max }]));
 const readMeals = async (userId: number, wk: string) =>
-  (await orm.select({ date: meals.date, slot: meals.slot, recipeId: meals.recipeId, leftover: meals.leftover }).from(meals)
+  (await orm.select({ date: meals.date, slot: meals.slot, recipeId: meals.recipeId, leftover: meals.leftover, cooked: sql`${meals.cooked} is not null`.mapWith(Boolean) }).from(meals)
     .where(and(eq(meals.userId, userId), gte(meals.date, wk), lte(meals.date, addDays(wk, 6))))) as Meal[];
 const readMarks = (userId: number, wk: string) =>
-  orm.select({ item: marks.item, state: marks.state }).from(marks).where(and(eq(marks.userId, userId), eq(marks.week, weekKey(wk))));
+  orm.select({ item: marks.item, state: marks.state, away: marks.away }).from(marks).where(and(eq(marks.userId, userId), eq(marks.week, weekKey(wk))));
 const readStock = async (userId: number, wk: string) =>
   Object.fromEntries((await orm.select({ item: stock.item, qty: stock.qty }).from(stock).where(and(eq(stock.userId, userId), eq(stock.week, weekKey(wk))))).map((x) => [x.item, x.qty]));
+const readKitchen = async (userId: number): Promise<Kept[]> =>
+  (await orm.select({
+    id: kitchen.id, name: kitchen.name, item: kitchen.item, place: kitchen.place, qty: kitchen.qty, low: kitchen.low, lasts: kitchen.lasts, since: kitchen.since,
+    counted: kitchen.counted, useBy: kitchen.useBy, price: kitchen.price, hints: kitchen.hints,
+  }).from(kitchen).where(eq(kitchen.userId, userId)).orderBy(sql`lower(${kitchen.name})`)).map((k) => ({ ...k, item: k.item && (MERGED[k.item] ?? k.item) }));
 const readPrices = async (userId: number) =>
   Object.fromEntries((await orm.select().from(prices).where(eq(prices.userId, userId))).map((p) => [p.item, p.price]));
 
@@ -194,7 +201,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       orm.select({ id: expenses.id, date: expenses.date, category: expenses.category, note: expenses.note, amount: expenses.amount })
         .from(expenses).where(and(eq(expenses.userId, me), gte(expenses.date, from), lte(expenses.date, to)))
         .orderBy(desc(expenses.date), desc(expenses.id));
-    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, monthPots, mealRows, markRows, priceMap, stockMap, extras, ratingMap, tags, exchanges] = await Promise.all([
+    const [needs, own, budgets, billRows, monthSpend, weekSpend, pots, saved, monthPots, mealRows, markRows, priceMap, stockMap, extras, ratingMap, tags, exchanges, atHome] = await Promise.all([
       readNeeds(me),
       readRecipes(me),
       readBudgets(me, start),
@@ -210,10 +217,11 @@ export const getPlanner = createServerFn({ method: "GET" })
       readMarks(me, week),
       readPrices(me),
       readStock(me, week),
-      orm.select({ id: todos.id, title: todos.title, done: todos.done, at: todos.createdAt }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
+      orm.select({ id: todos.id, title: todos.title, done: todos.done, at: todos.createdAt, away: todos.away }).from(todos).where(eq(todos.userId, me)).orderBy(todos.createdAt),
       readRatings(me),
       readTags(me),
       readExchanges(me),
+      readKitchen(me),
     ]);
     const [{ items, base }, banked] = await Promise.all([
       readFood(own),
@@ -224,7 +232,7 @@ export const getPlanner = createServerFn({ method: "GET" })
       bills: billRows.filter((b) => b.kind === "cost"), incomes: billRows.filter((b) => b.kind === "income"), expenses: monthSpend,
       weekGroceries: weekSpend.filter((e) => e.category === "Groceries").reduce((n, e) => n + e.amount, 0),
       savings: pots, saved, weekBanked: !!banked, monthSavings: monthPots,
-      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), prices: priceMap, base, items, stock: stockMap, extras, ratings: ratingMap, tags, exchanges,
+      meals: mealRows, marks: Object.fromEntries(markRows.map((m) => [m.item, m.state])), putAway: markRows.filter((m) => m.away).map((m) => m.item), prices: priceMap, base, items, stock: stockMap, extras, ratings: ratingMap, tags, exchanges, kitchen: atHome,
     };
   });
 
@@ -571,7 +579,10 @@ export const deleteSaving = createServerFn({ method: "POST" })
 export const planWeek = createServerFn({ method: "POST" })
   .middleware([changing])
   .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true, slot: rec(d).slot == null ? undefined : oneOf<Slot>(rec(d).slot, SLOTS, "meal") }))
-  .handler(({ data, context }) => fillWeek(context.user.id, data.day, data.replace && !data.slot, data.slot));
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    await fillWeek(me, await readWeek(me, data.day), { replace: data.replace && !data.slot, only: data.slot });
+  });
 
 /** Takes every meal of one kind off a week, like all its snacks. */
 export const clearSlot = createServerFn({ method: "POST" })
@@ -654,19 +665,31 @@ export const logShop = createServerFn({ method: "POST" })
   });
 const writeMeal = (me: number, { date, slot, recipeId, leftover = false }: Meal) =>
   orm.insert(meals).values({ date, slot, recipeId, leftover, userId: me })
-    .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId, leftover } });
-/** `left` is what the week before leaves for this one, saved with the plan. */
-async function fillWeek(me: number, day: string, replace: boolean, only?: Slot, left?: { item: string; qty: number }[]) {
-  const { set, meals: current, ...w } = await readWeek(me, day);
-  if (left) w.stock = Object.fromEntries(left.map((l) => [l.item, l.qty]));
+    // another meal in its place hasn't been cooked
+    .onConflictDoUpdate({ target: [meals.userId, meals.date, meals.slot], set: { recipeId, leftover, cooked: sql`case when ${meals.recipeId} = ${recipeId} and ${meals.leftover} = ${Number(leftover)} then ${meals.cooked} end` } });
+type StockRow = { item: string; qty: number; fromKitchen: boolean };
+const readStockRows = (userId: number, wk: string): Promise<StockRow[]> =>
+  orm.select({ item: stock.item, qty: stock.qty, fromKitchen: stock.fromKitchen }).from(stock).where(and(eq(stock.userId, userId), eq(stock.week, weekKey(wk))));
+/** `atHome` is the food this week has without buying it, saved with the plan in place of what it had. `lots` is the same with use-by dates, and only what's used in time is saved. Meals they've cooked stay, and days before `from` are left alone. */
+async function fillWeek(me: number, read: Awaited<ReturnType<typeof readWeek>>, { replace = false, only, atHome, lots = [], from = "" }: { replace?: boolean; only?: Slot; atHome?: StockRow[]; lots?: Lot[]; from?: string }) {
+  const { set, meals: current, ...w } = read;
+  if (atHome) w.stock = Object.fromEntries(atHome.map((l) => [l.item, l.qty]));
   const week = weekKey(w.week);
   const budgets = await readBudgets(me, set.weekStart);
-  const picked = pickMeals({ ...w, only, portions: w.people * w.size, keep: replace ? [] : current, budget: budgetFor({ settings: set, budgets }, w.week) });
+  const portions = w.people * w.size;
+  const stays = (m: Meal) => !replace || m.date < from || !!m.cooked;
+  const keep = current.filter(stays);
+  const picked = pickMeals({ ...w, only, from, lots, portions, keep, budget: budgetFor({ settings: set, budgets }, w.week) });
   // a new plan has nothing to put over a thumbs down meal when it's all there is for that slot, so it comes off
   const filled = new Set(picked.map((m) => `${m.date} ${m.slot}`));
-  const drop = replace ? current.filter((m) => w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`)) : [];
-  await saveWithin(me, left ? ["stock", "meals"] : "meals", [
-    ...(left ? [orm.delete(stock).where(and(eq(stock.userId, me), eq(stock.week, week))), ...left.map((l) => orm.insert(stock).values({ ...l, userId: me, week }))] : []),
+  const drop = current.filter((m) => !stays(m) && w.menu.get(m.recipeId)?.rating === "no" && !filled.has(`${m.date} ${m.slot}`));
+  if (atHome && lots.length) {
+    const fromKitchen = new Set(atHome.filter((r) => r.fromKitchen).map((r) => r.item));
+    atHome = Object.entries(withLots(w.stock, lots, usable(lots, [...keep, ...picked], w.menu, portions, from)))
+      .map(([item, qty]) => ({ item, qty, fromKitchen: fromKitchen.has(item) || lots.some((l) => l.item === item) }));
+  }
+  await saveWithin(me, atHome ? ["stock", "meals"] : "meals", [
+    ...(atHome ? [orm.delete(stock).where(and(eq(stock.userId, me), eq(stock.week, week))), ...atHome.map((l) => orm.insert(stock).values({ ...l, userId: me, week }))] : []),
     ...picked.map((m) => writeMeal(me, m)),
     ...drop.map((m) => orm.delete(meals).where(and(eq(meals.userId, me), eq(meals.date, m.date), eq(meals.slot, m.slot)))),
   ]);
@@ -680,7 +703,154 @@ export const planFromLeftovers = createServerFn({ method: "POST" })
     const me = context.user.id;
     const w = await readWeek(me, data.day);
     const keep = leftovers(w).filter((l) => l.keep !== "soon");
-    await fillWeek(me, addDays(w.week, 7), false, undefined, keep.map((l) => ({ item: l.ing.id, qty: l.qty })));
+    const next = addDays(w.week, 7);
+    // what they said they have beats what we worked out
+    const counted = (await readStockRows(me, next)).filter((r) => r.fromKitchen);
+    const left = keep.filter((l) => !counted.some((r) => r.item === l.ing.id)).map((l) => ({ item: l.ing.id, qty: l.qty, fromKitchen: false }));
+    await fillWeek(me, await readWeek(me, next), { atHome: [...counted, ...left] });
+  });
+
+/** Takes the food in their kitchen off this week's shop or next week's, then fills its empty meals from today on with ones that use it. `replace` picks those days' meals again. */
+export const planFromKitchen = createServerFn({ method: "POST" })
+  .middleware([changing])
+  .validator((d: unknown) => ({ day: date(rec(d).week), replace: rec(d).replace === true }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const w = await readWeek(me, data.day);
+    const thisWeek = weekOf(w.today, w.set.weekStart);
+    if (w.week !== thisWeek && w.week !== addDays(thisWeek, 7)) throw new UserError("You can plan this week or next week from your kitchen");
+    const [list, before, had, markRows] = await Promise.all([readKitchen(me), w.week === thisWeek ? [] : readMeals(me, thisWeek), readStockRows(me, w.week), readMarks(me, w.week)]);
+    const { keeps, lots } = kitchenStock({
+      kitchen: list, items: w.pricing.items, menu: w.menu, portions: w.people * w.size, week: w.week, today: w.today, meals: [...before, ...w.meals],
+      bought: new Set(markRows.filter((m) => m.state === "bought").map((m) => m.item)),
+    });
+    if (!Object.keys(keeps).length && !lots.length) throw new UserError("There's no food in your kitchen for this week's meals yet");
+    const left = had.filter((r) => !r.fromKitchen && keeps[r.item] === undefined && !lots.some((l) => l.item === r.item));
+    await fillWeek(me, w, { replace: data.replace, from: w.today, lots, atHome: [...left, ...Object.entries(keeps).map(([item, qty]) => ({ item, qty, fromKitchen: true }))] });
+  });
+
+/** Takes a meal's food out of their kitchen once they've cooked it, with what it makes for later days, or puts it back when `cooked` is false. */
+export const cookMeal = createServerFn({ method: "POST" })
+  .middleware([changing])
+  .validator((d: unknown) => ({ date: date(rec(d).date), slot: oneOf<Slot>(rec(d).slot, SLOTS, "meal"), cooked: rec(d).cooked === true }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const w = await readWeek(me, data.date);
+    const recipe = w.menu.get(w.meals.find((m) => mealKey(m) === mealKey(data))?.recipeId ?? "");
+    if (!recipe) throw new UserError("That meal isn't on your plan any more");
+    if (data.date > w.today) throw new UserError("You can say you've cooked it on the day");
+    const batch = batches(w.meals, w.menu).get(mealKey(data));
+    if (batch?.from) throw new UserError("That's left over from a meal you've cooked already");
+    const dates = [data.date, ...(batch?.feeds ?? [])];
+    const at = (day: string) => and(eq(meals.userId, me), eq(meals.date, day), eq(meals.slot, data.slot));
+    // each write checks it's still as we found it, so pressing twice does it once
+    const still = exists(orm.select({ date: meals.date }).from(meals).where(and(at(data.date), eq(meals.recipeId, recipe.id), data.cooked ? isNull(meals.cooked) : isNotNull(meals.cooked))));
+    const took = data.cooked ? takeFor(await readKitchen(me), recipe, w.people * w.size * dates.length, w.pricing.items)
+      : (await orm.select({ cooked: meals.cooked }).from(meals).where(at(data.date)).get())?.cooked ?? [];
+    const [first, ...rest] = [
+      ...took.map((t) => orm.update(kitchen).set({ qty: data.cooked ? sql`round(max(0, ${kitchen.qty} - ${t.qty}), 2)` : sql`round(${kitchen.qty} + ${t.qty}, 2)` })
+        .where(and(eq(kitchen.id, t.id), eq(kitchen.userId, me), eq(kitchen.item, t.item), still))),
+      // the meal itself last, because the others look at it
+      ...dates.reverse().map((day) => orm.update(meals).set({ cooked: data.cooked ? (day === data.date ? took : []) : null }).where(and(at(day), eq(meals.recipeId, recipe.id), still))),
+    ];
+    await orm.batch([first, ...rest]);
+  });
+
+type Away = Pick<KeptInput, "name" | "item" | "place" | "qty">;
+/** Puts what they bought in their kitchen: ingredients ticked off a week's list, and extras, each with how much there is. Each only goes in once. */
+export const putAway = createServerFn({ method: "POST" })
+  .middleware([changing])
+  .validator((d: unknown) => {
+    const x = rec(d);
+    // what they'd rather not have in their kitchen: it's only marked as dealt with
+    const left = rec(x.left ?? { items: [], extras: [] });
+    if (![x.items, x.extras, left.items, left.extras].every((l) => Array.isArray(l) && l.length <= 500)) throw new UserError("Check the shopping");
+    const list = (l: unknown) => l as unknown[];
+    return {
+      day: date(x.week), items: list(x.items).map(item),
+      extras: list(x.extras).map((e) => ({ ...rowId(e), item: rec(e).item == null ? null : item(rec(e).item), place: checkPlace(rec(e).place), qty: checkQty(rec(e).qty) })),
+      left: { items: list(left.items).map(item), extras: list(left.extras).map((e) => rowId(e).id) },
+    };
+  })
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const [w, list] = await Promise.all([readWeek(me, data.day), readKitchen(me)]);
+    const { items } = w.pricing;
+    const shop = shoppingList(w.menu, w.meals.map((m) => m.recipeId), w.people * w.size, w.pricing, w.stock).filter((i) => i.packs > 0);
+    const week = weekKey(w.week);
+    const ids = JSON.stringify([...data.items, ...data.left.items].filter((id) => shop.some((i) => i.ing.id === id)));
+    const extraIds = JSON.stringify([...data.extras.map((e) => e.id), ...data.left.extras]);
+    const theseMarks = and(eq(marks.userId, me), eq(marks.week, week), eq(marks.state, "bought"), sql`${marks.item} in (select value from json_each(${ids}))`);
+    const theseExtras = and(eq(todos.userId, me), eq(todos.done, true), sql`${todos.id} in (select value from json_each(${extraIds}))`);
+    // claimed first, so sending it twice can't put it away twice
+    const [gotItems, gotExtras] = await orm.batch([
+      orm.update(marks).set({ away: true }).where(and(theseMarks, eq(marks.away, false))).returning({ item: marks.item }),
+      orm.update(todos).set({ away: true }).where(and(theseExtras, eq(todos.away, false))).returning({ id: todos.id, title: todos.title }),
+    ]);
+    try {
+      const away: Away[] = [
+        ...gotItems.filter(({ item }) => data.items.includes(item)).flatMap(({ item }) => {
+          const i = shop.find((s) => s.ing.id === item)!;
+          // an exact product goes in as the food it is
+          const id = baseId(item, items);
+          const food = foodOf({ item: id }, items);
+          return food ? [{ name: food.name, item: id, place: placeFor(food), qty: i.packs * i.ing.pack }] : [];
+        }),
+        ...gotExtras.flatMap(({ id, title }) => {
+          const e = data.extras.find((x) => x.id === id);
+          if (!e) return [];
+          const food = isChoice(e.item ?? "", items) ? foodOf(e, items) : null;
+          return { name: food?.name ?? title.slice(0, 60), item: food ? e.item : null, place: e.place, qty: e.qty };
+        }),
+      ].filter((a) => a.qty > 0);
+      const on = today();
+      // the same food can be on the list twice, as two products or as an extra too
+      const merged = away.filter((a, n) => {
+        const first = away.findIndex((b) => (a.item !== null ? b.item === a.item : b.item === null && sameName(a.name, b.name)));
+        if (first !== n) away[first].qty += a.qty;
+        return first === n;
+      }).map((a) => ({ ...a, qty: round(a.qty) }));
+      await saveWithin(me, ["kitchen", "kitchenLog"], [
+        dropOldLog(me),
+        ...merged.flatMap((a) => {
+          const { into, moved } = rowFor(list, a);
+          return [
+            into ? orm.update(kitchen).set({ qty: sql`round(${kitchen.qty} + ${a.qty}, 2)`, since: on, useBy: null }).where(and(eq(kitchen.id, into.id), eq(kitchen.userId, me)))
+              : orm.insert(kitchen).values({ ...a, userId: me, since: on, counted: on, ...(moved && { place: moved.place, low: moved.low, lasts: moved.lasts, price: moved.price, hints: moved.hints }) }),
+            ...(moved ? [orm.update(kitchen).set({ low: null, lasts: null }).where(and(eq(kitchen.id, moved.id), eq(kitchen.userId, me)))] : []),
+            topUpRow(me, a, a.qty),
+          ];
+        }),
+      ]);
+    } catch (e) {
+      await orm.batch([
+        orm.update(marks).set({ away: false }).where(and(theseMarks, sql`${marks.item} in (select value from json_each(${JSON.stringify(gotItems.map((x) => x.item))}))`)),
+        orm.update(todos).set({ away: false }).where(and(theseExtras, sql`${todos.id} in (select value from json_each(${JSON.stringify(gotExtras.map((x) => x.id))}))`)),
+      ]);
+      throw e;
+    }
+  });
+
+/** Takes something they threw away out of their kitchen, and keeps a record of it with what it was worth. */
+export const throwAway = createServerFn({ method: "POST" })
+  .middleware([changing])
+  .validator((d: unknown) => ({ ...rowId(d), qty: checkQty(rec(d).qty) }))
+  .handler(async ({ data, context }) => {
+    const me = context.user.id;
+    const [w, list] = await Promise.all([readWeek(me, today()), readKitchen(me)]);
+    const k = list.find((x) => x.id === data.id);
+    if (!k) throw new UserError("That isn't there any more");
+    const qty = round(Math.min(data.qty, k.qty));
+    if (qty <= 0) throw new UserError("Check how much you threw away");
+    const food = foodOf(k, w.pricing.items);
+    const worth = food && k.item && !unpriced([k.item], w.pricing).length ? Math.round((qty / food.pack) * packPrice(k.item, w.pricing)) : null;
+    await saveWithin(me, "kitchenLog", [
+      dropOldLog(me),
+      orm.update(kitchen).set({ qty: sql`round(max(0, ${kitchen.qty} - ${qty}), 2)` }).where(and(eq(kitchen.id, k.id), eq(kitchen.userId, me))),
+      orm.insert(kitchenLog).values({ userId: me, date: today(), kind: "wasted", name: k.name, item: k.item, qty, worth }),
+    ]);
+    const log = await orm.select({ id: kitchenLog.id }).from(kitchenLog).where(and(eq(kitchenLog.userId, me), eq(kitchenLog.kind, "wasted"))).orderBy(desc(kitchenLog.id)).get();
+    return log ? keepForUndo(me, { kind: "waste", id: k.id, log: log.id, qty }) : null;
   });
 
 /** Takes one leftover off a week, when it's gone or was never there, so the shop buys it again. */

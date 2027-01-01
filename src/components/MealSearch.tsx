@@ -3,7 +3,7 @@ import { categoryOf, sortCategories } from "../lib/categories";
 import { ingredient, money, type Currency, type Items, type Rating, type Recipe, type Slot, SLOTS } from "../lib/food";
 
 /** `cost` is for one person, or null when some of it has no price. */
-export type MealRow = { x: Recipe; cost: number | null; rating?: Rating; tags?: string[] };
+export type MealRow = { x: Recipe; cost: number | null; rating?: Rating; tags?: string[]; /** how many ingredients they'd have to buy, if they've listed their kitchen */ missing?: number };
 
 const HEADINGS: Record<Slot, string> = { breakfast: "Breakfasts", lunch: "Lunches", dinner: "Dinners", snack: "Snacks" };
 const QUICK_MINS = 15;
@@ -44,12 +44,15 @@ export function MealSearch({ rows, items, currency, browse = false, children }: 
   const [filters, setFilters] = useState<string[]>([]);
   const [shown, setShown] = useState(PAGE);
   const change = (f: () => void) => { f(); setShown(PAGE); };
+  const kitchen: [string, string][] = rows.some((r) => r.missing !== undefined) ? [["home", "In my kitchen"], ["nearly", "2 or fewer to buy"]] : [];
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const TESTS: Record<string, (r: MealRow) => boolean> = {
     quick: (r) => !!r.x.mins && r.x.mins <= QUICK_MINS,
     cheap: (r) => r.cost !== null && r.cost < CHEAP,
     liked: (r) => r.rating === "love" || r.rating === "like",
     mine: (r) => !!r.x.own,
+    home: (r) => r.missing === 0,
+    nearly: (r) => r.missing !== undefined && r.missing <= 2,
   };
   const matching = rows.filter((r) => {
     if ((slot && r.x.slot !== slot) || (tag && !r.tags?.includes(tag)) || !filters.every((f) => TESTS[f](r))) return false;
@@ -70,7 +73,7 @@ export function MealSearch({ rows, items, currency, browse = false, children }: 
       <input type="search" aria-label="Search meals" placeholder={`Search ${rows.length} meals, ingredients or tags`} value={text} onChange={(e) => change(() => setText(e.target.value))} />
       {browse && <Chips label="Kind of meal" options={SLOTS.map((s) => [s, HEADINGS[s]])} on={(s) => slot === s} toggle={(s) => change(() => setSlot(slot === s ? null : s))} />}
       <Chips
-        label="Filters" options={[["quick", `Up to ${QUICK_MINS} min`], ["cheap", `Under ${money(CHEAP, currency).replace(/\.00$/, "")}`], ["liked", "Ones I like"], ["mine", "My recipes"]]}
+        label="Filters" options={[["quick", `Up to ${QUICK_MINS} min`], ["cheap", `Under ${money(CHEAP, currency).replace(/\.00$/, "")}`], ["liked", "Ones I like"], ["mine", "My recipes"], ...kitchen]}
         on={(f) => filters.includes(f)} toggle={(f) => change(() => setFilters(filters.includes(f) ? filters.filter((x) => x !== f) : [...filters, f]))}
       />
       <div className="meal-selects">

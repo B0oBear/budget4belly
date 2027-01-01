@@ -1,6 +1,7 @@
 // What the app keeps about people, for anyone to read. It has to match what the code does, so change it along with anything new that's stored, sent anywhere or shown to someone else.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { INVITE_DAYS } from "../lib/invites";
+import { LOG_YEARS } from "../lib/kitchen";
 import { CHANGE_DAYS, LIST_DAYS } from "../lib/offline";
 import { MAX_SESSIONS } from "../lib/session";
 
@@ -26,6 +27,8 @@ function Privacy() {
           <li><strong>Who you're feeding</strong>: any names you give them, whether you put them down as a woman, a man or a child, whether they want to lose, keep or gain weight, and their calorie goals, to work out how much food you need.</li>
           <li><strong>Your money</strong>: income, budgets, regular costs, spending and savings, to show what's left. We never ask for bank or card details.</li>
           <li><strong>Your food</strong>: meal plans, recipes, ratings, tags, ingredients you swap or add, shopping lists, leftovers and prices you type in.</li>
+          <li><strong>What you have at home</strong>: the food and other things you list on the Kitchen page, how much there is, where you keep it, use-by dates, what it costs and when to remind you, to plan meals around it and say what needs topping up or using.</li>
+          <li><strong>What happens to it</strong>: when you top things up, what you throw away and which meals you've cooked, to suggest reminders, work out costs and keep your amounts right.</li>
           <li><strong>Your password, recovery code and sign-ins</strong>: only a scrambled form of each, which we can't turn back into the original, and when you signed in and made the code.</li>
           <li><strong>Your internet address</strong>, for a short time, when you open an invite, sign up, sign in, use a recovery code, type your password on your Profile page or import a recipe. We count attempts from each address so nobody can keep guessing.</li>
           <li><strong>The email of someone who's been invited</strong> and hasn't signed up yet, so the invite makes an account for the right person.</li>
@@ -44,6 +47,7 @@ function Privacy() {
         <h2>How long for</h2>
         <ul>
           <li><strong>Your account and everything in it</strong>: until you delete it. We don't delete accounts that aren't used.</li>
+          <li><strong>When you topped things up, and what you threw away</strong>: about {LOG_YEARS} years. Older records go the next time you add one.</li>
           <li><strong>An invite</strong>: until it's used or cancelled. It stops working after {INVITE_DAYS} days, and is removed the next time whoever runs the app opens their Profile page.</li>
           <li><strong>Something you delete in the app</strong>: where there's an Undo button, for about 10 minutes, so it can bring it back.</li>
           <li><strong>Staying signed in</strong>: 30 days from when you last opened the app, in up to {MAX_SESSIONS} browsers or devices at once. Signing in on another signs out the one that's gone longest without being opened, give or take a day.</li>

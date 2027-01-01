@@ -25,6 +25,8 @@ import m0022 from './0022_mighty_deadpool.sql';
 import m0023 from './0023_polite_zaran.sql';
 import m0024 from './0024_flowery_silver_sable.sql';
 import m0025 from './0025_icy_greymalkin.sql';
+import m0026 from './0026_early_leopardon.sql';
+import m0027 from './0027_glossy_xorn.sql';
 
   export default {
     journal,
@@ -54,7 +56,9 @@ m0021,
 m0022,
 m0023,
 m0024,
-m0025
+m0025,
+m0026,
+m0027
     }
   }
   

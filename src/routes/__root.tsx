@@ -87,7 +87,7 @@ function Shell({ children }: { children: ReactNode }) {
 const active = { activeProps: { className: "active" } };
 const TABS = [
   { to: "/dashboard", label: "This week" }, { to: "/meals", label: "Meals" }, { to: "/recipes", label: "Recipes" },
-  { to: "/shopping", label: "Shopping" }, { to: "/budget", label: "Budget" },
+  { to: "/shopping", label: "Shopping" }, { to: "/kitchen", label: "Kitchen" }, { to: "/budget", label: "Budget" },
 ] as const;
 
 /** The offline page has a header of its own, and is the same for everyone. */

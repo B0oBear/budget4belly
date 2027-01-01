@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef } from "react";
 import { batches, bestPicks, mealKey } from "../lib/advice";
 import { householdOf } from "../lib/eaters";
 import { costPerPerson, money, recipesFor, type Recipe, type Slot, unpriced } from "../lib/food";
+import { foodAtHome, missingFrom } from "../lib/kitchen";
 import { plannedWeek, type Planner } from "../lib/load";
 import { menuFor } from "../lib/needs";
 import { dayName } from "../lib/plan";
 import { setMeal, setMeals } from "../server/planner";
+import { CookedButton } from "./CookedButton";
 import { Dialog } from "./Dialog";
 import { MealSearch } from "./MealSearch";
 import { RATING_LABELS, RatingButtons } from "./Rating";
@@ -23,8 +25,10 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
   const recipe = recipeId ? menu.get(recipeId) : undefined;
   const batch = batches(d.meals, menu).get(mealKey({ date, slot }));
   const best = useMemo(() => bestPicks(w, { date, slot }), [w, date, slot]);
+  const home = foodAtHome(d.kitchen, d.items, d.today);
+  const hasFood = Object.values(home).some((q) => q > 0);
   const others = recipesFor(slot, menu).filter((x) => x.id !== recipeId)
-    .map((x) => ({ x, sum: costPerPerson(x, pricing, size), rating: x.rating, tags: d.tags[x.id] }))
+    .map((x) => ({ x, sum: costPerPerson(x, pricing, size), rating: x.rating, tags: d.tags[x.id], missing: hasFood ? missingFrom(x, home, w.people * size, d.items).length : undefined }))
     .sort((a, b) => a.sum - b.sum)
     .map(({ sum, ...row }) => ({ ...row, cost: unpriced(Object.keys(row.x.uses), pricing).length ? null : sum }));
   useEffect(() => {
@@ -66,6 +70,7 @@ export function MealDialog({ d, date, slot, swap = false, onClose }: { d: Planne
                     </div>
                   )}
                   {batch?.feeds && <p className="note"><strong>Cook enough for {list(batch.feeds.map(dayName))} too.</strong> The amounts below cover it all. Cool the rest quickly and put it in the fridge within an hour or two.</p>}
+                  <CookedButton d={d} date={date} slot={slot} batch={batch} />
                 </RecipeDetails>
                 <h3>Your rating</h3>
                 <RatingButtons recipeId={recipe.id} name={recipe.name} rating={recipe.rating} />

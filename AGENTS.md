@@ -27,7 +27,7 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
     `userId` has to be added there, or `tests/personal.test.ts` fails: check how its columns read in the download too (money, ids). Anything new in `kv` about a person needs their id in its key or value
     and a line in `erase` (or `accountLimits`, for counters), and after saving it check `stillExists`, because their account can be deleted meanwhile (not for attempt counters: a late one has no more than an id or address in it, and goes within the hour). The database refuses rows for someone who's gone.
     Anything new in `localStorage` about them goes in `forget` (`lib/offlineStore.ts`), which other devices call when `/api/session` says the account is gone (`dropGone`). New accounts get a random id (`newUserId`), never one that's been used before. The owner's account can't be deleted.
-  - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`) calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
+  - `undo.server.ts` — deleting a bill, expense, saving, shopping extra or a week's meals of one kind (`clearSlot`), and removing something from the kitchen or throwing it away, calls `keepForUndo` and returns its token; the page passes that to `useUndo()`
     (`components/Undo.tsx`). Do the same for any new delete of something people typed.
   - `passwords.server.ts` — hashes and checks passwords: 600,000 PBKDF2 rounds, in passes of the 100,000 workerd allows in one call. If that changes, old hashes must still verify, and are
     upgraded when people sign in. `commonPasswords.server.ts` is the list nobody may choose from: only server code may import it.
@@ -102,7 +102,18 @@ store, `files` and `secrets`; built assets are served statically. Ships with ema
 - Bars and amounts have two colours everywhere: green is good, red is over or too low. Don't add others.
 - `src/lib/advice.ts` — the suggestion cards on the Meals page (`components/MealAdvice.tsx`): swaps, cupboard, daily guide, cooking double and
   leftovers. New tins, drinks and anything else that goes off once opened need adding to `FREEZE` or `SOON` there, or leftovers of it get
-  carried into next week. Built-in lunches and dinners that reheat well go in `REHEATS`. The `stock` table is what a week has left from the one before.
+  carried into next week. Built-in lunches and dinners that reheat well go in `REHEATS`. The `stock` table is what a week has without buying it: left from the one before, or from the kitchen.
+- What people have at home (`kitchen` table, `/kitchen`): sums in `src/lib/kitchen.ts`, changes in `server/kitchen.ts`, the form in `components/KeptForm.tsx`. Food has an ingredient id (`item`) and amounts in that
+  ingredient's unit; anything else is only a name and a number, and plans can't use it. Read the food with `foodOf`, because the owner can take an item off the shared list.
+  Custom ingredients (`my:`) can be in it too, but only `putAway` adds them.
+  Reminders are by amount (`low`) or by time (`lasts` days after `since`, which moves when there's more than before). They only show in the app: `toTopUp` on This week and Shopping.
+  `planFromKitchen` (`planner.ts`) copies the food into that week's `stock` with `fromKitchen` set (`kitchenStock` has the sums for a week that's started, and for next week), then fills its empty meals.
+  It's a copy: later changes to the kitchen don't reach the shopping list until they plan again. Food with a `useBy` date isn't in `stock` while picking: it's a `Lot` (`lib/plan.ts`) that only meals by then can use,
+  and only what they use is saved. Anything past its date never counts.
+  `cookMeal` ("I've cooked this", `components/CookedButton.tsx`) takes a planned meal's food out, and `meals.cooked` keeps what it took, to put back. Anything that puts another meal in its place clears that (`writeMeal`), and new plans leave cooked meals alone.
+  `kitchen.counted` is the day they last typed an amount: meals from before it are off the amount already, cooked or not, so set it wherever someone says how much there is, and not when shopping is added.
+  `putAway` ("Put the shopping away" on Shopping) adds what's ticked off, once each (`marks.away`, `todos.away`). What they untick there (`left`) is marked away too, without being added, so it isn't asked about again. New food never goes in a row that has a use-by date (`rowFor`).
+  `kitchen_log` has top-ups and what was thrown away (`throwAway`): `learned` works out how long things last from it, for suggested reminders and `householdCost`, which is only an estimate and never part of the budget's sums.
 - `src/lib/budget.ts` — food budgets are weekly or monthly (`settings.foodPeriod`). Always get a week's from `budgetFor`: a monthly one is shared out by day, so
   a week in two months takes some from each. `shopByMonth` (`lib/advice.ts`) splits a week's shop the same way, and `logShop` logs it as one expense per month.
   `getMonthFood` gives the actual food cost: groceries logged in a week, or its planned meals until there are some. Weeks in two months count by day.

@@ -89,7 +89,7 @@ function Meals() {
           <div className="row">
             {empty > 0 && <button disabled={busy} onClick={() => plan(false)}>{planning ? "Planning…" : planned ? "Fill all gaps" : "Plan my week"}</button>}
             {planned && (
-              <button className="secondary" disabled={busy} onClick={() => confirm("Replace every meal and snack this week with a new plan?") && plan(true)}>
+              <button className="secondary" disabled={busy} onClick={() => confirm(d.meals.some((m) => m.cooked) ? "Replace this week's meals and snacks with a new plan? Ones you've cooked stay." : "Replace every meal and snack this week with a new plan?") && plan(true)}>
                 Start a new plan
               </button>
             )}
@@ -108,7 +108,7 @@ function Meals() {
           {d.meals.length > 0 && <Link to="/shopping" search={{ week }}>See the shopping list</Link>}
         </p>
         {byMonth && <p>This week is in two months: {months.map((m) => `${fmt(byMonth[m.month])} counts towards ${monthOnly(m.month)}'s budget`).join(" and ")}.</p>}
-        {carried > 0 && <p>You have about {fmt(carried)} of food left from last week, so the shop doesn't buy it again. <Link to="/shopping" search={{ week }}>Check it's still there</Link></p>}
+        {carried > 0 && <p>You have about {fmt(carried)} of food at home already, so the shop doesn't buy it again. <Link to="/shopping" search={{ week }}>Check it's still there</Link></p>}
         {noPrice > 0 && <p>That doesn't count {noPrice} {noPrice === 1 ? "ingredient" : "ingredients"} with no price yet. <Link to="/recipes">Add prices</Link></p>}
         {disliked.length > 0 && <p className="error">You've given every {disliked.join(" and ")} we could plan a thumbs down, so plans leave those empty. You can <Link to="/recipes">change your ratings</Link>.</p>}
         {unfit.length > 0 && <p className="error">We have no {unfit.join(" or ")} recipes that we know fit your <Link to="/food">food needs</Link>, so plans leave those empty. You can <Link to="/recipes">add your own</Link>.</p>}
@@ -162,6 +162,7 @@ function Meals() {
                     <small>{slot}</small>
                     <span>{recipe?.name ?? (slot === "snack" ? "Add a snack" : "Add a meal")}</span>
                     {recipe && <small className="cost">{unpriced(Object.keys(recipe.uses), pricing).length ? "Needs a price" : `${fmt(costPerPerson(recipe, pricing, size))} each`}{batch?.from ? ", already cooked" : recipe.mins && `, ${recipe.mins} min`}</small>}
+                    {d.meals.find((m) => m.date === date && m.slot === slot)?.cooked && !batch?.from && <small className="batch">Cooked</small>}
                     {batch && <small className="batch">{batch.from ? `Leftovers from ${dayName(batch.from)}` : `Cook extra for ${list(batch.feeds!.map(dayName))}`}</small>}
                     {recipe?.rating === "ok" && <small className="rated"><RatingIcon rating="ok" /> You rated this just OK. Swap it?</small>}
                     {recipe?.rating === "no" && <small className="rated"><RatingIcon rating="no" /> You gave this a thumbs down</small>}

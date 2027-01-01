@@ -367,10 +367,11 @@ button.ledger-open:focus-visible { outline-offset: -4px; }
 .tabs svg { display: none; }
 @media (max-width: 720px) {
   .has-tabs ~ .page { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
-  .topbar nav.tabs { position: fixed; z-index: 15; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 0; background: var(--surface); border-top: 3px solid var(--outline); padding-bottom: env(safe-area-inset-bottom); }
+  .topbar nav.tabs { position: fixed; z-index: 15; inset: auto 0 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; margin: 0; background: var(--surface); border-top: 3px solid var(--outline); padding-bottom: env(safe-area-inset-bottom); }
   .topbar nav.tabs a:not(.button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 62px; padding: 4px 2px; border-radius: 0; font-size: 0.78rem; font-weight: 600; white-space: nowrap; color: var(--muted); }
   .topbar nav.tabs a.active:not(.button) { color: var(--text); }
   .tabs svg { display: block; }
+  @media (max-width: 400px) { .topbar nav.tabs a:not(.button) { font-size: 0.7rem; } }
   .tabs a:focus-visible { outline-offset: -4px; }
 }
 
@@ -421,6 +422,17 @@ button.more:hover, button.more[aria-expanded="true"] { background: var(--track);
 .lines.shop .item-more { flex: 1 0 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
 .lines.shop .item-more label { flex-direction: column; align-items: flex-start; gap: 4px; cursor: auto; }
 .lines.shop .item-more .price { flex-wrap: wrap; align-items: flex-end; }
+
+/* Kitchen: less or more of something. */
+.stepper { flex: none; display: flex; gap: 6px; }
+.stepper button { width: 44px; padding: 0; border-width: 1.5px; font-size: 1.25rem; line-height: 1; }
+label.row.tick { align-items: center; flex-wrap: nowrap; min-height: 44px; }
+.row.tick > input { flex: none; }
+.pick > :only-child { text-align: left; }
+
+.lines input.qty { flex: none; width: 84px; }
+.lines label.tick { flex: 1; font-weight: 400; }
+.cooked { margin-block: 12px; }
 
 /* This week: tonight's dinner leads. */
 .lead-row { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; align-items: start; }

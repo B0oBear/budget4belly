@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
+import { CookedButton } from "../../components/CookedButton";
 import { MealDialog } from "../../components/MealDialog";
 import { AddSpending } from "../../components/SpendForm";
 import { list, Meter, SpendBar } from "../../components/ui";
@@ -7,6 +8,7 @@ import { batches, mealKey } from "../../lib/advice";
 import { nextDue, totalOf } from "../../lib/bills";
 import { budgetFor, goalLabel, monthPlan, showRange } from "../../lib/budget";
 import { costPerPerson, MAIN_SLOTS, money, shoppingList, shopTotal, type Slot } from "../../lib/food";
+import { toTopUp, useSoon } from "../../lib/kitchen";
 import { loadBudget, plannedWeek } from "../../lib/load";
 import { menuFor } from "../../lib/needs";
 import { useSaveList } from "../../lib/offlineStore";
@@ -43,6 +45,8 @@ function Dashboard() {
   const leftoverFrom = (slot: Slot) => doubles.get(mealKey({ date: d.today, slot }))?.from;
   const dinner = mealAt("dinner");
   const dinnerFrom = leftoverFrom("dinner");
+  const low = toTopUp(d.kitchen, d.today, d.extras).map((k) => k.name);
+  const soon = useSoon(d.kitchen, d.today).filter((k) => k.useBy! >= d.today);
   const gaps = MAIN_SLOTS.length * 7 - d.meals.filter((m) => m.slot !== "snack").length;
 
   const jobs: { key: string; link: ReactNode; about: string }[] = [
@@ -50,6 +54,8 @@ function Dashboard() {
     !s.eaters && { key: "eaters", link: <Link to="/setup">Say who you're feeding</Link>, about: "So portions match everyone's daily calories" },
     d.meals.length > 0 && gaps > 0 && { key: "gaps", link: <Link to="/meals">Fill the gaps in this week</Link>, about: `${gaps} ${gaps === 1 ? "meal" : "meals"} to choose` },
     !shopped && toBuy > 0 && { key: "shop", link: <Link to="/shopping">Do the weekly shop</Link>, about: `${toBuy} ${toBuy === 1 ? "item" : "items"} to buy, about ${fmt(planned)} in all` },
+    soon.length > 0 && { key: "soon", link: <Link to="/kitchen">Use up {list(soon.length > 3 ? [...soon.slice(0, 2).map((k) => k.name), `${soon.length - 2} more`] : soon.map((k) => k.name))}</Link>, about: `Use by ${soon[0].useBy === d.today ? "today" : dayDate(soon[0].useBy!)}${soon.length > 1 ? " or soon after" : ""}` },
+    low.length > 0 && { key: "low", link: <Link to="/kitchen">Top up {list(low.length > 3 ? [...low.slice(0, 2), `${low.length - 2} more`] : low)}</Link>, about: "Running low at home" },
     !!nextDay && { key: "bill", link: <Link to="/budget">{list(next.map((x) => x.bill.name))}, {fmt(totalOf(next))}</Link>, about: `Due ${nextDay}` },
   ].filter((x) => !!x);
 
@@ -80,6 +86,7 @@ function Dashboard() {
                   </>
                 ) : <button onClick={() => setOpen({ slot: "dinner" })}>Choose a dinner</button>}
               </div>
+              {dinner && <CookedButton d={d} date={d.today} slot="dinner" batch={doubles.get(mealKey({ date: d.today, slot: "dinner" }))} />}
               <div className="also">
                 {(["breakfast", "lunch", "snack"] as const).map((slot) => {
                   const x = mealAt(slot);

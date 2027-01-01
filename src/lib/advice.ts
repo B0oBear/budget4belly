@@ -2,7 +2,7 @@
 import { type Items, type Menu, type Pricing, type Recipe, type ShopItem, type Slot, INGREDIENTS, isCustom, ingredient, noNutrition, nutrition, packPrice, planPool, MAIN_SLOTS, shoppingList, shopTotal, unpriced } from "./food";
 import { addDays, type Meal, monthOf, weekDays, weekMonths } from "./plan";
 
-/** One planned week, with everything the sums need. `stock` is what's left from the week before. `size` and `kcal` are the average person's (lib/eaters.ts). */
+/** One planned week, with everything the sums need. `stock` is food at home already (the `stock` table). `size` and `kcal` are the average person's (lib/eaters.ts). */
 export type PlannedWeek = {
   week: string; today: string; meals: Meal[]; menu: Menu; people: number; size: number; kcal: number; pricing: Pricing; stock: Record<string, number>; have: Set<string>;
 };

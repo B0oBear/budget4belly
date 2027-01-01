@@ -7,13 +7,13 @@ import { ALLERGIES, DIETS, INTOLERANCES } from "../lib/needs";
 import { titleCase } from "../lib/titleCase";
 import type { orm as Orm } from "./db.server";
 import {
-  billChanges, bills, expenses, foodNeeds, items, marks, meals, prices, products, ratings, recipeAdditions, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, users, weekBudgets,
+  billChanges, bills, expenses, foodNeeds, items, kitchen, kitchenLog, marks, meals, prices, products, ratings, recipeAdditions, recipeExchanges, recipes, recipeTags, savings, settings, stock, todos, users, weekBudgets,
 } from "./schema";
 
 /** Every table with a row for each person in it, by its heading in the download. A new one has to be added here or tests/personal.test.ts fails. `users` is handled by itself. */
 export const PERSONAL = {
   settings, foodNeeds, weekBudgets, regularPayments: bills, regularPaymentChanges: billChanges, expenses, savings, plannedMeals: meals, recipes, ratings, tags: recipeTags,
-  swappedIngredients: recipeExchanges, addedIngredients: recipeAdditions, shoppingTicks: marks, leftovers: stock, prices, extraShopping: todos,
+  swappedIngredients: recipeExchanges, addedIngredients: recipeAdditions, shoppingTicks: marks, leftovers: stock, kitchen, kitchenChanges: kitchenLog, prices, extraShopping: todos,
 };
 /** The ones that name a recipe, which can be somebody else's. */
 const WITH_RECIPE = [meals, ratings, recipeTags, recipeExchanges, recipeAdditions];
@@ -41,7 +41,7 @@ export function erase(orm: typeof Orm, { id, sessionsFrom, limits }: { id: numbe
 }
 
 /** Columns kept in pence or cents. */
-const MONEY = new Set(["amount", "price", "min", "max", "weeklyFood", "weeklyFoodMin", "monthlyFood", "monthlyFoodMin", "monthlyIncome", "monthlySaving", "goalTarget"]);
+const MONEY = new Set(["amount", "price", "worth", "min", "max", "weeklyFood", "weeklyFoodMin", "monthlyFood", "monthlyFoodMin", "monthlyIncome", "monthlySaving", "goalTarget"]);
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const when = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
@@ -77,6 +77,16 @@ export async function readPersonal(orm: typeof Orm, id: number, ownerId: number 
     if (key === "recipeId") return [["recipe", names.get(v as string) ?? v]];
     if (key === "createdAt") return [["added", when(v as number)]];
     if (key === "weekStart") return [["weekStart", DAYS[v as number]]];
+    // not a food we know, so its name says it all
+    if (key === "item" && v === null) return [];
+    if (key === "low") return [["remindWhenDownTo", v]];
+    if (key === "lasts") return [["remindAfterDays", v]];
+    if (key === "counted") return [["lastCounted", v]];
+    if (key === "hints") return [["suggestReminders", v]];
+    if (key === "away") return [["putInKitchen", v]];
+    // what it took has our own numbers in it
+    if (key === "cooked") return [["cooked", v !== null]];
+    if (key === "since") return [["lastToppedUp", v]];
     if (key === "item") return [["ingredient", food(v as string)]];
     if (key === "instead") return [["instead", v === "" ? "(left out)" : food(v as string)]];
     if (kind === "foodNeeds" && key === "diet") return [[key, label(DIETS)(v as string)]];
